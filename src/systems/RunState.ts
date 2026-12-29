@@ -1,120 +1,206 @@
+import { randomSeed, Rng } from '../core/rng';
+import { generateHiddenClues, generateNightClues } from '../data/clues';
 import { NPC_DATA, NPCData } from '../data/npcs';
-import { generateClues } from '../data/clues';
+import { SECRETS } from '../data/secrets';
+import { assignTraits, Traits } from '../data/traits';
+import { NightRecord, SecretKeeper, simulateNight } from './CaseFile';
 import { ClueSystem } from './ClueSystem';
+import { Notebook } from './Notebook';
 import { TrustSystem } from './TrustSystem';
 
-/** Ações por dia (pergunta ou pista = 1). Esgotar força o Conselho. */
-export const ACTIONS_PER_DAY = 6;
+/** Ações por dia (pergunta, pista ou verificação = 1). Esgotar força o Conselho. */
+export const ACTIONS_PER_DAY = 7;
+export const MAX_DAYS = 5;
 
 export type PlayerRole = 'investigator' | 'traitor';
 
+export interface RunOptions {
+  seed?: number;
+  daily?: boolean;
+}
+
 /**
- * Estado de uma partida (run). Criado uma vez ao iniciar o jogo e
- * compartilhado por todas as cenas, para que confiança, suspeita,
- * pistas e papéis persistam entre os dias.
+ * Estado de uma partida. Criado uma vez e compartilhado por todas as cenas.
+ * A verdade do caso (papéis, noites) e o caderno do jogador vivem separados.
  */
 export class RunState {
-  readonly trustSystem: TrustSystem;
-  readonly clueSystem: ClueSystem;
+  readonly seed: number;
+  readonly daily: boolean;
+  readonly rng: Rng;
   readonly playerRole: PlayerRole;
+  /** Elenco completo, inclusive eliminados. */
+  readonly roster: NPCData[];
+  readonly traits: Record<string, Traits>;
+  readonly keeper: SecretKeeper | null;
+  readonly trustSystem = new TrustSystem();
+  readonly clueSystem = new ClueSystem();
+  readonly notebook = new Notebook();
+
   aliveNPCs: NPCData[];
+  nights: NightRecord[] = [];
   day = 1;
 
-  /** Quanto os Traidores percebem o jogador como ameaça (0-100). */
+  /** Fiel: quanto os Traidores te temem. Traidor: quanto o grupo suspeita de você. */
   playerThreat = 0;
 
-  /** Vítima da última eliminação noturna (cena do crime + diálogos reativos). */
-  lastNightVictim: NPCData | null = null;
-
-  /**
-   * Aliados do jogador. Fiéis aliados seguem seu voto e vigiam sua porta
-   * à noite; um Traidor "aliado" está fingindo — e te observa de perto.
-   */
   readonly allies = new Set<string>();
-
-  /** Itens-chave coletados (chaves, objetos de missão). Persistem entre os dias. */
   readonly items = new Set<string>();
-
-  /** Portas condicionadas já abertas (trancadas ou secretas). Persistem entre os dias. */
   readonly openedDoors = new Set<string>();
-
-  /** Diário de acontecimentos (eventos espontâneos, mortes) por dia. */
   readonly eventLog: Array<{ day: number; text: string }> = [];
+  stats = { actions: 0, contradictions: 0, rightVotes: 0, wrongVotes: 0, saved: 0 };
+
+  constructor(playerRole: PlayerRole = 'investigator', options: RunOptions = {}) {
+    this.playerRole = playerRole;
+    this.seed = options.seed ?? randomSeed();
+    this.daily = options.daily ?? false;
+    this.rng = new Rng(this.seed);
+
+    const traitorCount = playerRole === 'traitor' ? 1 : 2;
+    const traitorIds = this.rng.shuffle(NPC_DATA).slice(0, traitorCount).map((n) => n.id);
+    this.roster = NPC_DATA.map((n) => ({ ...n, role: traitorIds.includes(n.id) ? 'traitor' : 'faithful' }));
+    this.aliveNPCs = [...this.roster];
+    this.traits = assignTraits([...NPC_DATA.map((n) => n.id), 'player'], this.rng);
+
+    const faithful = this.roster.filter((n) => n.role === 'faithful');
+    this.keeper = { npcId: this.rng.pick(faithful).id, secretId: this.rng.pick(SECRETS).id };
+
+    this.trustSystem.initialize(
+      this.roster.map((n) => ({ id: n.id, trust: n.trustLevel, suspicion: 14 + Math.floor(this.rng.next() * 18) })),
+    );
+
+    const allTraitors = playerRole === 'traitor' ? ['player', ...traitorIds] : traitorIds;
+    this.clueSystem.add(...generateHiddenClues(this.rng, this.roster, this.traits, allTraitors));
+    if (playerRole === 'traitor') this.playerThreat = 18;
+    this.recordNight(0, this.pickCulprit(), null);
+  }
+
+  /** Quem age esta noite. Com o jogador Traidor, é sempre ele. */
+  pickCulprit(): string {
+    if (this.isPlayerTraitor()) return 'player';
+    const traitors = this.getAliveTraitorNPCs();
+    const last = this.nights[this.nights.length - 1]?.culpritId;
+    const fresh = traitors.filter((t) => t.id !== last);
+    return this.rng.pick(fresh.length > 0 && this.rng.chance(0.65) ? fresh : traitors).id;
+  }
+
+  /** Simula a noite com quem estava vivo ao anoitecer e espalha os rastros dela. */
+  recordNight(night: number, culpritId: string, victimId: string | null): NightRecord {
+    const record = simulateNight({
+      rng: this.rng, night, alive: this.aliveNPCs, traits: this.traits, culpritId, victimId, keeper: this.keeper,
+    });
+    this.nights.push(record);
+    this.clueSystem.add(...generateNightClues(this.rng, record, this.traits));
+    return record;
+  }
+
+  get lastNight(): NightRecord {
+    return this.nights[this.nights.length - 1];
+  }
+
+  get lastNightVictim(): NPCData | null {
+    return this.npc(this.lastNight.victimId ?? '') ?? null;
+  }
+
+  npc(id: string): NPCData | undefined {
+    return this.roster.find((n) => n.id === id);
+  }
 
   logEvent(text: string): void {
     this.eventLog.push({ day: this.day, text });
-  }
-
-  /** Elenco completo da partida (inclui eliminados), com papéis sorteados. */
-  readonly roster: NPCData[];
-
-  constructor(playerRole: PlayerRole = 'investigator') {
-    this.playerRole = playerRole;
-    this.aliveNPCs = assignRandomRoles(NPC_DATA, playerRole);
-    this.roster = this.aliveNPCs.map((n) => ({ ...n }));
-    this.trustSystem = new TrustSystem();
-    this.trustSystem.initialize(this.aliveNPCs);
-    this.clueSystem = new ClueSystem(generateClues(this.aliveNPCs));
   }
 
   isAlive(npcId: string): boolean {
     return this.aliveNPCs.some((n) => n.id === npcId);
   }
 
-  addPlayerThreat(amount: number): void {
-    this.playerThreat = Math.min(100, this.playerThreat + amount);
+  removeNPC(npcId: string): void {
+    this.aliveNPCs = this.aliveNPCs.filter((n) => n.id !== npcId);
+    this.allies.delete(npcId);
   }
 
-  reducePlayerThreat(amount: number): void {
-    this.playerThreat = Math.max(0, this.playerThreat - amount);
+  changeThreat(delta: number): void {
+    this.playerThreat = Math.max(0, Math.min(100, this.playerThreat + delta));
+  }
+
+  /** Suspeita pública, incluindo a que recai sobre o jogador Traidor. */
+  suspicionOf(id: string): number {
+    return id === 'player' ? this.playerThreat : this.trustSystem.getSuspicion(id);
+  }
+
+  addSuspicion(id: string, delta: number): void {
+    if (id === 'player') this.changeThreat(delta);
+    else this.trustSystem.changeSuspicion(id, delta);
   }
 
   isPlayerTraitor(): boolean {
     return this.playerRole === 'traitor';
   }
 
-  getAliveTraitorNPCs(npcs: NPCData[] = this.aliveNPCs): NPCData[] {
-    return npcs.filter((n) => n.role === 'traitor');
+  getAliveTraitorNPCs(): NPCData[] {
+    return this.aliveNPCs.filter((n) => n.role === 'traitor');
   }
 
-  getAliveFaithfulNPCs(npcs: NPCData[] = this.aliveNPCs): NPCData[] {
-    return npcs.filter((n) => n.role === 'faithful');
+  getAliveFaithfulNPCs(): NPCData[] {
+    return this.aliveNPCs.filter((n) => n.role === 'faithful');
   }
 
-  getTraitorSideCount(npcs: NPCData[] = this.aliveNPCs): number {
-    return this.getAliveTraitorNPCs(npcs).length + (this.isPlayerTraitor() ? 1 : 0);
+  /**
+   * Desfecho atual, se houver. A mansão cai quando os Traidores igualam em
+   * número os hóspedes Fiéis: cada vida salva à noite vale um Conselho a mais.
+   */
+  outcome(): 'victory' | 'defeat' | null {
+    const traitor = this.isPlayerTraitor();
+    const traitors = this.getAliveTraitorNPCs().length + (traitor ? 1 : 0);
+    const faithful = this.getAliveFaithfulNPCs().length;
+    if (traitors === 0) return 'victory';
+    if (traitors >= faithful) return traitor ? 'victory' : 'defeat';
+    return null;
   }
 
-  hasTraitorDominance(npcs: NPCData[] = this.aliveNPCs): boolean {
-    const faithful = this.getAliveFaithfulNPCs(npcs).length;
-    return faithful > 0 && this.getTraitorSideCount(npcs) >= faithful;
+  toJSON(): object {
+    return {
+      v: 1, seed: this.seed, daily: this.daily, playerRole: this.playerRole, rng: this.rng.getState(),
+      alive: this.aliveNPCs.map((n) => n.id), nights: this.nights, day: this.day, playerThreat: this.playerThreat,
+      allies: [...this.allies], items: [...this.items], openedDoors: [...this.openedDoors], eventLog: this.eventLog,
+      stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook },
+    };
   }
-}
 
-/** Sorteia Traidores entre os NPCs; se o jogador for Traidor, ele conta como um dos dois. */
-function assignRandomRoles(npcs: NPCData[], playerRole: PlayerRole): NPCData[] {
-  const shuffled = [...npcs].sort(() => Math.random() - 0.5);
-  const npcTraitorCount = playerRole === 'traitor' ? 1 : 2;
-  const traitorIds = new Set(shuffled.slice(0, npcTraitorCount).map((n) => n.id));
-
-  return npcs.map((npc) => ({
-    ...npc,
-    role: traitorIds.has(npc.id) ? ('traitor' as const) : ('faithful' as const),
-  }));
+  /** Papéis e traços renascem da semente; o resto vem do arquivo salvo. */
+  static fromJSON(raw: string): RunState {
+    const data = JSON.parse(raw);
+    if (data.v !== 1) throw new Error('Versão de partida salva desconhecida');
+    const run = new RunState(data.playerRole, { seed: data.seed, daily: data.daily });
+    Object.assign(run, { rng: new Rng(data.rng) });
+    run.aliveNPCs = run.roster.filter((n) => data.alive.includes(n.id));
+    run.nights = data.nights;
+    run.day = data.day;
+    run.playerThreat = data.playerThreat;
+    for (const id of data.allies) run.allies.add(id);
+    for (const id of data.items) run.items.add(id);
+    for (const id of data.openedDoors) run.openedDoors.add(id);
+    run.eventLog.push(...data.eventLog);
+    run.stats = data.stats;
+    run.trustSystem.restore(data.trust);
+    run.clueSystem.restore(data.clues);
+    Object.assign(run.notebook, data.notebook);
+    return run;
+  }
 }
 
 let currentRun: RunState | null = null;
 
-/** Inicia uma partida nova (papéis re-sorteados, estado zerado). */
-export function startNewRun(playerRole: PlayerRole = 'investigator'): RunState {
-  currentRun = new RunState(playerRole);
+export function startNewRun(playerRole: PlayerRole = 'investigator', options: RunOptions = {}): RunState {
+  currentRun = new RunState(playerRole, options);
   return currentRun;
+}
+
+export function resumeRun(run: RunState): void {
+  currentRun = run;
 }
 
 /** Partida atual. Cria uma se nenhuma existir (ex.: hot reload no meio do jogo). */
 export function getRun(): RunState {
-  if (!currentRun) {
-    currentRun = new RunState();
-  }
+  currentRun ??= new RunState();
   return currentRun;
 }

@@ -1,0 +1,195 @@
+import { Rng } from '../core/rng';
+import { NPCData } from '../data/npcs';
+import { NIGHT_ROOMS } from '../data/rooms';
+import { SECRETS, Secret } from '../data/secrets';
+import { TRAIT_KINDS, TRAIT_VALUES, TraitFact, Traits } from '../data/traits';
+
+/** O que alguém DIZ sobre a própria noite. Pode ser mentira. */
+export interface Claim {
+  npcId: string;
+  night: number;
+  room: string;
+  with: string[];
+  /** Segunda versão, dada depois de um confronto. */
+  revised?: boolean;
+}
+
+/** O que alguém diz ter visto. Fiéis dizem a verdade; Traidores plantam o traço de outra pessoa. */
+export interface Sighting {
+  npcId: string;
+  night: number;
+  trait: TraitFact;
+}
+
+/** O que de fato aconteceu numa noite, mais as versões que cada um contará. */
+export interface NightRecord {
+  night: number;
+  crimeRoom: string;
+  culpritId: string;
+  victimId: string | null;
+  truth: Record<string, string>;
+  claims: Record<string, Claim>;
+  sightings: Record<string, Sighting>;
+}
+
+export interface Conflict {
+  night: number;
+  a: string;
+  b: string;
+  room: string;
+}
+
+/** Cômodo a verificar depois que alguém muda a própria história. */
+export interface Verification {
+  id: string;
+  npcId: string;
+  night: number;
+  secretId: string;
+  room: string;
+  holds: boolean;
+  done: boolean;
+}
+
+export interface SecretKeeper {
+  npcId: string;
+  secretId: string;
+}
+
+export function secretById(id: string): Secret {
+  return SECRETS.find((s) => s.id === id) ?? SECRETS[0];
+}
+
+interface NightInput {
+  rng: Rng;
+  night: number;
+  alive: NPCData[];
+  traits: Record<string, Traits>;
+  culpritId: string;
+  victimId: string | null;
+  keeper: SecretKeeper | null;
+}
+
+/**
+ * Simula uma noite: distribui as pessoas pelos cômodos, comete o crime e
+ * escreve o que cada um dirá depois. Toda contradição do jogo nasce daqui, e
+ * por isso sempre tem uma explicação verdadeira.
+ */
+export function simulateNight(input: NightInput): NightRecord {
+  const { rng, night, alive, traits, culpritId, victimId, keeper } = input;
+  const keeperActive =
+    keeper !== null &&
+    keeper.npcId !== victimId &&
+    alive.some((n) => n.id === keeper.npcId) &&
+    (night === 0 || rng.chance(0.6));
+  const secret = keeperActive ? secretById(keeper.secretId) : null;
+
+  const rooms = rng.shuffle(NIGHT_ROOMS.filter((r) => r !== secret?.room));
+  const crimeRoom = night === 0 ? 'office' : rooms.pop()!;
+
+  const truth: Record<string, string> = {};
+  if (culpritId !== 'player') truth[culpritId] = crimeRoom;
+  if (victimId) truth[victimId] = crimeRoom;
+  if (keeperActive) truth[keeper.npcId] = secret!.room;
+
+  const others = rng.shuffle(alive.filter((n) => !(n.id in truth)).map((n) => n.id));
+  const groups: Array<{ room: string; ids: string[] }> = [];
+  while (others.length > 0) {
+    const roll = rng.next();
+    const size = roll < 0.18 ? 1 : roll < 0.72 ? 2 : 3;
+    const ids = others.splice(0, size);
+    const room = rooms.pop()!;
+    groups.push({ room, ids });
+    for (const id of ids) truth[id] = room;
+  }
+
+  const claims: Record<string, Claim> = {};
+  for (const group of groups) {
+    for (const id of group.ids) {
+      claims[id] = { npcId: id, night, room: group.room, with: group.ids.filter((o) => o !== id) };
+    }
+  }
+
+  const emptyRoom = () => rooms[Math.floor(rng.next() * rooms.length)] ?? 'hall';
+  const inventAlibi = (id: string, boldness: number): Claim => {
+    if (groups.length > 0 && rng.chance(boldness)) {
+      const group = rng.pick(groups);
+      return { npcId: id, night, room: group.room, with: rng.chance(0.5) ? [...group.ids] : [] };
+    }
+    return { npcId: id, night, room: emptyRoom(), with: [] };
+  };
+
+  if (keeperActive) claims[keeper.npcId] = inventAlibi(keeper.npcId, 0.7);
+
+  if (culpritId !== 'player') {
+    const partner = alive.find((n) => n.role === 'traitor' && n.id !== culpritId);
+    const partnerGroup = partner && groups.find((group) => group.ids.includes(partner.id));
+    if (partner && partnerGroup && rng.chance(0.35)) {
+      // Álibi combinado: o cúmplice confirma o culpado
+      claims[culpritId] = { npcId: culpritId, night, room: partnerGroup.room, with: [...partnerGroup.ids] };
+      claims[partner.id] = { ...claims[partner.id], with: [...claims[partner.id].with, culpritId] };
+    } else {
+      claims[culpritId] = inventAlibi(culpritId, 0.5);
+    }
+  }
+
+  const sightings: Record<string, Sighting> = {};
+  const culpritTraits = traits[culpritId];
+  for (const npc of alive) {
+    if (npc.id === victimId) continue;
+    if (npc.role === 'faithful') {
+      if (!rng.chance(0.45)) continue;
+      const kind = rng.pick(TRAIT_KINDS);
+      sightings[npc.id] = { npcId: npc.id, night, trait: { kind, value: culpritTraits[kind] } };
+    } else if (rng.chance(0.6)) {
+      sightings[npc.id] = { npcId: npc.id, night, trait: falseTrait(rng, culpritTraits) };
+    }
+  }
+
+  return { night, crimeRoom, culpritId, victimId, truth, claims, sightings };
+}
+
+/** Um traço que o culpado NÃO tem. */
+export function falseTrait(rng: Rng, real: Traits): TraitFact {
+  const kind = rng.pick(TRAIT_KINDS);
+  return { kind, value: rng.pick(TRAIT_VALUES[kind].filter((v) => v !== real[kind])) };
+}
+
+/**
+ * Contradições entre versões da mesma noite: duas pessoas dizem ter estado no
+ * mesmo cômodo sem se citarem, ou uma cita alguém que se declara em outro lugar.
+ */
+export function findConflicts(claims: Claim[]): Conflict[] {
+  const out: Conflict[] = [];
+  for (let i = 0; i < claims.length; i++) {
+    for (let j = i + 1; j < claims.length; j++) {
+      const a = claims[i];
+      const b = claims[j];
+      if (a.night !== b.night) continue;
+      const aCites = a.with.includes(b.npcId);
+      const bCites = b.with.includes(a.npcId);
+      const clash = a.room === b.room ? !(aCites && bCites) : aCites || bCites;
+      if (clash) out.push({ night: a.night, a: a.npcId, b: b.npcId, room: aCites || a.room === b.room ? a.room : b.room });
+    }
+  }
+  return out;
+}
+
+/** Nova versão de quem foi apanhado. O Fiel conta a verdade; o Traidor inventa outra desculpa. */
+export function reviseStory(
+  rng: Rng,
+  record: NightRecord,
+  npc: NPCData,
+  keeper: SecretKeeper | null,
+): { claim: Claim; verification: Verification } {
+  const honest = npc.role === 'faithful' && keeper?.npcId === npc.id;
+  const occupied = new Set(Object.values(record.truth));
+  const free = SECRETS.filter((s) => !occupied.has(s.room) && s.id !== keeper?.secretId);
+  const secret = honest ? secretById(keeper.secretId) : rng.pick(free.length > 0 ? free : SECRETS);
+  return {
+    claim: { npcId: npc.id, night: record.night, room: secret.room, with: [], revised: true },
+    verification: {
+      id: `verify_${record.night}_${npc.id}`,
+      npcId: npc.id, night: record.night, secretId: secret.id, room: secret.room, holds: honest, done: false,
+    },
+  };
+}

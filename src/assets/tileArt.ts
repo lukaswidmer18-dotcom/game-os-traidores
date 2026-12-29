@@ -7,7 +7,6 @@ import Phaser from 'phaser';
 export const SHEET_KEYS = {
   base: 'rl-base',
   indoor: 'rl-indoor',
-  chars: 'rl-chars',
 } as const;
 
 const BASE_COLS = 57;
@@ -30,26 +29,7 @@ export function preloadTileArt(scene: Phaser.Scene): void {
   const frameConfig = { frameWidth: TILE_SIZE, frameHeight: TILE_SIZE, spacing: 1 };
   scene.load.spritesheet(SHEET_KEYS.base, 'assets/roguelike-base.png', frameConfig);
   scene.load.spritesheet(SHEET_KEYS.indoor, 'assets/roguelike-indoor.png', frameConfig);
-  scene.load.spritesheet(SHEET_KEYS.chars, 'assets/roguelike-chars.png', frameConfig);
 }
-
-/** Piso de cada cômodo (frames do sheet base). */
-export const ROOM_FLOOR_FRAMES: Record<string, number> = {
-  foyer: base(44, 26), // xadrez de mármore claro
-  hall: base(25, 25), // tábuas de madeira
-  library: base(25, 25),
-  office: base(25, 27), // tábuas claras
-  kitchen: base(45, 26), // xadrez claro
-  cellar: base(45, 29), // tábuas escuras
-  garden: base(21, 25), // grama
-  corridor: base(25, 27), // tábuas claras
-  greenhouse: base(21, 25), // grama de estufa
-  council: base(45, 29), // tábuas escuras avermelhadas
-  chapel: base(44, 26), // mármore claro
-  master: base(25, 25), // tábuas de madeira
-  basement: base(30, 15), // pedra fria
-  crypt: base(30, 15), // pedra fria
-};
 
 export const WALL_FRAME = base(35, 15); // painel de madeira escura
 export const EXTERIOR_FRAME = base(30, 15); // pedra cinza (escurecida por tint)

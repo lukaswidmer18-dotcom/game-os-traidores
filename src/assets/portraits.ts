@@ -14,7 +14,7 @@ type HairStyle = 'updo' | 'slick' | 'messy' | 'combed' | 'bob' | 'crop';
 type EyeStyle = 'narrow' | 'wide' | 'neutral' | 'sharp';
 type MouthStyle = 'smile' | 'grin' | 'neutral' | 'smirk' | 'bite';
 
-interface PortraitConfig {
+export interface PortraitConfig {
   skin: number;
   hair: number;
   cloth: number;
@@ -25,7 +25,7 @@ interface PortraitConfig {
   beard?: boolean;
 }
 
-const PORTRAIT_CONFIGS: Record<string, PortraitConfig> = {
+export const PORTRAIT_CONFIGS: Record<string, PortraitConfig> = {
   helena: {
     skin: 0xe8b89a,
     hair: 0x4a3550,
@@ -44,7 +44,7 @@ const PORTRAIT_CONFIGS: Record<string, PortraitConfig> = {
   },
   marina: {
     skin: 0xf0c4a8,
-    hair: 0x7a4a2e,
+    hair: 0x94552e,
     cloth: 0xa0d888,
     hairStyle: 'messy',
     eyes: 'wide',
@@ -69,7 +69,7 @@ const PORTRAIT_CONFIGS: Record<string, PortraitConfig> = {
   },
   otto: {
     skin: 0xd9986e,
-    hair: 0x8a4a26,
+    hair: 0x9c5428,
     cloth: 0xe87050,
     hairStyle: 'crop',
     eyes: 'neutral',
@@ -78,7 +78,7 @@ const PORTRAIT_CONFIGS: Record<string, PortraitConfig> = {
   },
   rosa: {
     skin: 0xc98d6a,
-    hair: 0x3a3a44,
+    hair: 0x9a98a4,
     cloth: 0x88d8c0,
     hairStyle: 'updo',
     eyes: 'wide',
@@ -86,7 +86,7 @@ const PORTRAIT_CONFIGS: Record<string, PortraitConfig> = {
   },
   tulio: {
     skin: 0xe0b090,
-    hair: 0x8a8a96,
+    hair: 0xa8a8b4,
     cloth: 0xb8b8d8,
     hairStyle: 'slick',
     eyes: 'sharp',

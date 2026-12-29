@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
-import { FONT } from '../design/constants';
+import { FONT, UI } from '../design/constants';
 
-const BOX_H = 106;
+const BOX_H = 118;
 const SLIDE_DIST = 22;
 const SLIDE_DUR = 180;
 
@@ -12,7 +12,8 @@ export class DialogueBox {
   private hint: Phaser.GameObjects.Text;
   private separator: Phaser.GameObjects.Graphics;
   private container: Phaser.GameObjects.Container;
-  private visible: boolean = false;
+  private visible = false;
+  private shownAt = 0;
   private containerBaseY: number;
   private scene: Phaser.Scene;
 
@@ -23,32 +24,29 @@ export class DialogueBox {
     const pad = 14;
     const boxW = width - 16;
 
-    // Painel com degradê vertical e cantos arredondados
+    // Painel escuro com fio de latão
     this.bg = scene.add.graphics();
-    this.bg.fillGradientStyle(0x1c1534, 0x1c1534, 0x0c0918, 0x0c0918, 0.97);
-    this.bg.fillRoundedRect(0, 0, boxW, BOX_H, 8);
-    this.bg.lineStyle(1, 0x7766aa, 0.9);
-    this.bg.strokeRoundedRect(0, 0, boxW, BOX_H, 8);
+    this.bg.fillStyle(UI.panel, 1).fillRect(0, 0, boxW, BOX_H);
+    this.bg.lineStyle(1, UI.brass, 0.9).strokeRect(0, 0, boxW, BOX_H);
 
     // Divisória dourada em fade sob o nome de quem fala
     this.separator = scene.add.graphics();
     this.separator.fillGradientStyle(0xd4a848, 0xd4a848, 0xd4a848, 0xd4a848, 0.8, 0, 0.8, 0);
-    this.separator.fillRect(pad, 28, boxW * 0.6, 1);
+    this.separator.fillRect(pad, 31, boxW * 0.6, 1);
 
     this.speakerText = scene.add
-      .text(pad, 7, '', {
-        fontFamily: FONT.family,
-        fontSize: '14px',
-        color: '#f0d483',
-        fontStyle: 'bold',
+      .text(pad, 5, '', {
+        fontFamily: FONT.title,
+        fontSize: '19px',
+        color: UI.gold,
       })
       .setResolution(FONT.resolution)
-      .setLetterSpacing(1);
+;
 
     this.bodyText = scene.add
       .text(pad, 36, '', {
         fontFamily: FONT.family,
-        fontSize: '13px',
+        fontSize: '16px',
         color: '#e6e8fa',
         lineSpacing: 5,
         wordWrap: { width: width - 60 },
@@ -56,9 +54,9 @@ export class DialogueBox {
       .setResolution(FONT.resolution);
 
     this.hint = scene.add
-      .text(width - 30, BOX_H - 8, '[E] continuar', {
+      .text(width - 30, BOX_H - 8, '[E] ou toque: continuar', {
         fontFamily: FONT.family,
-        fontSize: '11px',
+        fontSize: '14px',
         color: '#a89ec6',
       })
       .setResolution(FONT.resolution)
@@ -90,7 +88,9 @@ export class DialogueBox {
     this.container.setAlpha(0);
     this.container.setVisible(true);
     this.visible = true;
+    this.shownAt = this.scene.time.now;
 
+    this.scene.tweens.killTweensOf(this.container);
     this.scene.tweens.add({
       targets: this.container,
       y: this.containerBaseY,
@@ -100,7 +100,9 @@ export class DialogueBox {
     });
   }
 
+  /** O mesmo toque que abriu a caixa não pode fechá-la. */
   hide(): void {
+    if (this.scene.time.now - this.shownAt < 200) return;
     this.scene.tweens.add({
       targets: this.container,
       y: this.containerBaseY + SLIDE_DIST,

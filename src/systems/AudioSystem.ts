@@ -23,6 +23,8 @@ class AudioSystem {
   private ambientKind: AmbientKind | null = null;
   private muted = false;
   private lastStep = 0;
+  private musicTimer = 0;
+  private wanted: AmbientKind | null = null;
 
   /** Cria/acorda o contexto. Chamar em resposta a gesto (clique/tecla). */
   ensureStarted(): void {
@@ -34,9 +36,8 @@ class AudioSystem {
       this.master.gain.value = this.muted ? 0 : 0.5;
       this.master.connect(this.ctx.destination);
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
+    // A cena pode ter pedido a trilha antes de o navegador liberar o áudio
+    void this.ctx.resume().then(() => this.wanted && this.startAmbient(this.wanted));
   }
 
   get ready(): boolean {
@@ -59,6 +60,7 @@ class AudioSystem {
 
   /** Drone contínuo da cena. Troca com crossfade curto; repetir o mesmo tipo é no-op. */
   startAmbient(kind: AmbientKind): void {
+    this.wanted = kind;
     if (!this.ready || this.ambientKind === kind) return;
     this.stopAmbient();
     this.ambientKind = kind;
@@ -109,9 +111,11 @@ class AudioSystem {
 
     gain.gain.setTargetAtTime(level, ctx.currentTime, 1.2);
     this.ambient = { nodes, noise, gain };
+    this.scheduleMusic(kind);
   }
 
   stopAmbient(): void {
+    window.clearTimeout(this.musicTimer);
     if (!this.ambient || !this.ctx) return;
     const { nodes, noise, gain } = this.ambient;
     const stopAt = this.ctx.currentTime + 0.8;
@@ -209,6 +213,89 @@ class AudioSystem {
     [196, 185, 174.6].forEach((freq, i) => {
       this.tone({ freq, type: 'sawtooth', start: i * 0.3, attack: 0.02, decay: 0.9, level: 0.11 });
     });
+  }
+
+  /** Sílaba sintetizada: cada hóspede tem a própria altura de voz. */
+  voice(freq: number): void {
+    if (!this.ready) return;
+    const f = freq * (0.92 + Math.random() * 0.16);
+    this.tone({ freq: f, type: 'triangle', start: 0, attack: 0.004, decay: 0.05, level: 0.05, toFreq: f * 0.9 });
+  }
+
+  click(): void {
+    if (!this.ready) return;
+    this.tone({ freq: 310, type: 'triangle', start: 0, attack: 0.002, decay: 0.05, level: 0.09, toFreq: 210 });
+  }
+
+  /** Voto na mesa: batida seca que sobe de tom a cada revelação. */
+  knock(step: number): void {
+    if (!this.ready) return;
+    this.tone({ freq: 95 + step * 9, type: 'sine', start: 0, attack: 0.002, decay: 0.18, level: 0.34, toFreq: 48 });
+    this.tone({ freq: 392 + step * 24, type: 'triangle', start: 0.02, attack: 0.005, decay: 0.3, level: 0.05 });
+  }
+
+  heartbeat(): void {
+    if (!this.ready) return;
+    for (const start of [0, 0.22]) this.tone({ freq: 58, type: 'sine', start, attack: 0.01, decay: 0.16, level: 0.4, toFreq: 38 });
+  }
+
+  /** Dissonância curta: duas histórias que não cabem no mesmo cômodo. */
+  contradiction(): void {
+    if (!this.ready) return;
+    [311.1, 329.6, 466.2].forEach((freq, i) =>
+      this.tone({ freq, type: 'triangle', start: i * 0.07, attack: 0.005, decay: 0.7, level: 0.1 }));
+  }
+
+  thunder(): void {
+    if (!this.ready) return;
+    const ctx = this.ctx!;
+    const src = this.makeNoiseSource(1);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(420, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(60, ctx.currentTime + 2.6);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 2.8);
+    src.loop = true;
+    src.connect(filter).connect(gain).connect(this.master!);
+    src.start();
+    src.stop(ctx.currentTime + 3);
+  }
+
+  // --- Trilha ---
+
+  /**
+   * Caixinha de música em ré menor, composta na hora: frases curtas com
+   * silêncio entre elas, mais densa e mais grave conforme a cena aperta.
+   */
+  private scheduleMusic(kind: AmbientKind): void {
+    window.clearTimeout(this.musicTimer);
+    const scale = [293.7, 349.2, 392, 440, 466.2, 587.3, 698.5];
+    const bass: Record<AmbientKind, number[]> = {
+      day: [146.8, 116.5, 98, 110], night: [73.4, 69.3, 58.3, 55], council: [73.4, 77.8, 73.4, 69.3],
+    };
+    const beat = { day: 0.42, night: 0.62, council: 0.3 }[kind];
+    let bar = 0;
+    let degree = 3;
+    const phrase = () => {
+      if (this.ambientKind !== kind) return;
+      if (this.ready) {
+        this.tone({ freq: bass[kind][bar % 4], type: 'triangle', start: 0, attack: 0.03, decay: beat * 7, level: 0.075 });
+        const notes = kind === 'council' ? 8 : 6;
+        for (let i = 0; i < notes; i++) {
+          if (Math.random() > (kind === 'night' ? 0.4 : 0.62)) continue;
+          degree = Math.max(0, Math.min(scale.length - 1, degree + Math.round(Math.random() * 4 - 2)));
+          const freq = scale[degree] * (kind === 'council' ? 0.5 : 1);
+          this.tone({ freq, type: 'sine', start: i * beat, attack: 0.004, decay: 1.3, level: 0.05 });
+          this.tone({ freq: freq * 2.01, type: 'sine', start: i * beat, attack: 0.002, decay: 0.4, level: 0.014 });
+        }
+        bar++;
+      }
+      this.musicTimer = window.setTimeout(phrase, beat * 8000);
+    };
+    this.musicTimer = window.setTimeout(phrase, 900);
   }
 
   /** Blip discreto para toasts/eventos. */

@@ -1,191 +1,199 @@
 import Phaser from 'phaser';
 import { NPC_DATA } from '../data/npcs';
-import { SHEET_KEYS } from './tileArt';
+import { PORTRAIT_CONFIGS, PortraitConfig } from './portraits';
 
 /**
- * Personagens compostos em camadas (corpo + roupa + cabelo/barba) a partir
- * do spritesheet Kenney Roguelike Characters (CC0). Cada camada é um tile
- * 16x16; a composição é desenhada em canvas e vira textura estática.
+ * Personagens do mapa desenhados a partir da MESMA configuração dos retratos:
+ * cor de cabelo, penteado, roupa, barba e óculos coincidem. Como as pistas
+ * descrevem aparência, o boneco precisa ser confiável.
  *
- * Animação de andar: o sheet é estático, então os frames de passo são
- * gerados aqui — as pernas (4 linhas inferiores do tile do corpo, divididas
- * ao meio) deslocam 1px em direções opostas, alternando a cada frame.
- *
- * Coordenadas em [coluna, linha] do sheet (stride de 17px: 16 + 1 de margem).
+ * Texturas: char-{id}-{direção}-{0 parado | 1 e 2 passos}.
  */
-type Layer = readonly [col: number, row: number];
+export type Facing = 'down' | 'up' | 'left' | 'right';
 
-const CHARACTER_LAYERS: Record<string, readonly Layer[]> = {
-  player: [
-    [0, 0],
-    [14, 9],
-    [21, 0],
-  ],
-  helena: [
-    [1, 0],
-    [14, 0],
-    [20, 0],
-  ],
-  bento: [
-    [0, 1],
-    [10, 6],
-    [19, 2],
-  ],
-  marina: [
-    [1, 0],
-    [10, 0],
-    [24, 0],
-  ],
-  davi: [
-    [0, 2],
-    [9, 9],
-    [21, 0],
-  ],
-  cassia: [
-    [1, 1],
-    [15, 3],
-    [23, 0],
-  ],
-  otto: [
-    [0, 0],
-    [16, 9],
-    [19, 8],
-    [21, 8],
-  ],
-  rosa: [
-    [1, 1],
-    [8, 3],
-    [20, 4],
-  ],
-  tulio: [
-    [0, 0],
-    [13, 3],
-    [24, 4],
-  ],
+const W = 20;
+const H = 30;
+const OUTLINE = '#150d1c';
+const FACINGS: Facing[] = ['down', 'up', 'left', 'right'];
+
+interface Look extends PortraitConfig {
+  skirt: boolean;
+  hat?: number;
+}
+
+const PLAYER_LOOK: Look = {
+  skin: 0xe2ac86, hair: 0x7a4a2c, cloth: 0x3f4f78, hairStyle: 'crop', eyes: 'neutral', mouth: 'neutral',
+  skirt: false, hat: 0x5b4636,
 };
 
-const TILE = 16;
-const STRIDE = 17;
-// Canvas 2px mais alto: espaço para o passo (perna desce 1px) sem cortar
-const CANVAS_H = 18;
-const BODY_TOP = 1;
-const LEG_ROW = 12; // linhas 12-15 do tile = pernas
-const LEG_H = TILE - LEG_ROW;
+export function charKey(id: string, facing: Facing, frame: number): string {
+  return `char-${id}-${facing}-${frame}`;
+}
 
-type Pose = 'idle' | 'bob' | 'walkA' | 'walkB';
-const PLAYER_DIRECTIONS = ['down', 'up', 'left', 'right'] as const;
-
-/**
- * Gera as texturas usadas por Player e NPC:
- *  - player-{dir}-0 (parado), -1 e -2 (passos alternados)
- *  - npc-{id}-0 (parado), -1 (respirando), -2 e -3 (passos alternados)
- * Requer o spritesheet 'rl-chars' já carregado (preloadTileArt).
- */
 export function ensureCharacterArt(scene: Phaser.Scene): void {
-  if (scene.textures.exists('player-down-0')) {
-    return;
-  }
-
-  const source = scene.textures.get(SHEET_KEYS.chars).getSourceImage() as HTMLImageElement;
-
-  for (const direction of PLAYER_DIRECTIONS) {
-    const flip = direction === 'left';
-    const layers = CHARACTER_LAYERS.player;
-    composeTexture(scene, source, `player-${direction}-0`, layers, flip, 'idle');
-    composeTexture(scene, source, `player-${direction}-1`, layers, flip, 'walkA');
-    composeTexture(scene, source, `player-${direction}-2`, layers, flip, 'walkB');
-  }
-
-  for (const npc of NPC_DATA) {
-    const layers = CHARACTER_LAYERS[npc.id] ?? CHARACTER_LAYERS.player;
-    composeTexture(scene, source, `npc-${npc.id}-0`, layers, false, 'idle');
-    composeTexture(scene, source, `npc-${npc.id}-1`, layers, false, 'bob');
-    composeTexture(scene, source, `npc-${npc.id}-2`, layers, false, 'walkA');
-    composeTexture(scene, source, `npc-${npc.id}-3`, layers, false, 'walkB');
+  const looks: Array<[string, Look]> = [
+    ['player', PLAYER_LOOK],
+    ...NPC_DATA.map((n): [string, Look] => [n.id, { ...PORTRAIT_CONFIGS[n.id], skirt: n.gender === 'f' }]),
+  ];
+  for (const [id, look] of looks) {
+    for (const facing of FACINGS) {
+      for (let frame = 0; frame < 3; frame++) {
+        const key = charKey(id, facing, frame);
+        if (scene.textures.exists(key)) continue;
+        const canvas = scene.textures.createCanvas(key, W, H);
+        if (!canvas) continue;
+        const ctx = canvas.context;
+        if (facing === 'left') {
+          ctx.translate(W, 0);
+          ctx.scale(-1, 1);
+        }
+        drawCharacter(ctx, look, facing === 'left' ? 'right' : facing, frame);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        outline(ctx);
+        canvas.refresh();
+      }
+    }
   }
 }
 
-function composeTexture(
-  scene: Phaser.Scene,
-  source: HTMLImageElement,
-  key: string,
-  layers: readonly Layer[],
-  flip: boolean,
-  pose: Pose,
-): void {
-  if (scene.textures.exists(key)) {
-    return;
-  }
-
-  const canvas = scene.textures.createCanvas(key, TILE, CANVAS_H);
-  if (!canvas) {
-    return;
-  }
-
-  const ctx = canvas.context;
-  ctx.imageSmoothingEnabled = false;
-  ctx.save();
-  if (flip) {
-    ctx.translate(TILE, 0);
-    ctx.scale(-1, 1);
-  }
-
-  const bodyY = pose === 'bob' ? BODY_TOP + 1 : BODY_TOP;
-  const [body, ...clothing] = layers;
-  drawBody(ctx, source, body, bodyY, pose);
-  for (const [col, row] of clothing) {
-    ctx.drawImage(source, col * STRIDE, row * STRIDE, TILE, TILE, 0, bodyY, TILE, TILE);
-  }
-
-  ctx.restore();
-  canvas.refresh();
+function tone(color: number, k: number): string {
+  const c = (shift: number) => Math.max(0, Math.min(255, Math.round(((color >> shift) & 255) * k)));
+  return `rgb(${c(16)},${c(8)},${c(0)})`;
 }
 
-/** Só o tile do corpo tem pernas; nos passos elas se separam 1px. */
-function drawBody(
-  ctx: CanvasRenderingContext2D,
-  source: HTMLImageElement,
-  [col, row]: Layer,
-  bodyY: number,
-  pose: Pose,
-): void {
-  const sx = col * STRIDE;
-  const sy = row * STRIDE;
+function drawCharacter(ctx: CanvasRenderingContext2D, look: Look, facing: Exclude<Facing, 'left'>, frame: number): void {
+  const px = (x: number, y: number, w: number, h: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  const side = facing === 'right';
+  const bob = frame === 0 ? 0 : 1;
+  const [skin, skinDark] = [tone(look.skin, 1), tone(look.skin, 0.8)];
+  const [cloth, clothDark, clothLight] = [tone(look.cloth, 0.92), tone(look.cloth, 0.66), tone(look.cloth, 1.12)];
+  const [hair, hairDark, hairLight] = [tone(look.hair, 1), tone(look.hair, 0.72), tone(look.hair, 1.45)];
+  const shoe = '#2a1c1a';
+  const legs = look.skirt ? skinDark : '#33304a';
 
-  if (pose !== 'walkA' && pose !== 'walkB') {
-    ctx.drawImage(source, sx, sy, TILE, TILE, 0, bodyY, TILE, TILE);
-    return;
+  // Pernas: nos passos, uma avança enquanto a outra recolhe
+  const lift = (leg: number) => (frame === 0 ? 0 : (frame === 1) === (leg === 0) ? 2 : 0);
+  if (side) {
+    const spread = frame === 0 ? 0 : 2;
+    px(8 - spread, 22, 3, 5 - lift(0) / 2, legs);
+    px(10 + spread, 22, 3, 5 - lift(1) / 2, legs);
+    px(8 - spread, 26 - lift(0) / 2, 4, 2, shoe);
+    px(10 + spread, 26 - lift(1) / 2, 4, 2, shoe);
+  } else {
+    [6, 11].forEach((x, leg) => {
+      px(x, 22, 3, 5 - lift(leg), legs);
+      px(x, 26 - lift(leg), 3, 2, shoe);
+    });
   }
 
-  // Tronco e cabeça (linhas 0-11) inteiros
-  ctx.drawImage(source, sx, sy, TILE, LEG_ROW, 0, bodyY, TILE, LEG_ROW);
+  // Tronco
+  const y = bob;
+  const left = side ? 6 : 5;
+  const width = side ? 8 : 10;
+  px(left, 14 + y, width, 9, cloth);
+  px(left, 14 + y, width, 1, clothLight);
+  px(left + width - 2, 15 + y, 2, 8, clothDark);
+  if (look.skirt) {
+    px(left - 1, 20 + y, width + 2, 4, cloth);
+    px(left - 1, 23 + y, width + 2, 1, clothDark);
+  } else {
+    px(left, 20 + y, width, 1, clothDark);
+  }
+  if (facing === 'down') {
+    px(8, 14 + y, 4, 2, skin);
+    px(9, 16 + y, 2, 1, clothDark);
+  }
 
-  const half = TILE / 2;
-  const leftLegDy = pose === 'walkA' ? -1 : 1;
-  drawLeg(ctx, source, sx, sy, 0, half, bodyY, leftLegDy);
-  drawLeg(ctx, source, sx, sy, half, half, bodyY, -leftLegDy);
+  // Braços balançam ao contrário das pernas
+  if (side) {
+    const swing = frame === 0 ? 0 : frame === 1 ? 2 : -2;
+    px(9 + swing, 15 + y, 3, 6, clothDark);
+    px(9 + swing, 20 + y, 3, 2, skin);
+  } else {
+    const swing = (arm: number) => (frame === 0 ? 0 : (frame === 1) === (arm === 0) ? -1 : 1);
+    [3, 15].forEach((x, arm) => {
+      px(x, 15 + y + swing(arm), 2, 6, clothDark);
+      px(x, 20 + y + swing(arm), 2, 2, skin);
+    });
+  }
+
+  // Cabeça
+  px(5, 5 + y, 10, 9, skin);
+  px(6, 13 + y, 8, 1, skinDark);
+  if (facing === 'down') {
+    px(7, 9 + y, 1, 2, OUTLINE);
+    px(12, 9 + y, 1, 2, OUTLINE);
+    if (look.glasses) {
+      px(6, 9 + y, 3, 1, OUTLINE);
+      px(11, 9 + y, 3, 1, OUTLINE);
+      px(9, 9 + y, 2, 1, OUTLINE);
+    }
+    px(9, 12 + y, 2, 1, tone(look.skin, 0.62));
+  } else if (side) {
+    px(12, 9 + y, 1, 2, OUTLINE);
+    if (look.glasses) px(10, 9 + y, 4, 1, OUTLINE);
+    px(15, 10 + y, 1, 1, skin);
+  }
+  if (look.beard && facing !== 'up') {
+    px(side ? 9 : 5, 11 + y, side ? 6 : 10, 3, hair);
+    px(side ? 12 : 9, 12 + y, 2, 1, tone(look.skin, 0.62));
+  }
+
+  // Cabelo
+  px(5, 3 + y, 10, 4, hair);
+  px(4, 5 + y, 1, 4, hair);
+  px(15, 5 + y, 1, side ? 2 : 4, hair);
+  px(6, 3 + y, 4, 1, hairLight);
+  if (facing === 'up') px(5, 5 + y, 10, 7, hair);
+  if (side) px(4, 5 + y, 4, 6, hair);
+  switch (look.hairStyle) {
+    case 'updo':
+      px(7, y, 6, 3, hair);
+      px(8, y, 2, 1, hairLight);
+      break;
+    case 'bob':
+      px(4, 5 + y, side ? 5 : 2, 9, hair);
+      if (!side) px(14, 5 + y, 2, 9, hair);
+      if (facing === 'up') px(4, 5 + y, 12, 9, hair);
+      break;
+    case 'messy':
+      px(5, 2 + y, 2, 1, hair);
+      px(9, 1 + y, 2, 2, hair);
+      px(13, 2 + y, 2, 1, hair);
+      px(3, 6 + y, 1, 5, hair);
+      px(4, 9 + y, 1, 4, hairDark);
+      if (!side) px(15, 9 + y, 1, 4, hairDark);
+      break;
+    case 'slick':
+      px(6, 2 + y, 8, 1, hair);
+      break;
+    case 'combed':
+      px(5, 2 + y, 8, 1, hair);
+      px(11, 6 + y, 4, 1, hair);
+      break;
+    case 'crop':
+      break;
+  }
+
+  if (look.hat !== undefined) {
+    px(6, y, 8, 4, tone(look.hat, 1));
+    px(6, y, 8, 1, tone(look.hat, 1.3));
+    px(6, 3 + y, 8, 1, '#2a1e18');
+    px(side ? 4 : 3, 4 + y, side ? 14 : 14, 2, tone(look.hat, 0.85));
+  }
 }
 
-/**
- * Perna recolhida (dy -1) sobrepõe 1px do tronco; perna estendida (dy +1)
- * é desenhada duas vezes para esticar sem abrir buraco entre tronco e pé.
- */
-function drawLeg(
-  ctx: CanvasRenderingContext2D,
-  source: HTMLImageElement,
-  sx: number,
-  sy: number,
-  offsetX: number,
-  width: number,
-  bodyY: number,
-  dy: number,
-): void {
-  const legSy = sy + LEG_ROW;
-  const baseY = bodyY + LEG_ROW;
-  if (dy < 0) {
-    ctx.drawImage(source, sx + offsetX, legSy, width, LEG_H, offsetX, baseY - 1, width, LEG_H);
-    return;
+/** Contorno escuro de 1px em volta da silhueta: destaca o boneco em qualquer piso. */
+function outline(ctx: CanvasRenderingContext2D): void {
+  const { data } = ctx.getImageData(0, 0, W, H);
+  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && data[(y * W + x) * 4 + 3] > 0;
+  ctx.fillStyle = OUTLINE;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (!solid(x, y) && (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1))) ctx.fillRect(x, y, 1, 1);
+    }
   }
-  ctx.drawImage(source, sx + offsetX, legSy, width, LEG_H, offsetX, baseY, width, LEG_H);
-  ctx.drawImage(source, sx + offsetX, legSy, width, LEG_H, offsetX, baseY + 1, width, LEG_H);
 }

@@ -1,144 +1,101 @@
-import { NPCData } from './npcs';
+import { Rng } from '../core/rng';
+import { nameOf, NPCData } from './npcs';
+import { inRoom, NIGHT_ROOMS } from './rooms';
+import { TRAIT_KINDS, TraitFact, TraitKind, Traits } from './traits';
+import { falseTrait, NightRecord } from '../systems/CaseFile';
 
 export interface Clue {
   id: string;
   room: string;
   description: string;
-  contradictsNPC?: string; // id do NPC que esta pista contradiz
-  revealsRole?: string;    // id do NPC que esta pista revela
-  dayAvailable: number;    // a partir de qual dia a pista aparece
+  night: number;
+  /** Traços que a pista atribui ao autor. */
+  traits: TraitFact[];
+  /** Pacto da Cripta: exatamente um destes nomes é Traidor. */
+  names?: string[];
+  /** Plantada pelos Traidores para incriminar outra pessoa. */
+  planted: boolean;
+  /** Quem a pista realmente incrimina (nunca mostrado ao jogador). */
+  ownerId: string;
+  dayAvailable: number;
   collected: boolean;
 }
 
-/**
- * Gera as pistas da partida a partir dos papéis sorteados.
- * Dias 1-2 trazem contradições (suspeita moderada); dia 3 traz
- * revelações fortes — a certeza cresce com o tempo, o jogo não se
- * resolve no primeiro dia.
- */
-/**
- * Pista deixada na cena do crime da eliminação noturna: aponta para um
- * dos Traidores vivos e aparece no cômodo da vítima no dia seguinte.
- */
-export function generateCrimeClue(
-  victim: NPCData,
-  aliveTraitors: NPCData[],
-  nightOfDay: number,
-): Clue | null {
-  if (aliveTraitors.length === 0) return null;
+const TRAIT_TEXT: Record<TraitKind, Record<string, string[]>> = {
+  hair: {
+    escuro: ['Preso numa farpa da porta, um fio de cabelo escuro.', 'Um fio de cabelo escuro sobre o mármore claro.'],
+    castanho: ['Preso numa farpa da porta, um fio de cabelo castanho.', 'Um fio de cabelo castanho sobre o mármore claro.'],
+    grisalho: ['Preso numa farpa da porta, um fio de cabelo grisalho.', 'Um fio de cabelo grisalho sobre o tapete escuro.'],
+  },
+  shoes: {
+    botas: ['Pegadas de solado grosso, com lama nos sulcos: botas.', 'Marca de salto largo no assoalho. Alguém de botas parou aqui.'],
+    sapatos: ['Pegadas lisas e estreitas: sapatos sociais, não botas.', 'O pó guarda a marca de um sapato fino, de sola lisa.'],
+  },
+  hand: {
+    destra: ['O ferrolho foi forçado da esquerda para a direita: trabalho de mão direita.', 'Um risco de faca na madeira, no ângulo de quem usa a mão direita.'],
+    canhota: ['O ferrolho foi forçado da direita para a esquerda: trabalho de mão esquerda.', 'A tinta borrada num bilhete denuncia: quem escreveu é canhoto.'],
+  },
+  scent: {
+    tabaco: ['Um cheiro de tabaco ainda preso na cortina.', 'Cinza de cachimbo esmagada no chão, cheirando a tabaco.'],
+    lavanda: ['Um lenço caído, com perfume de lavanda.', 'O ar parado guarda um rastro de lavanda.'],
+    canela: ['Um cheiro doce de canela, fora de lugar aqui.', 'Um papel de bala de canela, amassado às pressas.'],
+  },
+};
 
-  const culprit = aliveTraitors[Math.floor(Math.random() * aliveTraitors.length)];
-  const templates = [
-    `Perto de onde ${victim.name} foi visto(a) pela última vez, um botão arrancado — do mesmo casaco que ${culprit.name} usa.`,
-    `Marcas de arrasto no chão. Presa na fresta do assoalho, uma mecha de cabelo igual ao de ${culprit.name}.`,
-    `Um lenço caído com um perfume inconfundível. ${culprit.name} usa o mesmo.`,
-    `Pegadas apressadas saem do cômodo. O passo é do tamanho do de ${culprit.name}.`,
-  ];
+/** Marca discreta das pistas plantadas: quem lê com atenção percebe. */
+export const PLANTED_TELL = 'Está bem à vista, no centro do cômodo, como se quisesse ser encontrado.';
 
-  return {
-    id: `clue_night_${nightOfDay}`,
-    room: victim.startRoom,
-    description: templates[Math.floor(Math.random() * templates.length)],
-    contradictsNPC: culprit.id,
-    dayAvailable: nightOfDay + 1,
+/** Rastros de uma noite: um na cena, um no caminho e, às vezes, um falso. */
+export function generateNightClues(rng: Rng, record: NightRecord, traits: Record<string, Traits>): Clue[] {
+  const { night, crimeRoom, culpritId } = record;
+  const culprit = traits[culpritId];
+  const kinds = rng.shuffle(TRAIT_KINDS);
+  const trailRooms = rng.shuffle([...NIGHT_ROOMS, 'foyer'].filter((r) => r !== crimeRoom));
+  const make = (id: string, room: string, fact: TraitFact, planted: boolean): Clue => ({
+    id: `clue_${id}_${night}`,
+    room,
+    night,
+    traits: [fact],
+    planted,
+    ownerId: culpritId,
+    dayAvailable: night + 1,
     collected: false,
-  };
+    description: rng.pick(TRAIT_TEXT[fact.kind][fact.value]) + (planted ? ` ${PLANTED_TELL}` : ''),
+  });
+
+  const clues = [
+    make('scene', crimeRoom, { kind: kinds[0], value: culprit[kinds[0]] }, false),
+    make('trail', trailRooms[0], { kind: kinds[1], value: culprit[kinds[1]] }, false),
+  ];
+  if (night > 0 && rng.chance(0.4)) clues.push(make('plant', trailRooms[1], falseTrait(rng, culprit), true));
+  return clues;
 }
 
-export function generateClues(npcs: NPCData[]): Clue[] {
-  const traitors = npcs.filter((n) => n.role === 'traitor');
-  const faithful = npcs.filter((n) => n.role === 'faithful');
-
-  if (traitors.length < 1 || faithful.length === 0) {
-    throw new Error(
-      `generateClues requer ao menos 1 traidor NPC e 1 fiel (recebeu ${traitors.length} traidores, ${faithful.length} fiéis)`, 
-    );
-  }
-
-  const [t1] = traitors;
-  const t2 = traitors[1] ?? traitors[0];
-  const victim = faithful[Math.floor(Math.random() * faithful.length)];
-
+/** Provas das salas ocultas: exigem explorar a mansão e recompensam bem. */
+export function generateHiddenClues(rng: Rng, npcs: NPCData[], traits: Record<string, Traits>, traitorIds: string[]): Clue[] {
+  const [first, second = first] = rng.shuffle(traitorIds);
+  const [ka, kb] = rng.shuffle(TRAIT_KINDS);
+  const cloak = [ka, kb].map((kind) => TRAIT_TEXT[kind][traits[first][kind]][0]).join(' ');
+  const decoys = rng.shuffle(npcs.filter((n) => n.role === 'faithful')).slice(0, 2).map((n) => n.id);
+  const names = rng.shuffle([second, ...decoys]);
   return [
     {
-      id: 'clue_glove',
-      room: 'library',
-      description: `Uma luva negra esquecida atrás da estante. Tem uma inicial bordada: "${t1.name[0]}.".`,
-      contradictsNPC: t1.id,
-      dayAvailable: 1,
-      collected: false,
+      id: 'clue_ritual', room: 'basement', night: -1, planted: false, ownerId: first,
+      traits: [ka, kb].map((kind) => ({ kind, value: traits[first][kind] })),
+      dayAvailable: 2, collected: false,
+      description: `Um manto negro dobrado atrás dos caixotes, de um dos Traidores. Junto dele: ${cloak}`,
     },
     {
-      id: 'clue_note',
-      room: 'kitchen',
-      description: `Um bilhete amassado: "Noite 1 — eliminar ${victim.name}. Sabe demais." A letra é apressada, difícil de reconhecer.`,
-      contradictsNPC: t2.id,
-      dayAvailable: 1,
-      collected: false,
-    },
-    {
-      id: 'clue_footprint',
-      room: 'garden',
-      description: `Rastros de botas levam até a saída secreta. O tamanho bate com as botas de ${t1.name}.`,
-      contradictsNPC: t1.id,
-      dayAvailable: 2,
-      collected: false,
-    },
-    {
-      id: 'clue_diary',
-      room: 'corridor',
-      description: `Página rasgada de um diário: "${t2.name} me pediu para ficar quieto. Por quê?"`,
-      contradictsNPC: t2.id,
-      dayAvailable: 2,
-      collected: false,
-    },
-    {
-      id: 'clue_map',
-      room: 'hall',
-      description: `Um mapa da mansão com dois cômodos marcados em vermelho. A letra é de ${t1.name}.`,
-      revealsRole: t1.id,
-      dayAvailable: 3,
-      collected: false,
-    },
-    {
-      id: 'clue_candle',
-      room: 'council',
-      description: `Uma vela apagada com cera ainda morna. No castiçal, um fio de cabelo — da mesma cor que o de ${t2.name}.`,
-      revealsRole: t2.id,
-      dayAvailable: 3,
-      collected: false,
-    },
-    {
-      id: 'clue_sermon',
-      room: 'chapel',
-      description: `No banco da Capela, um missal aberto. Na margem, escrito a lápis: "Perdoai-me pelo que farei esta noite." A caligrafia inclinada lembra a de ${t1.name}.`,
-      contradictsNPC: t1.id,
-      dayAvailable: 2,
-      collected: false,
-    },
-    {
-      id: 'clue_ledger',
-      room: 'master',
-      description: `O livro-razão do anfitrião, aberto sobre a escrivaninha. Uma dívida enorme no nome de ${t2.name} — e a data de quitação é o último dia da competição.`,
-      contradictsNPC: t2.id,
-      dayAvailable: 2,
-      collected: false,
-    },
-    {
-      id: 'clue_ritual',
-      room: 'basement',
-      description: `Atrás dos caixotes do Porão, um manto negro dobrado com esmero. No bolso interno, um medalhão gravado: as iniciais completas de ${t1.name}.`,
-      revealsRole: t1.id,
-      dayAvailable: 2,
-      collected: false,
-    },
-    {
-      id: 'clue_crypt',
-      room: 'crypt',
-      description: `Sobre o túmulo central da Cripta, um pacto assinado com sangue seco. Dois nomes: um ilegível... o outro, sem dúvida, ${t2.name}.`,
-      revealsRole: t2.id,
-      dayAvailable: 3,
-      collected: false,
+      id: 'clue_crypt', room: 'crypt', night: -1, planted: false, ownerId: second, traits: [], names,
+      dayAvailable: 3, collected: false,
+      description:
+        `Um pacto sobre o túmulo central. Três nomes no papel: ${names.map(nameOf).join(', ')}. ` +
+        'Só um deles tem ao lado uma gota de sangue seco, mas a umidade apagou qual.',
     },
   ];
+}
+
+export function clueOrigin(clue: Clue): string {
+  if (clue.night < 0) return inRoom(clue.room);
+  return `${clue.night === 0 ? 'véspera' : `noite ${clue.night}`}, ${inRoom(clue.room)}`;
 }

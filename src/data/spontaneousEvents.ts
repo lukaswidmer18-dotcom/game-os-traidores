@@ -1,95 +1,51 @@
+import { Rng } from '../core/rng';
+import { inRoom, NIGHT_ROOMS } from './rooms';
 import { NPCData } from './npcs';
-import { ROOMS } from './world';
 
 export interface SpontaneousEvent {
   text: string;
-  /** Ajustes de suspeita pública causados pelo boato/avistamento. */
-  suspicionDeltas: Array<{ npcId: string; delta: number }>;
+  suspicion: Array<{ npcId: string; delta: number }>;
 }
 
 /**
- * Eventos ambientais que pontuam o dia: avistamentos, boatos e
- * presságios. Traidores avistados geram mais burburinho (suspeita) —
- * informação difusa, não prova.
+ * Vida da casa durante o dia. Boatos mexem na suspeita pública, mas o texto
+ * não depende do papel de ninguém: nada aqui entrega um Traidor.
  */
-export function generateSpontaneousEvent(aliveNPCs: NPCData[]): SpontaneousEvent {
-  const roll = Math.random();
+export function generateSpontaneousEvent(alive: NPCData[], rng: Rng): SpontaneousEvent {
+  const roll = rng.next();
+  const [a, b] = rng.shuffle(alive);
+  const where = inRoom(rng.pick(NIGHT_ROOMS));
 
-  if (roll < 0.3 && aliveNPCs.length > 0) {
-    return sightingEvent(aliveNPCs);
+  if (roll < 0.35) {
+    return {
+      text: rng.pick([
+        `${a.name} saiu às pressas ao ser vista por perto ${where}.`,
+        `${a.name} guardou algo no bolso ao notar companhia.`,
+        `${a.name} passou um longo tempo sem ninguém por perto ${where}.`,
+      ].map((t) => (a.gender === 'm' ? t.replace('ser vista', 'ser visto') : t))),
+      suspicion: [{ npcId: a.id, delta: 4 }],
+    };
   }
-  if (roll < 0.55 && aliveNPCs.length >= 2) {
-    return gossipEvent(aliveNPCs);
+  if (roll < 0.6 && b) {
+    return {
+      text: `Você ouve ${a.name} dizer que não confia em ${b.name}.`,
+      suspicion: [{ npcId: b.id, delta: 4 }],
+    };
   }
-  if (roll < 0.75 && aliveNPCs.length >= 2) {
-    return whisperEvent(aliveNPCs);
+  if (roll < 0.75 && b) {
+    return {
+      text: `${a.name} e ${b.name} se calaram quando você se aproximou.`,
+      suspicion: [{ npcId: a.id, delta: 2 }, { npcId: b.id, delta: 2 }],
+    };
   }
-  return omenEvent();
-}
-
-function pick<T>(items: T[]): T {
-  return items[Math.floor(Math.random() * items.length)];
-}
-
-function pickTwo(npcs: NPCData[]): [NPCData, NPCData] {
-  const first = pick(npcs);
-  const rest = npcs.filter((n) => n.id !== first.id);
-  return [first, pick(rest)];
-}
-
-/** Salas secretas/trancadas não aparecem em boatos — ninguém circula por elas. */
-const HIDDEN_ROOM_IDS = new Set(['basement', 'crypt']);
-
-function sightingEvent(npcs: NPCData[]): SpontaneousEvent {
-  const npc = pick(npcs);
-  const room = pick(ROOMS.filter((r) => !HIDDEN_ROOM_IDS.has(r.id)));
-  const suspicious = npc.role === 'traitor';
-
-  const texts = suspicious
-    ? [
-        `${npc.name} foi visto(a) saindo às pressas de ${room.label}.`,
-        `${npc.name} guardou algo no bolso ao notar que era observado(a).`,
-        `${npc.name} evitou olhar nos olhos ao cruzar o corredor.`,
-      ]
-    : [
-        `${npc.name} passou um longo tempo sozinho(a) em ${room.label}.`,
-        `${npc.name} parecia distraído(a) olhando pela janela.`,
-        `${npc.name} cantarolava baixinho enquanto caminhava por ${room.label}.`,
-      ];
-
   return {
-    text: texts[Math.floor(Math.random() * texts.length)],
-    suspicionDeltas: [{ npcId: npc.id, delta: suspicious ? 4 : 1 }],
+    text: rng.pick([
+      'As velas do corredor tremulam, embora não haja vento.',
+      'Um retrato antigo caiu da parede do Salão Principal.',
+      'O relógio de pé parou exatamente à meia-noite. De novo.',
+      'Você sente um olhar nas costas. Ao virar, não há ninguém.',
+      'Um corvo pousa na janela e observa o interior por um longo minuto.',
+    ]),
+    suspicion: [],
   };
-}
-
-function gossipEvent(npcs: NPCData[]): SpontaneousEvent {
-  const [talker, target] = pickTwo(npcs);
-  return {
-    text: `Você ouve ${talker.name} comentar que não confia em ${target.name}.`,
-    suspicionDeltas: [{ npcId: target.id, delta: 3 }],
-  };
-}
-
-function whisperEvent(npcs: NPCData[]): SpontaneousEvent {
-  const [a, b] = pickTwo(npcs);
-  const bothTraitors = a.role === 'traitor' && b.role === 'traitor';
-  return {
-    text: `${a.name} e ${b.name} conversavam em voz baixa — e se calaram quando você se aproximou.`,
-    suspicionDeltas: [
-      { npcId: a.id, delta: bothTraitors ? 4 : 2 },
-      { npcId: b.id, delta: bothTraitors ? 4 : 2 },
-    ],
-  };
-}
-
-function omenEvent(): SpontaneousEvent {
-  const texts = [
-    'As velas do corredor tremulam, embora não haja vento.',
-    'Um retrato antigo caiu da parede do Salão Principal.',
-    'O relógio de pé parou exatamente à meia-noite... de novo.',
-    'Você sente um olhar nas suas costas. Ao virar, não há ninguém.',
-    'Um corvo pousa na janela e observa o interior por um longo minuto.',
-  ];
-  return { text: pick(texts), suspicionDeltas: [] };
 }

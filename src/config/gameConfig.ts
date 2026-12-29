@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { VIEW } from '../design/constants';
 import { BootScene } from '../scenes/BootScene';
 import { ExplorationScene } from '../scenes/ExplorationScene';
 import { CouncilScene } from '../scenes/CouncilScene';
@@ -7,8 +8,8 @@ import { GameOverScene } from '../scenes/GameOverScene';
 
 export const GAME_CONFIG: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
-  width: 800,
-  height: 560,
+  width: VIEW.w * VIEW.scale,
+  height: VIEW.h * VIEW.scale,
   backgroundColor: '#06060f',
   pixelArt: true,
   scale: {

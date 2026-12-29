@@ -20,7 +20,11 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Priorizar mecânicas jogáveis antes de arte final.
 - Manter código modular e simples.
 - Evitar dependências desnecessárias.
-- Rodar build após alterações importantes.
+- Rodar `npm run build` e `npm test` após alterações importantes.
+- `src/systems` contém regras puras: não importar Phaser ali (exceto AudioSystem e CutscenePlayer).
+- Todo sorteio que afeta o caso usa `run.rng`, nunca `Math.random`: casos, salvamento e testes dependem disso.
+- Nenhum texto pode variar conforme o papel do NPC: isso entregaria o Traidor.
+- As cenas desenham em 800x560 lógicos (`VIEW`); o canvas tem o dobro.
 
 ## Sistemas principais
 

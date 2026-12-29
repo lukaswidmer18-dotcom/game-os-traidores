@@ -1,99 +1,99 @@
 import Phaser from 'phaser';
-import { FONT } from '../design/constants';
+import { ROOMS } from '../data/world';
+import { UI, VIEW } from '../design/constants';
+import { button, heading, label } from './kit';
 
-const BAR_H = 30;
+const BAR_H = 34;
+const MAP = { x: VIEW.w - 128, y: VIEW.h - 118, scale: 0.098 };
 
-/**
- * Barra de status no topo: vidro escuro com borda inferior dourada.
- * Estatísticas à esquerda, atalhos ao centro, ações restantes à direita.
- */
+interface MapDot {
+  x: number;
+  y: number;
+  color: number;
+}
+
+/** Barra de status, objetivo atual e minimapa. */
 export class HUD {
-  private dayText: Phaser.GameObjects.Text;
-  private clueCountText: Phaser.GameObjects.Text;
-  private interactHint: Phaser.GameObjects.Text;
-  private threatText: Phaser.GameObjects.Text;
-  private actionsText: Phaser.GameObjects.Text;
+  private readonly dayText: Phaser.GameObjects.Text;
+  private readonly clueText: Phaser.GameObjects.Text;
+  private readonly threatText: Phaser.GameObjects.Text;
+  private readonly hint: Phaser.GameObjects.Text;
+  private readonly goal: Phaser.GameObjects.Text;
+  private readonly pips: Phaser.GameObjects.Graphics;
+  private readonly rooms: Phaser.GameObjects.Graphics;
+  private readonly dots: Phaser.GameObjects.Graphics;
 
-  constructor(scene: Phaser.Scene, width: number) {
-    // Painel de vidro com degradê sutil e fio dourado embaixo
-    const bar = scene.add.graphics().setScrollFactor(0).setDepth(9);
-    bar.fillGradientStyle(0x14102a, 0x14102a, 0x0c0918, 0x0c0918, 0.92);
-    bar.fillRect(0, 0, width, BAR_H);
-    bar.fillGradientStyle(0x8a6d2f, 0x8a6d2f, 0x8a6d2f, 0x8a6d2f, 0.7, 0.15, 0.7, 0.15);
-    bar.fillRect(0, BAR_H - 1, width, 1);
+  constructor(scene: Phaser.Scene, openBook: () => void) {
+    const bar = scene.add.graphics().setDepth(9);
+    bar.fillStyle(UI.panel, 0.94).fillRect(0, 0, VIEW.w, BAR_H);
+    bar.fillStyle(UI.brass, 0.8).fillRect(0, BAR_H - 1, VIEW.w, 1);
 
-    const stat = (x: number, color: string): Phaser.GameObjects.Text =>
-      scene.add
-        .text(x, 9, '', {
-          fontFamily: FONT.family,
-          fontSize: '12px',
-          color,
-          fontStyle: 'bold',
-        })
-        .setResolution(FONT.resolution)
-        .setLetterSpacing(1)
-        .setScrollFactor(0)
-        .setDepth(10);
+    this.dayText = heading(scene, 14, 4, '', 21).setDepth(10);
+    this.clueText = label(scene, 92, 8, '', { size: 15 }).setDepth(10);
+    this.threatText = label(scene, 176, 8, '', { size: 15 }).setDepth(10);
+    button(scene, 412, 17, 118, 24, 'Livro [J]', openBook, { size: 14 }).root.setDepth(10);
+    label(scene, VIEW.w - 128, 8, 'Ações', { size: 15, color: UI.dim }).setOrigin(1, 0).setDepth(10);
+    this.pips = scene.add.graphics().setDepth(10);
 
-    this.dayText = stat(12, '#f0d483');
-    this.clueCountText = stat(86, '#c8c6e8');
-    this.threatText = stat(width - 132, '#9ab89a').setOrigin(1, 0);
+    this.hint = label(scene, VIEW.w / 2, BAR_H + 10, '', {
+      size: 17, color: UI.gold, fontStyle: 'bold', stroke: '#000000', strokeThickness: 4,
+    }).setOrigin(0.5, 0).setDepth(10);
+    this.goal = label(scene, 14, VIEW.h - 14, '', {
+      size: 15, wrap: 270, stroke: '#0a0610', strokeThickness: 4,
+    }).setOrigin(0, 1).setDepth(8);
 
-    this.actionsText = stat(width - 12, '#d8c890').setOrigin(1, 0);
-
-    scene.add
-      .text(width / 2, 9, 'E INTERAGIR   ·   C PISTAS   ·   J LIVRO', {
-        fontFamily: FONT.family,
-        fontSize: '10px',
-        color: '#87849f',
-      })
-      .setResolution(FONT.resolution)
-      .setLetterSpacing(1)
-      .setOrigin(0.5, 0)
-      .setScrollFactor(0)
-      .setDepth(10);
-
-    this.interactHint = scene.add
-      .text(width / 2, BAR_H + 8, '', {
-        fontFamily: FONT.family,
-        fontSize: '13px',
-        color: '#ffdd88',
-        stroke: '#000000',
-        strokeThickness: 3,
-      })
-      .setResolution(FONT.resolution)
-      .setOrigin(0.5, 0)
-      .setScrollFactor(0)
-      .setDepth(10);
+    this.rooms = scene.add.graphics({ x: MAP.x, y: MAP.y }).setDepth(8);
+    this.dots = scene.add.graphics({ x: MAP.x, y: MAP.y }).setDepth(8);
   }
 
   setDay(day: number): void {
-    this.dayText.setText(`DIA ${day}`);
+    this.dayText.setText(`Dia ${day}`);
   }
 
   setClueCount(count: number): void {
-    this.clueCountText.setText(`PISTAS ${count}`);
+    this.clueText.setText(count === 1 ? '1 pista' : `${count} pistas`);
   }
 
-  setInteractHint(text: string): void {
-    this.interactHint.setText(text);
+  setHint(text: string): void {
+    this.hint.setText(text);
   }
 
-  setThreat(label: string, prefix = 'RISCO', inverted = false): void {
-    if (!label) {
-      this.threatText.setText('');
-      return;
+  setGoal(text: string): void {
+    this.goal.setText(text);
+  }
+
+  setThreat(threat: number, traitor: boolean): void {
+    const level = threat >= 45 ? 2 : threat >= 20 ? 1 : 0;
+    const name = ['baixo', 'médio', 'alto'][level];
+    this.threatText.setText(traitor ? `Suspeita sobre você: ${name.replace('o', 'a')}` : `Risco à noite: ${name}`);
+    this.threatText.setColor([UI.good, UI.gold, UI.danger][level]);
+  }
+
+  setActions(left: number, max: number): void {
+    this.pips.clear();
+    for (let i = 0; i < max; i++) {
+      const x = VIEW.w - 112 + i * 14;
+      this.pips.fillStyle(i < left ? (left <= 2 ? UI.blood : 0xf0cd84) : 0x3d2c42, 1).fillRect(x, 12, 9, 9);
     }
-    const level = label.toUpperCase();
-    this.threatText.setText(`${prefix} ${level}`);
-    const danger = inverted ? level === 'BAIXO' : level === 'ALTO';
-    const warning = level === 'MEDIO';
-    this.threatText.setColor(danger ? '#ff9977' : warning ? '#ddba77' : '#9ab89a');
   }
 
-  setActions(used: number, max: number): void {
-    const left = max - used;
-    this.actionsText.setText(`AÇÕES ${left}/${max}`);
-    this.actionsText.setColor(left <= 1 ? '#ff9977' : left <= 2 ? '#ddba77' : '#d8c890');
+  /** Porão e Cripta só entram no mapa depois de abertos. */
+  drawRooms(openedDoors: ReadonlySet<string>, crimeRoom: string): void {
+    const g = this.rooms.clear();
+    g.fillStyle(UI.panel, 0.78).fillRect(-6, 0, 128, 108);
+    for (const room of ROOMS) {
+      if (room.id === 'basement' && !openedDoors.has('door_basement') && !openedDoors.has('door_crypt')) continue;
+      if (room.id === 'crypt' && !openedDoors.has('door_crypt') && !openedDoors.has('door_basement')) continue;
+      const s = MAP.scale;
+      g.fillStyle(room.id === crimeRoom ? 0x7a2c30 : 0x44334c, 1);
+      g.fillRect(room.x * s - 4, room.y * s - 3, room.w * s - 1, room.h * s - 1);
+    }
+  }
+
+  drawDots(player: { x: number; y: number }, others: MapDot[]): void {
+    const s = MAP.scale;
+    this.dots.clear();
+    for (const dot of others) this.dots.fillStyle(dot.color, 1).fillRect(dot.x * s - 5.5, dot.y * s - 4.5, 3, 3);
+    this.dots.fillStyle(0xffffff, 1).fillRect(player.x * s - 6, player.y * s - 5, 4, 4);
   }
 }

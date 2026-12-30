@@ -117,6 +117,10 @@ Quem você salvou ou defendeu fica devendo, e volta com uma informação. Quem v
 
 No Conselho dá para ficar em silêncio: sem palavra e sem voto, a mesa decide sozinha. Sem provas no Livro, quase não custa. Com provas, o jogo avisa antes, e a mesa confia menos em você. Repetir pega mal. Em troca, você chama menos atenção à noite, e às vezes alguém não aguenta o silêncio e conta onde estava. Também dá para falar e depois não votar. Toque em "Você" na mesa para voltar às opções.
 
+### Escutar às escondidas
+
+Quando duas pessoas se afastam para conversar, dá para ouvir as vozes do lado de onde elas vêm. De longe chegam palavras soltas; dentro do círculo dourado, as frases inteiras, mesmo através da parede; no vermelho, notam você. Com você por perto a conversa espera. No fim, o jogo mostra o que você descobriu e guarda tudo no Livro.
+
 ### Investigação de perto
 
 - **A cena do crime.** Uma vez por dia, uma ação: três coisas para olhar, tempo para uma. O texto descreve, e a conclusão é sua. Se você ler errado, o erro vai para o Livro.

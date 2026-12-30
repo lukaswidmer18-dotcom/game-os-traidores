@@ -22,7 +22,7 @@ import { evidenceAgainst, interrupt, interruptions, lastWord, presentProof, PROO
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
 import { LAYOUT } from '../src/data/layout';
 import { ROUTINES } from '../src/data/routines';
-import { caughtListening, drawChat, hauntOf, overhear, PHASES } from '../src/systems/Household';
+import { caughtListening, drawChat, hauntOf, heardUse, muffle, overhear, PHASES } from '../src/systems/Household';
 import { SIDE_MAX } from '../src/design/constants';
 import { marginFor } from '../src/design/screen';
 import { BLEED, PIXEL } from '../src/cinematics/paint';
@@ -1084,5 +1084,27 @@ describe('ficar em silêncio no Conselho', () => {
     console.info('silêncio', never, noProof, always, 'sem investigar', gossip('never'), gossip('noProof'));
     expect(Math.abs(never - noProof)).toBeLessThan(0.05);
     expect(always).toBeLessThan(never - 0.15);
+  });
+});
+
+describe('ouvir de longe', () => {
+  it('traz palavras da fala, nunca a frase inteira, e insistir não completa', () => {
+    let seen = 0;
+    for (const seed of SEEDS.slice(0, 120)) {
+      const run = new RunState('investigator', { seed });
+      const chat = drawChat(run, 0, [], ['hall']);
+      if (!chat) continue;
+      seen++;
+      expect(heardUse(chat).length).toBeGreaterThan(10);
+      for (const { text } of chat.lines) {
+        const heard = muffle(text, seed);
+        expect(muffle(text, seed)).toBe(heard);
+        const words = heard.split(' ').filter((w) => w !== '...');
+        expect(words.length).toBeGreaterThan(0);
+        expect(words.length).toBeLessThanOrEqual(Math.max(1, text.split(' ').length * 0.35));
+        for (const w of words) expect(text.toLowerCase()).toContain(w);
+      }
+    }
+    expect(seen).toBeGreaterThan(50);
   });
 });

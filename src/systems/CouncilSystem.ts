@@ -1,4 +1,5 @@
 import { nameOf } from '../data/npcs';
+import { BOND_DEFENSE } from '../data/relations';
 import { inRoom } from '../data/rooms';
 import { TRAIT_LABEL } from '../data/traits';
 import { findConflicts } from './CaseFile';
@@ -11,6 +12,8 @@ export interface Speech {
   text: string;
   /** Depoimento factual, que entra no caderno. */
   testimony: boolean;
+  /** Fala em defesa: desenha o laço em vez da acusação. */
+  defense?: boolean;
 }
 
 export interface Evidence {
@@ -52,6 +55,20 @@ export function runDebate(run: RunState, count = 3): Speech[] {
       text: targetClaim.room === night.claims[speakerId].room
         ? `${target.name} diz que passou a noite ${inRoom(targetClaim.room)}. Eu estava lá, e não nos vimos.`
         : `Eu e ${target.name} contamos histórias diferentes sobre a mesma noite. Alguém aqui mente.`,
+    });
+  }
+
+  // Quem ama ou deve amizade ao mais visado tenta segurar a mesa
+  const accused = [...run.aliveNPCs].sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0];
+  const relation = run.relationOf(accused.id);
+  const ally = relation && relation.bond !== 'rivals' ? (relation.a === accused.id ? relation.b : relation.a) : null;
+  if (relation && ally && run.isAlive(ally) && !spoken.has(ally) && speeches.length < count && run.rng.chance(0.6)) {
+    spoken.add(ally);
+    run.notebook.learnBond(relation.a, relation.b);
+    run.addSuspicion(accused.id, -8);
+    speeches.push({
+      speakerId: ally, targetId: accused.id, testimony: false, defense: true,
+      text: BOND_DEFENSE[relation.bond as 'friends' | 'lovers'].replace('{nome}', accused.name),
     });
   }
 

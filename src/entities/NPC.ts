@@ -41,7 +41,10 @@ export class NPC {
   private travelQueue: Array<{ x: number; y: number }> = [];
   private travelDone: (() => void) | null = null;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, data: NPCData) {
+  constructor(
+    scene: Phaser.Scene, x: number, y: number, data: NPCData,
+    private readonly findPath: (from: { x: number; y: number }, to: { x: number; y: number }) => Array<{ x: number; y: number }>,
+  ) {
     this.data = data;
     this.scene = scene;
     this.baseX = x;
@@ -66,7 +69,7 @@ export class NPC {
 
     this.sprite = scene.add
       .sprite(x, y, charKey(data.id, 'down', 0))
-      .setDepth(5);
+      .setDepth(5 + y / 10000);
 
     // Respiração de meio pixel enquanto parado
     this.idleEvent = scene.time.addEvent({
@@ -175,24 +178,7 @@ export class NPC {
     const b = this.wanderBounds;
     const tx = b.x + WANDER_MARGIN + Math.random() * (b.w - WANDER_MARGIN * 2);
     const ty = b.y + WANDER_MARGIN + Math.random() * (b.h - WANDER_MARGIN * 2);
-    const dist = Phaser.Math.Distance.Between(this.sprite.x, this.sprite.y, tx, ty);
-
-    this.face(tx - this.sprite.x, ty - this.sprite.y);
-    this.startWalkAnim();
-
-    this.wanderTween = this.scene.tweens.add({
-      targets: this.sprite,
-      x: tx,
-      y: ty,
-      duration: (dist / WANDER_SPEED) * 1000,
-      ease: 'Sine.easeInOut',
-      onUpdate: () => this.syncParts(),
-      onComplete: () => {
-        this.stopWalkAnim();
-        this.syncParts();
-        this.scheduleNextWander();
-      },
-    });
+    this.travelAlong(this.findPath(this, { x: tx, y: ty }), b);
   }
 
   /** Vira o corpo na direção do deslocamento. */

@@ -1,6 +1,7 @@
 import { randomSeed, Rng } from '../core/rng';
 import { generateHiddenClues, generateNightClues } from '../data/clues';
 import { NPC_DATA, NPCData } from '../data/npcs';
+import { BOND_BIAS, drawRelations, Relation } from '../data/relations';
 import { SECRETS } from '../data/secrets';
 import { assignTraits, Traits } from '../data/traits';
 import { NightRecord, SecretKeeper, simulateNight } from './CaseFile';
@@ -32,6 +33,7 @@ export class RunState {
   readonly roster: NPCData[];
   readonly traits: Record<string, Traits>;
   readonly keeper: SecretKeeper | null;
+  readonly relations: Relation[];
   readonly trustSystem = new TrustSystem();
   readonly clueSystem = new ClueSystem();
   readonly notebook = new Notebook();
@@ -55,6 +57,7 @@ export class RunState {
     this.daily = options.daily ?? false;
     this.rng = new Rng(this.seed);
 
+    this.relations = drawRelations(NPC_DATA.map((n) => n.id), this.seed);
     const traitorCount = playerRole === 'traitor' ? 1 : 2;
     const traitorIds = this.rng.shuffle(NPC_DATA).slice(0, traitorCount).map((n) => n.id);
     this.roster = NPC_DATA.map((n) => ({ ...n, role: traitorIds.includes(n.id) ? 'traitor' : 'faithful' }));
@@ -103,6 +106,16 @@ export class RunState {
 
   npc(id: string): NPCData | undefined {
     return this.roster.find((n) => n.id === id);
+  }
+
+  relationOf(npcId: string): Relation | undefined {
+    return this.relations.find((r) => r.a === npcId || r.b === npcId);
+  }
+
+  /** Multiplica a desconfiança de um hóspede por outro conforme o laço entre eles. */
+  bias(fromId: string, toId: string): number {
+    const relation = this.relationOf(fromId);
+    return relation && (relation.a === toId || relation.b === toId) ? BOND_BIAS[relation.bond] : 1;
   }
 
   logEvent(text: string): void {

@@ -54,5 +54,5 @@ function faithfulVote(run: RunState, voter: NPCData, playerVote: string): string
   const canFollow = playerVote !== voter.id;
   if (canFollow && run.allies.has(voter.id)) return playerVote;
   if (canFollow && run.rng.chance(run.trustSystem.getTrust(voter.id) / 230)) return playerVote;
-  return run.rng.weighted(candidates, (id) => Math.pow(Math.max(4, run.suspicionOf(id)), 1.6));
+  return run.rng.weighted(candidates, (id) => Math.pow(Math.max(4, run.suspicionOf(id)), 1.6) * run.bias(voter.id, id));
 }

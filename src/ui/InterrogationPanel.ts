@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GREETINGS } from '../data/dialogues';
 import { g, nameOf, NPCData } from '../data/npcs';
+import { bondLabel, GRIEF } from '../data/relations';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW } from '../design/constants';
 import { Answer, QuestionId } from '../systems/InterrogationSystem';
@@ -58,7 +59,7 @@ export class InterrogationPanel {
     const traits = label(scene, 98, TOP + 120,
       TRAIT_KINDS.map((k) => TRAIT_LABEL[k][this.run.traits[npc.id][k]]).join('\n'),
       { size: 14, color: '#d9c7b4', align: 'center', lineSpacing: 1 }).setOrigin(0.5, 0);
-    const about = label(scene, 98, TOP + 206, npc.personality.split('.')[0] + '.', { size: 13, color: UI.dim, wrap: 140, align: 'center' }).setOrigin(0.5, 0);
+    const about = label(scene, 98, TOP + 206, this.run.notebook.bonds.includes(npc.id) ? bondLabel(this.run.relationOf(npc.id)!, npc.id) : npc.personality.split('.')[0] + '.', { size: 13, color: UI.dim, wrap: 140, align: 'center' }).setOrigin(0.5, 0);
 
     this.body = label(scene, 180, TOP + 48, '', { size: 18, wrap: 572, lineSpacing: 2 });
     this.note = label(scene, 180, TOP + 124, '', { size: 15, color: UI.gold, fontStyle: 'bold', wrap: 572 });
@@ -88,7 +89,20 @@ export class InterrogationPanel {
     scene.tweens.add({ targets: [plate, this.portrait], x: { from: -40, to: 98 }, duration: 420, ease: 'Cubic.easeOut' });
     this.claimUI([this.shade, this.root]);
     this.refresh();
-    this.speak(`"${GREETINGS[npc.id][this.run.day - 1]}"`);
+    this.speak(`"${this.greeting(npc)}"`);
+  }
+
+  /** Saudação do dia, ou o luto, se quem morreu esta noite era alguém próximo. */
+  private greeting(npc: NPCData): string {
+    const { run } = this;
+    const relation = run.relationOf(npc.id);
+    const other = relation && (relation.a === npc.id ? relation.b : relation.a);
+    if (relation && other && run.lastNight.victimId === other) {
+      run.notebook.learnBond(relation.a, relation.b);
+      this.portrait.setMood('sad');
+      return GRIEF[relation.bond].replace('{nome}', nameOf(other));
+    }
+    return GREETINGS[npc.id][run.day - 1];
   }
 
   close(): void {

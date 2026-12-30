@@ -2,9 +2,10 @@ import Phaser from 'phaser';
 import { ensureCharacterArt } from '../assets/characterArt';
 import { ensurePortraits } from '../assets/portraits';
 import { ensureRuntimeTextures, TEXTURE_KEYS } from '../assets/runtimeTextures';
-import { base, SHEET_KEYS, WALL_FRAME } from '../assets/tileArt';
+import { ensureFurniture, furnitureKey } from '../assets/furnitureArt';
 import { g as inflect, nameOf, NPCData } from '../data/npcs';
 import { inRoom } from '../data/rooms';
+import { BOND_EVENT } from '../data/relations';
 import { generateSpontaneousEvent } from '../data/spontaneousEvents';
 import { STORY_DAYS } from '../data/storyDays';
 import {
@@ -29,6 +30,7 @@ import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
 import { showClash } from '../ui/clash';
 import { TouchControls } from '../ui/TouchControls';
 import { DoorLeaves } from '../world/DoorLeaves';
+import { NavGrid } from '../world/nav';
 import { Weather } from '../world/Weather';
 import { MansionMap } from '../world/MansionMap';
 
@@ -50,11 +52,13 @@ interface Spot {
 export class ExplorationScene extends Phaser.Scene {
   private run!: RunState;
   private map!: MansionMap;
+  private nav!: NavGrid;
   private lighting!: Lighting;
   private player!: Player;
   private doors!: DoorLeaves;
   private weather!: Weather;
   private lastPuff = 0;
+  private veils: Phaser.GameObjects.Rectangle[] = [];
   private npcs: NPC[] = [];
   private spots: Spot[] = [];
   private doorBlockers = new Map<string, Phaser.GameObjects.GameObject[]>();
@@ -98,6 +102,8 @@ export class ExplorationScene extends Phaser.Scene {
     saveRun(this.run);
 
     ensureRuntimeTextures(this);
+    ensureFurniture(this);
+    this.nav = new NavGrid(this.run.openedDoors, this.run.roster.length - this.run.aliveNPCs.length);
     ensurePortraits(this);
     ensureCharacterArt(this);
     this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
@@ -105,6 +111,8 @@ export class ExplorationScene extends Phaser.Scene {
     this.map = new MansionMap(this, this.run);
     this.map.buildMap();
     this.setupGatedDoors();
+    this.veils = [];
+    this.hideSecretRooms();
     this.player = new Player(this, PLAYER_SPAWN.x, PLAYER_SPAWN.y);
     this.physics.add.collider(this.player.sprite, this.map.walls);
     this.doors = new DoorLeaves(this, this.run);
@@ -169,7 +177,11 @@ export class ExplorationScene extends Phaser.Scene {
   private startDay(): void {
     const begin = () => {
       const cam = this.cameras.main;
+      // Pular a abertura não interrompe sozinho o movimento em curso
+      cam.panEffect.reset();
+      cam.zoomEffect.reset();
       cam.setZoom(WORLD_ZOOM);
+      cam.centerOn(this.player.x, this.player.y);
       cam.startFollow(this.player.sprite, true, 0.12, 0.12);
       audio.startAmbient('day');
       this.showBanner();
@@ -185,7 +197,7 @@ export class ExplorationScene extends Phaser.Scene {
     const home: CutsceneStep = { caption: '', panTo: { x: this.player.x, y: this.player.y, duration: 1300 }, zoomTo: { zoom: WORLD_ZOOM, duration: 1300 }, hold: 100 };
     const record = this.run.lastNight;
     const room = ROOMS.find((r) => r.id === record.crimeRoom)!;
-    const scene = { x: room.x + room.w / 2, y: room.y + room.h * 0.73 };
+    const scene = this.crimeSpot();
     const victim = this.run.lastNightVictim;
     const cam = this.cameras.main;
 
@@ -226,6 +238,7 @@ export class ExplorationScene extends Phaser.Scene {
       callback: () => {
         if (this.busy() || this.eventsFired >= 3) return;
         this.eventsFired++;
+        if (this.revealBond()) return;
         const event = generateSpontaneousEvent(this.run.aliveNPCs, this.run.rng);
         for (const { npcId, delta } of event.suspicion) this.run.addSuspicion(npcId, delta);
         audio.blip();
@@ -244,6 +257,20 @@ export class ExplorationScene extends Phaser.Scene {
     });
   }
 
+  /** Às vezes o que se flagra não é crime, é a vida dos outros. */
+  private revealBond(): boolean {
+    const { run } = this;
+    const hidden = run.relations.filter((r) => !run.notebook.bonds.includes(r.a) && run.isAlive(r.a) && run.isAlive(r.b));
+    if (hidden.length === 0 || !run.rng.chance(0.5)) return false;
+    const relation = run.rng.pick(hidden);
+    run.notebook.learnBond(relation.a, relation.b);
+    const text = BOND_EVENT[relation.bond].replace('{a}', nameOf(relation.a)).replace('{b}', nameOf(relation.b)).replace('{assunto}', relation.topic);
+    audio.blip();
+    run.logEvent(text);
+    this.toast(text);
+    return true;
+  }
+
   private moveSomeone(): void {
     const free = this.npcs.filter((n) => !n.traveling && n !== this.nearNPC);
     if (free.length === 0 || Math.random() > 0.6) return;
@@ -253,10 +280,8 @@ export class ExplorationScene extends Phaser.Scene {
     const edge = Phaser.Utils.Array.GetRandom(edges);
     const dest = ROOMS.find((r) => r.id === edge.to)!;
     npc.roomId = dest.id;
-    npc.travelAlong(
-      [edge.via, { x: Phaser.Math.Between(dest.x + 34, dest.x + dest.w - 34), y: Phaser.Math.Between(dest.y + 48, dest.y + dest.h - 34) }],
-      dest,
-    );
+    const goal = { x: Phaser.Math.Between(dest.x + 34, dest.x + dest.w - 34), y: Phaser.Math.Between(dest.y + 48, dest.y + dest.h - 34) };
+    npc.travelAlong(this.nav.path(npc, goal), dest);
   }
 
   private showChat(): void {
@@ -276,8 +301,8 @@ export class ExplorationScene extends Phaser.Scene {
 
   private spawnNPCs(): void {
     for (const data of this.run.aliveNPCs) {
-      const pos = getNPCSpawnPosition(data);
-      const npc = new NPC(this, pos.x, pos.y, data);
+      const pos = this.nav.nearestFree(getNPCSpawnPosition(data));
+      const npc = new NPC(this, pos.x, pos.y, data, (from, to) => this.nav.path(from, to));
       const room = ROOMS.find((r) => r.id === data.startRoom)!;
       npc.roomId = room.id;
       npc.startWander(room);
@@ -289,12 +314,12 @@ export class ExplorationScene extends Phaser.Scene {
 
   /** Marcador flutuante com halo. A cor diz o tipo: dourado é pista, azul é verificação. */
   private addSpot(id: string, x: number, y: number, texture: string, color: number, hint: string, use: () => void): void {
-    const marker = this.add.image(x, y, texture).setDepth(3);
+    const marker = this.add.image(x, y, texture).setDepth(5.9);
     const halo = this.add.circle(x, y, 17, color, 0.12).setDepth(2);
     this.tweens.add({ targets: marker, y: y - 5, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: halo, alpha: 0.32, scale: 1.3, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // Brilho que pisca no canto do objeto
-    const glint = this.add.star(x + 6, y - 7, 4, 1, 4, 0xffffff).setDepth(4).setScale(0);
+    const glint = this.add.star(x + 6, y - 7, 4, 1, 4, 0xffffff).setDepth(5.95).setScale(0);
     this.tweens.add({ targets: glint, scale: 1, angle: 90, duration: 260, yoyo: true, repeat: -1, repeatDelay: 1500 + Math.random() * 900 });
     const light = { x, y, radius: 34, color: 'fire' as const, strength: 0.75, roomId: roomAt(x, y)?.id ?? '' };
     this.map.lights.push(light);
@@ -319,7 +344,7 @@ export class ExplorationScene extends Phaser.Scene {
   private spawnClues(): void {
     const destroy = this.run.isPlayerTraitor();
     for (const clue of this.run.clueSystem.getAvailable(this.run.day)) {
-      const pos = CLUE_POSITIONS[clue.id] ?? this.spotIn(clue.room, clue.id);
+      const pos = CLUE_POSITIONS[clue.id] ? this.nav.nearestFree(CLUE_POSITIONS[clue.id]) : this.spotIn(clue.room, clue.id);
       const icon = clue.names ? 'paper' : clue.traits.length > 1 ? 'cloak' : clue.traits[0].kind;
       this.addSpot(clue.id, pos.x, pos.y, TEXTURE_KEYS[icon], 0xffd257, destroy ? '[E] recolher o rastro' : '[E] examinar', () => {
         if (!this.spendAction()) return;
@@ -337,7 +362,7 @@ export class ExplorationScene extends Phaser.Scene {
   private spotIn(roomId: string, id: string): { x: number; y: number } {
     const room = ROOMS.find((r) => r.id === roomId)!;
     const hash = [...id].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 9973, 7);
-    return { x: room.x + 34 + (hash % (room.w - 68)), y: room.y + 58 + ((hash * 7) % (room.h - 100)) };
+    return this.nav.nearestFree({ x: room.x + 34 + (hash % (room.w - 68)), y: room.y + 58 + ((hash * 7) % (room.h - 100)) });
   }
 
   private spawnVerification(id: string): void {
@@ -357,7 +382,8 @@ export class ExplorationScene extends Phaser.Scene {
   private spawnKeys(): void {
     for (const item of KEY_ITEMS) {
       if (this.run.items.has(item.id)) continue;
-      this.addSpot(item.id, item.x, item.y, TEXTURE_KEYS.key, 0xd8a838, '[E] pegar', () => {
+      const at = this.nav.nearestFree(item);
+      this.addSpot(item.id, at.x, at.y, TEXTURE_KEYS.key, 0xd8a838, '[E] pegar', () => {
         this.run.items.add(item.id);
         this.removeSpot(item.id, 0xd8a838);
         audio.chime(true);
@@ -367,12 +393,15 @@ export class ExplorationScene extends Phaser.Scene {
     }
   }
 
+  private crimeSpot(): { x: number; y: number } {
+    const room = ROOMS.find((r) => r.id === this.run.lastNight.crimeRoom)!;
+    return this.nav.nearestFree({ x: room.x + room.w / 2, y: room.y + room.h * 0.73 });
+  }
+
   private drawCrimeScene(): void {
     const victim = this.run.lastNightVictim;
     if (!victim) return;
-    const room = ROOMS.find((r) => r.id === this.run.lastNight.crimeRoom)!;
-    const x = room.x + room.w / 2;
-    const y = room.y + room.h * 0.73;
+    const { x, y } = this.crimeSpot();
     // Silhueta de giz no chão
     const chalk = this.add.graphics({ x, y }).setDepth(-5);
     chalk.fillStyle(0x3a0d12, 0.6).fillEllipse(0, 4, 48, 20);
@@ -391,7 +420,7 @@ export class ExplorationScene extends Phaser.Scene {
       if (this.run.openedDoors.has(door.id)) continue;
       const { x, y } = getGatedDoorCenter(door);
       const horizontal = door.side === 'top' || door.side === 'bottom';
-      const blocker = this.add.tileSprite(x, y, horizontal ? DOOR_SIZE : WALL_THICKNESS, horizontal ? WALL_THICKNESS : DOOR_SIZE, SHEET_KEYS.base, WALL_FRAME).setDepth(-7);
+      const blocker = this.add.tileSprite(x, y, horizontal ? DOOR_SIZE : WALL_THICKNESS, horizontal ? WALL_THICKNESS : DOOR_SIZE, furnitureKey('wall')).setDepth(-7);
       if (door.kind === 'locked') blocker.setTint(0x9a6a3a);
       this.physics.add.existing(blocker, true);
       this.map.walls.add(blocker);
@@ -401,14 +430,20 @@ export class ExplorationScene extends Phaser.Scene {
       }
       this.doorBlockers.set(door.id, visuals);
     }
-    for (const lever of SECRET_LEVERS) {
-      this.map.placeBase(lever.x, lever.y, base(44, 12), -6);
-      this.map.placeBase(lever.x + 16, lever.y, base(46, 12), -6);
+  }
+
+  /** Porão e Cripta ficam no breu até alguém abrir um caminho: segredo não se vê pela parede. */
+  private hideSecretRooms(): void {
+    if (this.run.openedDoors.size > 0) return;
+    for (const room of ROOMS.filter((r) => r.id === 'basement' || r.id === 'crypt')) {
+      this.veils.push(this.add.rectangle(room.x - 5, room.y + 5, room.w + 10, room.h, 0x0b0812).setOrigin(0).setDepth(7));
     }
   }
 
   private openDoor(door: GatedDoor): void {
     this.run.openedDoors.add(door.id);
+    this.tweens.add({ targets: this.veils, alpha: 0, duration: 900 });
+    this.veils = [];
     for (const visual of this.doorBlockers.get(door.id) ?? []) {
       if (visual instanceof Phaser.GameObjects.TileSprite) this.map.walls.remove(visual, true, true);
       else visual.destroy();
@@ -540,6 +575,7 @@ export class ExplorationScene extends Phaser.Scene {
     const nearest = [...this.npcs].sort((a, b) => distance(a) - distance(b))[0];
     this.nearNPC = nearest && distance(nearest) < TALK_RANGE ? nearest : null;
     const here = roomAt(this.player.x, this.player.y);
+    if (here) this.hud.setRoom(here.label);
     for (const npc of this.npcs) {
       npc.setProximityVisible(npc === this.nearNPC);
       npc.setLit(roomAt(npc.x, npc.y) === here);

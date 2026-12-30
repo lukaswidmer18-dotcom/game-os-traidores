@@ -50,6 +50,10 @@ Descubra que cômodo ficou vazio, recolha seus rastros e minta no Conselho. Se u
 
 Cada partida tem um número. O mesmo número gera o mesmo mistério: abra `?caso=1234` para desafiar alguém, ou jogue o **Caso do Dia**. A partida é salva no início de cada dia.
 
+### Laços
+
+Três pares de hóspedes têm história: uma rixa, uma amizade e um romance, sorteados por caso e sem relação com o papel. Rivais se acusam por rancor, quem ama defende sem explicar por quê, e isso pesa nos votos. Você descobre os laços perguntando, flagrando conversas e ouvindo o Conselho.
+
 ### Confissões
 
 Quando um Traidor cai, ele conta por quê. Cada hóspede tem um motivo próprio (`src/data/motives.ts`) e a fala cita o crime, o álibi falso e quem podia desmenti-lo naquela partida (`src/systems/confession.ts`), sem nunca apontar o cúmplice. Se os Traidores vencem o investigador, um deles se explica antes do fim.
@@ -59,12 +63,14 @@ Quando um Traidor cai, ele conta por quê. Cada hóspede tem um motivo próprio 
 ```
 src/
   core/      rng: gerador com semente
-  data/      elenco, falas, traços, segredos, pistas, mapa
+  data/      elenco, falas, traços, segredos, pistas, motivos, laços,
+             mapa (world) e planta da mobília (layout)
   systems/   regras puras, sem Phaser
              CaseFile (simula a noite, álibis, contradições), Notebook (o que o jogador sabe),
              InterrogationSystem, CouncilSystem, VoteSystem, NightSystem, RunState, SaveSystem
              e os que usam o navegador: AudioSystem, CutscenePlayer
-  world/     MansionMap (pisos, paredes, mobília, luz), DoorLeaves (portas), Weather (chuva)
+  world/     MansionMap (pisos, paredes, mobília, luz), DoorLeaves (portas),
+             Weather (chuva), nav (desvio de móveis e paredes)
   design/    paleta, efeitos, Lighting (mapa de luz por cômodo)
   cinematics/ paint (pintura em pixel), shots (planos), memories (lembranças),
              confession (cena falada), films (quais planos tocam quando)
@@ -82,14 +88,14 @@ Duas regras que os testes protegem:
 
 | Robô | Investigador | Traidor |
 |---|---|---|
-| ao acaso | 10,6% | 13,4% |
-| segue boatos | 11,8% | 27,0% |
-| deduz / cuida do álibi | 72,3% | 74,7% |
+| ao acaso | 10,0% | 12,0% |
+| segue boatos | 12,6% | 26,3% |
+| deduz / cuida do álibi | 72,9% | 71,7% |
 
 Os números que controlam isso estão em `CaseFile.ts`, `CouncilSystem.ts` e `NightSystem.ts`. Mudou algum, rode `npm test`.
 
 ## Créditos
 
-Tilesets [Kenney](https://kenney.nl) (CC0). Fontes IM Fell English SC e Alegreya Sans (OFL). Personagens, retratos, cenas ilustradas, pisos, música e efeitos são gerados por código.
+Fontes IM Fell English SC e Alegreya Sans (OFL). Personagens, retratos, mobília, cenas ilustradas, pisos, música e efeitos são gerados por código.
 
 Quem ativa "reduzir movimento" no sistema joga sem tremores de câmera nem clarões de tela.

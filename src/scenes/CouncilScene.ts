@@ -240,7 +240,7 @@ export class CouncilScene extends Phaser.Scene {
       const speaker = this.run.npc(speech.speakerId)!;
       this.speaker = speech.speakerId;
       this.seats.get(speech.speakerId)?.face?.setMood(speech.testimony ? 'angry' : 'neutral');
-      this.seats.get(speech.targetId)?.face?.setMood('nervous');
+      this.seats.get(speech.targetId)?.face?.setMood(speech.defense ? 'smile' : 'nervous');
       const speak = () => this.say(speech.testimony ? `${speaker.name} (depoimento)` : speaker.name, `"${speech.text}"`, speaker.voice, () => play(i + 1));
       if (!speech.testimony) {
         speak();
@@ -258,14 +258,14 @@ export class CouncilScene extends Phaser.Scene {
   private pointAt(speech: Speech): void {
     const from = this.seats.get(speech.speakerId);
     const to = this.seats.get(speech.targetId);
-    this.styleSeats(speech.speakerId, speech.targetId);
+    this.styleSeats(speech.speakerId, speech.defense ? undefined : speech.targetId);
     if (!from || !to) return;
     const curve = new Phaser.Curves.QuadraticBezier(
       new Phaser.Math.Vector2(from.x, from.y),
       new Phaser.Math.Vector2(CX, TABLE_Y + 10),
       new Phaser.Math.Vector2(to.x, to.y),
     );
-    this.lines.lineStyle(3, 0xd8483c, 0.75);
+    this.lines.lineStyle(3, speech.defense ? 0x8fcf8a : 0xd8483c, 0.75);
     curve.draw(this.lines, 40);
   }
 

@@ -1,5 +1,6 @@
 import { g, joinNames, nameOf, NPCData } from '../data/npcs';
 import { ALIBI_LINES, NOTHING_SEEN, OPINION_LINES, SIGHTING_LINES } from '../data/dialogues';
+import { RIVAL_OPINION } from '../data/relations';
 import { inRoom } from '../data/rooms';
 import type { Mood } from '../assets/portraits';
 import { TraitFact } from '../data/traits';
@@ -80,6 +81,15 @@ function askOpinion(run: RunState, npc: NPCData): Answer {
   run.trustSystem.changeTrust(npc.id, 5);
   run.addSuspicion(targetId, 4);
   const line = run.rng.pick(OPINION_LINES);
+  const relation = run.relationOf(npc.id);
+  if (relation?.bond === 'rivals' && run.bias(npc.id, targetId) > 1) {
+    run.notebook.learnBond(relation.a, relation.b);
+    return {
+      mood: 'angry',
+      text: RIVAL_OPINION.replace('{nome}', nameOf(targetId)).replace('{assunto}', relation.topic),
+      note: 'Há rixa entre os dois. Pode ser suspeita, pode ser rancor.',
+    };
+  }
   return {
     text: line.replace('{nome}', targetId === 'player' ? 'você' : nameOf(targetId)),
     note: 'Opinião não é prova, mas o comentário corre pela casa.',
@@ -96,7 +106,7 @@ export function suspectOf(run: RunState, npc: NPCData): string {
     .filter((n) => n.id !== npc.id && !(npc.role === 'traitor' && n.role === 'traitor'))
     .map((n) => n.id);
   if (run.isPlayerTraitor() && npc.role === 'faithful' && run.playerThreat >= 10) pool.push('player');
-  return run.rng.weighted(pool, (id) => run.suspicionOf(id) + 12);
+  return run.rng.weighted(pool, (id) => (run.suspicionOf(id) + 12) * run.bias(npc.id, id));
 }
 
 function confront(run: RunState, npc: NPCData): Answer {

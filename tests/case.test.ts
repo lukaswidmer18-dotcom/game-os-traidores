@@ -8,6 +8,8 @@ import { RunState } from '../src/systems/RunState';
 import { MOTIVES } from '../src/data/motives';
 import { nameOf } from '../src/data/npcs';
 import { confessionOf } from '../src/systems/confession';
+import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS } from '../src/data/world';
+import { NavGrid } from '../src/world/nav';
 import { play, winRate } from './bots';
 
 const SEEDS = Array.from({ length: 400 }, (_, i) => i + 1);
@@ -165,5 +167,56 @@ describe('balanceamento', () => {
 
   it('nenhuma partida trava', () => {
     for (const seed of SEEDS) expect(play(seed, 'detective').day).toBeLessThanOrEqual(5);
+  });
+});
+
+describe('a mansão é percorrível', () => {
+  const open = new Set(GATED_DOORS.map((d) => d.id));
+  const reachable = (nav: NavGrid, to: { x: number; y: number }) => nav.path(PLAYER_SPAWN, to).length > 0;
+
+  it('com portas abertas, chega-se a todo cômodo, pista, chave e alavanca, mesmo com o cemitério cheio', () => {
+    for (const graves of [0, 8]) {
+      const nav = new NavGrid(open, graves);
+      expect(nav.isFree(PLAYER_SPAWN)).toBe(true);
+      const targets = [...Object.values(CLUE_POSITIONS), ...KEY_ITEMS, ...SECRET_LEVERS, ...ROOMS.map((r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 }))];
+      for (const t of targets) {
+        const spot = nav.nearestFree(t);
+        expect(Math.hypot(spot.x - t.x, spot.y - t.y)).toBeLessThan(34);
+        expect(reachable(nav, spot)).toBe(true);
+      }
+    }
+  });
+
+  it('nenhum canto livre fica isolado', () => {
+    const nav = new NavGrid(open, 8);
+    for (const room of ROOMS) {
+      for (let x = room.x + 20; x < room.x + room.w - 20; x += 24) {
+        for (let y = room.y + 40; y < room.y + room.h - 24; y += 24) {
+          if (nav.isFree({ x, y })) expect(reachable(nav, { x, y }), `${room.id} ${x - room.x},${y - room.y}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('Porão e Cripta continuam fechados até serem abertos', () => {
+    const nav = new NavGrid();
+    for (const id of ['basement', 'crypt']) {
+      const r = ROOMS.find((room) => room.id === id)!;
+      expect(nav.path(PLAYER_SPAWN, { x: r.x + 60, y: r.y + 90 })).toEqual([]);
+    }
+  });
+});
+
+describe('laços entre hóspedes', () => {
+  it('ligam seis pessoas diferentes e não dependem do papel', () => {
+    let withTraitor = 0;
+    for (const run of cases()) {
+      const people = run.relations.flatMap((r) => [r.a, r.b]);
+      expect(new Set(people).size).toBe(6);
+      withTraitor += people.filter((id) => run.npc(id)!.role === 'traitor').length;
+    }
+    // 2 Traidores x 6/8 de chance de estar num laço = 1,5 por caso
+    expect(withTraitor / SEEDS.length).toBeGreaterThan(1.35);
+    expect(withTraitor / SEEDS.length).toBeLessThan(1.65);
   });
 });

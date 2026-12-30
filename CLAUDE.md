@@ -26,6 +26,7 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Nenhum texto pode variar conforme o papel do NPC: isso entregaria o Traidor.
 - Expressões de retrato seguem a mesma regra: dependem do desfecho da conversa, nunca do papel.
 - Em `cinematics/`, agende com `after()` (relógio dos tweens), não com `time.delayedCall`: em máquinas lentas os dois divergem.
+- Mobília: a planta fica em `data/layout.ts`. Mudou algo, rode `npm test`: ele garante que tudo continua alcançável.
 - As cenas desenham em 800x560 lógicos (`VIEW`); o canvas tem o dobro.
 
 ## Sistemas principais

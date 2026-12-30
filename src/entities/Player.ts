@@ -44,7 +44,7 @@ export class Player {
     // Main sprite — rectangle kept for physics consistency
     this.sprite = scene.physics.add
       .sprite(x, y, charKey('player', 'down', 0))
-      .setDepth(5);
+      .setDepth(5 + y / 10000);
     const body = this.sprite.body as Phaser.Physics.Arcade.Body;
     // Só os pés colidem: a cabeça pode passar na frente da parede do fundo
     body.setSize(12, 9).setOffset(4, 19);

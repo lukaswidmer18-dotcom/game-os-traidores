@@ -19,11 +19,12 @@ export class HUD {
   private readonly threatText: Phaser.GameObjects.Text;
   private readonly hint: Phaser.GameObjects.Text;
   private readonly goal: Phaser.GameObjects.Text;
+  private readonly room: Phaser.GameObjects.Text;
   private readonly pips: Phaser.GameObjects.Graphics;
   private readonly rooms: Phaser.GameObjects.Graphics;
   private readonly dots: Phaser.GameObjects.Graphics;
 
-  constructor(scene: Phaser.Scene, openBook: () => void) {
+  constructor(private readonly scene: Phaser.Scene, openBook: () => void) {
     const bar = scene.add.graphics().setDepth(9);
     bar.fillStyle(UI.panel, 0.94).fillRect(0, 0, VIEW.w, BAR_H);
     bar.fillStyle(UI.brass, 0.8).fillRect(0, BAR_H - 1, VIEW.w, 1);
@@ -42,6 +43,7 @@ export class HUD {
       size: 15, wrap: 270, stroke: '#0a0610', strokeThickness: 4,
     }).setOrigin(0, 1).setDepth(8);
 
+    this.room = heading(scene, VIEW.w - 12, MAP.y - 6, '', 19).setOrigin(1, 1).setDepth(8).setStroke('#0a0610', 5);
     this.rooms = scene.add.graphics({ x: MAP.x, y: MAP.y }).setDepth(8);
     this.dots = scene.add.graphics({ x: MAP.x, y: MAP.y }).setDepth(8);
   }
@@ -56,6 +58,14 @@ export class HUD {
 
   setHint(text: string): void {
     this.hint.setText(text);
+  }
+
+  /** Nome do cômodo sobre o mapa; desliza ao trocar. */
+  setRoom(name: string): void {
+    if (this.room.text === name) return;
+    this.room.setText(name);
+    this.scene.tweens.killTweensOf(this.room);
+    this.scene.tweens.add({ targets: this.room, x: { from: VIEW.w + 40, to: VIEW.w - 12 }, alpha: { from: 0, to: 1 }, duration: 380, ease: 'Cubic.easeOut' });
   }
 
   setGoal(text: string): void {

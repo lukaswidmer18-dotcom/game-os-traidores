@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { charKey, ensureCharacterArt } from '../assets/characterArt';
 import { ensurePortraits } from '../assets/portraits';
 import { ensureRuntimeTextures } from '../assets/runtimeTextures';
-import { preloadTileArt } from '../assets/tileArt';
 import { dailySeed } from '../core/rng';
 import { NPC_DATA } from '../data/npcs';
 import { UI, VIEW } from '../design/constants';
@@ -27,10 +26,6 @@ export class BootScene extends Phaser.Scene {
 
   constructor() {
     super({ key: 'BootScene' });
-  }
-
-  preload(): void {
-    preloadTileArt(this);
   }
 
   create(): void {

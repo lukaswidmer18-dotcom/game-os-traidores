@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { portraitKey } from '../assets/portraits';
 import { clueOrigin } from '../data/clues';
 import { g, nameOf } from '../data/npcs';
+import { bondLabel } from '../data/relations';
 import { roomShort } from '../data/rooms';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW } from '../design/constants';
@@ -125,8 +126,10 @@ export class Journal {
       this.put(label(scene, X + 60, y + 2, npc.name, { size: 17, fontStyle: 'bold', color: alive ? UI.text : '#7d7280' }));
       const revealed = !alive ? this.fate(npc.id) : run.allies.has(npc.id) ? g(npc, 'Aliado', 'Aliada')
         : mark === 'suspect' ? 'Suspeito para você'.replace('Suspeito', g(npc, 'Suspeito', 'Suspeita')) : mark === 'clear' ? 'Confiável para você' : '';
+      const relation = book.bonds.includes(npc.id) ? run.relationOf(npc.id) : undefined;
+      const status = revealed || (relation ? bondLabel(relation, npc.id) : '');
       const fateColor = revealed.includes('Traidor') ? UI.danger : alive ? UI.dim : '#8d8090';
-      this.put(label(scene, X + 60, y + 21, revealed, { size: 13, color: fateColor }));
+      this.put(label(scene, X + 60, y + 21, status, { size: 13, color: fateColor }));
 
       const known = book.hasMet(npc.id) || !alive;
       const traits = known ? TRAIT_KINDS.map((k) => TRAIT_SHORT[run.traits[npc.id][k]]) : ['ainda não', 'conversou'];

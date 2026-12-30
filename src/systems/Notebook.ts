@@ -20,6 +20,8 @@ export class Notebook {
   confronted: string[] = [];
   met: string[] = [];
   marks: Record<string, Mark> = {};
+  /** Laços já percebidos, por um dos dois ids. */
+  bonds: string[] = [];
   councils: Array<{ day: number; eliminatedId: string; ballots: Ballot[] }> = [];
 
   addClaim(claim: Claim): void {
@@ -61,6 +63,12 @@ export class Notebook {
 
   isCleared(npcId: string): boolean {
     return this.verifications.some((v) => v.npcId === npcId && v.done && v.holds);
+  }
+
+  learnBond(a: string, b: string): boolean {
+    if (this.bonds.includes(a)) return false;
+    this.bonds.push(a, b);
+    return true;
   }
 
   hasMet(npcId: string): boolean {

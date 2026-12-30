@@ -47,11 +47,11 @@ export class CutscenePlayer {
     const { w: width, h: height } = VIEW;
 
     this.topBar = this.scene.add
-      .rectangle(width / 2, -BAR_H / 2, width, BAR_H, 0x000000, 0.94)
+      .rectangle(width / 2, -BAR_H / 2, width, BAR_H, 0x000000, 1)
       .setScrollFactor(0)
       .setDepth(30);
     this.bottomBar = this.scene.add
-      .rectangle(width / 2, height + BAR_H / 2, width, BAR_H, 0x000000, 0.94)
+      .rectangle(width / 2, height + BAR_H / 2, width, BAR_H, 0x000000, 1)
       .setScrollFactor(0)
       .setDepth(30);
     this.caption = this.scene.add

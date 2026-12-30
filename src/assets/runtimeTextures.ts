@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 
 /**
- * Texturas procedurais: pisos e marcadores. Mobília e paredes vêm dos
- * tilesets Kenney (tileArt.ts); personagens, de characterArt.ts.
+ * Texturas procedurais: pisos e marcadores. Mobília e paredes ficam em
+ * furnitureArt.ts; personagens, em characterArt.ts.
  */
 export const TEXTURE_KEYS = {
   key: 'key-marker',

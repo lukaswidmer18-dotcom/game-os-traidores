@@ -20,6 +20,8 @@ const DETAIL = 2;
 export interface MapCallbacks {
   /** Onde estão as pessoas agora. Vazio na casa às escuras. */
   people(): Array<{ id: string; roomId: string }>;
+  /** Quem conversa em voz baixa agora. */
+  whispering(): string[];
   /** Quem está à procura do jogador, ou quem o bilhete manda procurar. */
   waiting(): string | null;
   /** Frase que explica o destaque. */
@@ -99,6 +101,7 @@ export class MapPanel {
 
     const here = this.callbacks.here();
     const crime = run.lastNight.crimeRoom;
+    const whispers = this.callbacks.whispering();
     const crowd = new Map<string, string[]>();
     for (const { id, roomId } of this.callbacks.people()) crowd.set(roomId, [...(crowd.get(roomId) ?? []), id]);
 
@@ -138,6 +141,10 @@ export class MapPanel {
         if (waiting) scene.tweens.add({ targets: frame, scale: 1.2, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         const face = put(scene.add.image(px, py, portraitKey(id)).setScale(0.46));
         if (run.isTaken(id)) face.setTint(0x7c86a8);
+        if (whispers.includes(id)) {
+          const dots = put(label(scene, px, py - 18, '...', { size: 13, color: '#1a1020', backgroundColor: '#efe0c0', fontStyle: 'bold', padding: { x: 4, y: 0 } }).setOrigin(0.5, 1));
+          scene.tweens.add({ targets: dots, alpha: 0.35, duration: 600, yoyo: true, repeat: -1 });
+        }
       });
     }
 

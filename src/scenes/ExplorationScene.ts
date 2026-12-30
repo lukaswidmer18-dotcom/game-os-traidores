@@ -16,7 +16,7 @@ import { CHAPTERS } from '../data/campaign';
 import { withActions } from '../systems/Campaign';
 import { STORY_DAYS } from '../data/storyDays';
 import {
-  buildRoomGraph, CLUE_POSITIONS, DOOR_SIZE, GATED_DOORS, GatedDoor, getGatedDoorCenter, getNPCSpawnPosition,
+  CLUE_POSITIONS, DOOR_SIZE, GATED_DOORS, GatedDoor, getGatedDoorCenter, getNPCSpawnPosition,
   KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, SecretLever, WALL_THICKNESS, WORLD_HEIGHT, WORLD_WIDTH,
 } from '../data/world';
 import { FONT, PALETTE, SPECTACLE, VIEW } from '../design/constants';
@@ -29,7 +29,7 @@ import { CutscenePlayer, CutsceneStep } from '../systems/CutscenePlayer';
 import { Answer, ask, pendingConfidence, QuestionId, replyTo, verifyStory } from '../systems/InterrogationSystem';
 import { DaySoFar, drawVisit, hearVisit, replyToVisit, Visit, visitDue } from '../systems/Visits';
 import { HAIL } from '../data/visits';
-import { explorationNote, Note, VISIT_NOTE } from '../systems/Guide';
+import { explorationNote, listenNote, Note, VISIT_NOTE } from '../systems/Guide';
 import { getRun, RunState } from '../systems/RunState';
 import { firstTime, notesFor, saveNotes, saveRun, unlockArchive } from '../systems/SaveSystem';
 import { DialogueBox } from '../ui/DialogueBox';
@@ -44,6 +44,7 @@ import { SoundPanel } from '../ui/SoundPanel';
 import { TouchControls } from '../ui/TouchControls';
 import { DoorLeaves } from '../world/DoorLeaves';
 import { NavGrid } from '../world/nav';
+import { HouseLife } from '../world/HouseLife';
 import { Weather } from '../world/Weather';
 import { MansionMap } from '../world/MansionMap';
 
@@ -78,7 +79,6 @@ export class ExplorationScene extends Phaser.Scene {
   private npcs: NPC[] = [];
   private spots: Spot[] = [];
   private doorBlockers = new Map<string, Phaser.GameObjects.GameObject[]>();
-  private readonly roomGraph = buildRoomGraph();
 
   private hud!: HUD;
   private touch!: TouchControls;
@@ -102,6 +102,7 @@ export class ExplorationScene extends Phaser.Scene {
   private finale = false;
   /** Quem quer falar com o jogador agora, e o que veio dizer. */
   private visitor: { npc: NPC; visit: Visit; since: number; goal?: { x: number; y: number }; bubble: Phaser.GameObjects.Text } | null = null;
+  private life!: HouseLife;
   private today: DaySoFar = { made: 0, visitors: [] };
   private talkOpenedAt = 0;
   /** Bilhetes do primeiro capítulo. Nulo quando o jogador não precisa deles. */
@@ -136,6 +137,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.eventsFired = 0;
     this.dayProgress = 0;
     this.visitor = null;
+    this.notice = null;
     this.today = { made: 0, visitors: [] };
     saveRun(this.run);
 
@@ -204,6 +206,7 @@ export class ExplorationScene extends Phaser.Scene {
       people: () => (this.run.rules.dark ? [] : this.npcs.map((n) => ({ id: n.data.id, roomId: roomAt(n.x, n.y)?.id ?? n.roomId }))),
       here: () => roomAt(this.player.x, this.player.y)?.id ?? '',
       me: () => this.player,
+      whispering: () => this.life.whispering(),
       waiting: () => this.visitor?.visit.npcId ?? this.lesson?.people?.[0] ?? null,
       waitingText: (name) => (this.visitor ? `${name} quer falar com você.` : `O bilhete manda procurar ${name}.`),
       travel: (roomId) => this.travel(roomId),
@@ -223,6 +226,18 @@ export class ExplorationScene extends Phaser.Scene {
     }, claimUI) : null;
 
     this.setupCameras(world);
+    this.life = new HouseLife(this, this.run, this.npcs, {
+      nav: this.nav,
+      player: () => this.player,
+      busy: () => this.busy(),
+      actions: () => ({ used: this.actionsUsed, max: this.run.actionsPerDay }),
+      engaged: (npc) => npc === this.visitor?.npc || npc === this.nearNPC,
+      quiet: () => this.visitor !== null || this.leaving || (this.slip !== null && this.run.day === 1),
+      claimWorld: (object) => this.claimWorld(object),
+      claimUI: (object) => this.claimUI(object),
+      toast: (text) => this.toast(text),
+      changed: () => this.refreshDay(),
+    });
     this.setupInput();
     this.refreshDay();
     this.scheduleHouseLife();
@@ -323,14 +338,12 @@ export class ExplorationScene extends Phaser.Scene {
   // --- Vida da casa ---
 
   private scheduleHouseLife(): void {
-    this.time.addEvent({ delay: 7000, loop: true, callback: () => this.moveSomeone() });
-    this.time.addEvent({ delay: 16000, loop: true, callback: () => this.showChat() });
     this.time.addEvent({ delay: 600, loop: true, callback: () => this.guideVisitor() });
     this.time.addEvent({
       delay: 26000, repeat: 2,
       callback: () => {
         // No primeiro dia dos bilhetes a casa fica quieta: uma coisa de cada vez
-        if (this.busy() || this.eventsFired >= 3 || (this.slip && this.run.day === 1)) return;
+        if (this.busy() || this.eventsFired >= 3 || this.life.chatPlace() !== null || (this.slip && this.run.day === 1)) return;
         this.eventsFired++;
         if (this.revealBond()) return;
         const event = generateSpontaneousEvent(this.run.aliveNPCs, this.run.rng);
@@ -371,6 +384,8 @@ export class ExplorationScene extends Phaser.Scene {
     if (!this.visitor) {
       // Quem está aprendendo primeiro procura os outros; depois é procurado
       if (this.slip && this.run.day === 1 && this.run.notebook.confronted.length === 0 && this.actionsUsed < 5) return;
+      // Uma coisa de cada vez: ninguém interrompe quem está à escuta
+      if (this.life.chatPlace()) return;
       if (!visitDue(this.run, this.today.made, this.actionsUsed)) return;
       const visit = drawVisit(this.run, this.today);
       this.today.made++;
@@ -383,6 +398,8 @@ export class ExplorationScene extends Phaser.Scene {
         size: 13, color: '#1a1020', fontStyle: 'bold', backgroundColor: '#ffe7ac', padding: { x: 5, y: 1 },
       }).setOrigin(0.5, 1).setDepth(9));
       this.visitor = { npc, visit, since: this.time.now, bubble };
+      this.life.cancel(npc);
+      npc.release();
       npc.pace = 84;
       audio.knock(1);
       this.refreshDay();
@@ -395,6 +412,7 @@ export class ExplorationScene extends Phaser.Scene {
     // Desistiu de seguir: fica à espera, com o aviso no mapa
     if (this.time.now - since > PATIENCE) {
       npc.pace = 34;
+      if (!npc.traveling) npc.hold(0, 1);
       return;
     }
     if (goal && npc.traveling && Phaser.Math.Distance.BetweenPoints(goal, this.player) < 30) return;
@@ -430,11 +448,14 @@ export class ExplorationScene extends Phaser.Scene {
     const { npc, visit, bubble } = this.visitor!;
     this.visitor = null;
     npc.pace = 34;
+    npc.release();
     bubble.destroy();
     this.talkTo(npc, visit);
   }
 
   private talkTo(npc: NPC, visit?: Visit): void {
+    if (this.life.chatting(npc)) this.life.interrupt();
+    this.life.cancel(npc);
     npc.face(this.player.x - npc.x, this.player.y - npc.y);
     this.today.last = npc.data.id;
     this.talkOpenedAt = this.time.now;
@@ -446,30 +467,14 @@ export class ExplorationScene extends Phaser.Scene {
     this.frameTalk(true);
   }
 
-  private moveSomeone(): void {
-    const free = this.npcs.filter((n) => n !== this.visitor?.npc && !n.traveling && n !== this.nearNPC);
-    if (free.length === 0 || Math.random() > 0.6) return;
-    const npc = Phaser.Utils.Array.GetRandom(free);
-    const edges = this.roomGraph.get(npc.roomId) ?? [];
-    if (edges.length === 0) return;
-    const edge = Phaser.Utils.Array.GetRandom(edges);
-    const dest = ROOMS.find((r) => r.id === edge.to)!;
-    npc.roomId = dest.id;
-    const goal = { x: Phaser.Math.Between(dest.x + 34, dest.x + dest.w - 34), y: Phaser.Math.Between(dest.y + 48, dest.y + dest.h - 34) };
-    npc.travelAlong(this.nav.path(npc, goal), dest);
-  }
-
-  private showChat(): void {
-    const talking = this.npcs.filter((n) => !n.traveling && this.npcs.some((o) => o !== n && !o.traveling && o.roomId === n.roomId));
-    for (const npc of talking.slice(0, 2)) {
-      const bubble = this.claimWorld(label(this, npc.x, npc.y - 32, '...', { size: 14, backgroundColor: '#1a1020', padding: { x: 5, y: 0 } }).setOrigin(0.5, 1).setDepth(9));
-      this.tweens.add({ targets: bubble, alpha: 0, y: bubble.y - 5, delay: 1900, duration: 400, onComplete: () => bubble.destroy() });
-    }
-  }
+  /** Um aviso por vez: o novo toma o lugar do anterior. */
+  private notice: Phaser.GameObjects.Text | null = null;
 
   private toast(text: string): void {
+    this.notice?.destroy();
     const t = label(this, VIEW.w / 2, 70, text, { size: 16, backgroundColor: '#160e1c', padding: { x: 14, y: 8 }, wrap: 520, align: 'center' })
       .setOrigin(0.5, 0).setDepth(14).setAlpha(0);
+    this.notice = t;
     this.claimUI(t);
     this.tweens.add({ targets: t, alpha: 0.96, y: 78, duration: 300, hold: 4600, yoyo: true, onComplete: () => t.destroy() });
   }
@@ -667,7 +672,7 @@ export class ExplorationScene extends Phaser.Scene {
     audio.latch();
     cam.fadeOut(190, 5, 2, 10);
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      const at = this.nav.nearestFree({ x: room.x + room.w / 2, y: room.y + room.h * 0.62 });
+      const at = this.life.quietSpot(roomId) ?? this.nav.nearestFree({ x: room.x + room.w / 2, y: room.y + room.h * 0.62 });
       this.player.sprite.setPosition(at.x, at.y);
       cam.centerOn(at.x, at.y);
       audio.step(surfaceOf(roomId), 0.5, 0);
@@ -836,6 +841,7 @@ export class ExplorationScene extends Phaser.Scene {
       if (this.player.running && time - this.lastPuff > 130) this.puff(time);
     }
     this.lookAround();
+    this.life.update(time);
     this.visitor?.bubble.setPosition(this.visitor.npc.x, this.visitor.npc.y - 32);
     this.hud.drawDots(this.player, this.run.rules.dark ? [] : this.npcs.map((n) => ({ x: n.x, y: n.y, color: n.data.color })));
   }
@@ -907,9 +913,14 @@ export class ExplorationScene extends Phaser.Scene {
     const door = this.nearSpot || this.nearNPC ? null : this.nearbyDoor();
     this.hud.setHint(
       this.nearSpot?.hint
-        ?? (this.nearNPC ? `[E] falar com ${this.nearNPC.data.name}` : null)
+        ?? (this.nearNPC ? this.talkHint(this.nearNPC) : null)
         ?? (door ? (door.lever || this.run.items.has(door.door.keyId ?? '') ? door.door.unlockHint : '[E] porta trancada') : ''),
     );
+  }
+
+  private talkHint(npc: NPC): string {
+    const doing = this.life.doing(npc);
+    return doing ? `${npc.data.name} ${doing}. [E] falar` : `[E] falar com ${npc.data.name}`;
   }
 
   // --- Ações do dia ---
@@ -988,7 +999,8 @@ export class ExplorationScene extends Phaser.Scene {
       const clues = this.spots.filter((s) => this.run.clueSystem.getAvailable(this.run.day).some((c) => c.id === s.id)).filter((s) => this.nav.path(this.player, s).length > 0);
       // Enquanto ninguém falou, o bilhete não troca de nome a cada passo
       const first = this.lesson?.id === 'alibi' ? this.lesson.people?.[0] : undefined;
-      const next = this.dialogueBox.isVisible() && !this.lesson ? null : this.visiting ? VISIT_NOTE : explorationNote(this.run, {
+      const voices = this.life.chatPlace();
+      const next = this.dialogueBox.isVisible() && !this.lesson ? null : this.visiting ? VISIT_NOTE : voices ? listenNote(inRoom(voices.room)) : explorationNote(this.run, {
         touch: this.touch.enabled, moved: this.walked > 70, bookRead: this.bookRead, actionsLeft: this.run.actionsPerDay - this.actionsUsed,
         nearest: this.conversation.isVisible() ? this.today.last ?? null : first ?? [...this.npcs].sort(near)[0]?.data.id ?? null, clueLeft: clues.length > 0,
         talkingTo: this.conversation.isVisible() ? this.today.last : null,
@@ -1019,6 +1031,8 @@ export class ExplorationScene extends Phaser.Scene {
     const book = this.run.notebook;
     if (left <= 0) return 'O dia acabou. Vá ao Conselho.';
     if (this.visitor) return `${nameOf(this.visitor.visit.npcId)} quer falar com você.`;
+    const voices = this.life?.chatPlace();
+    if (voices) return `Vozes baixas ${inRoom(voices.room)}. Escute sem chegar perto demais.`;
     if (this.run.isPlayerTraitor()) {
       const known = book.claims.filter((c) => c.night === this.run.lastNight.night).length;
       if (known < 3) return 'Pergunte onde as pessoas estavam. Seu álibi precisa ser um cômodo vazio.';

@@ -22,6 +22,10 @@ export class Notebook {
   testimonies: Testimony[] = [];
   /** Quem se atrapalhou ao repetir um relato. Pode ser mentira, pode ser medo. */
   stumbles: Array<{ npcId: string; night: number }> = [];
+  /** Quem foi ouvido pedindo segredo sobre a própria noite. */
+  hushed: Array<{ npcId: string; night: number }> = [];
+  /** Conversas ouvidas às escondidas, por inteiro. */
+  overheard: Array<{ day: number; ids: [string, string]; text: string }> = [];
   met: string[] = [];
   marks: Record<string, Mark> = {};
   /** Laços já percebidos, por um dos dois ids. */

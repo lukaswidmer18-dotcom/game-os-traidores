@@ -209,6 +209,7 @@ export class Journal {
         text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
         color: UI.text as string,
       })),
+      ...run.notebook.overheard.map((o) => ({ title: `Ouvido às escondidas, dia ${o.day}`, text: o.text, color: UI.text as string })),
       ...run.notebook.testimonies.map((t) => ({
         title: `${t.struck ? 'Relato derrubado de' : t.by === t.about ? 'Deslize de' : 'Relato de'} ${nameOf(t.by)}, ${t.night === 0 ? 'véspera' : `noite ${t.night}`}`,
         text: t.by === t.about ? `Ao repetir a história, disse que estava ${inRoom(t.room)}.`

@@ -118,5 +118,10 @@ export function nightNote(run: RunState): Note | null {
   return run.day > 1 ? null : { id: 'night', text: 'Alguém pode não descer amanhã. Porta trancada salva você, e só você.', how: 'Nesta primeira noite, nada lhe acontece. Depois, olhe o risco antes de sair.' };
 }
 
+/** A primeira conversa às escondidas. */
+export function listenNote(place: string): Note {
+  return { id: 'listen', text: 'Nem tudo se pergunta. Há coisas que só dizem quando acham que você não está.', how: `Há vozes ${place}. Escute de longe, sem correr: perto demais, notam você.` };
+}
+
 /** Quando alguém procura o jogador pela primeira vez. */
 export const VISIT_NOTE: Note = { id: 'visit', text: 'Quem vem até você também pode mentir.', how: 'Peça que conte de novo e compare as duas versões.' };

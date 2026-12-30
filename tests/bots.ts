@@ -1,13 +1,15 @@
 import { Rng } from '../src/core/rng';
 import { ask } from '../src/systems/InterrogationSystem';
 import { verifyStory } from '../src/systems/InterrogationSystem';
-import { accuse, alibiOptions, declareAlibi, evidenceAgainst, exposeLooseEvidence, presentProof, PROOFS, replica, runDebate, settleVote, takeSides } from '../src/systems/CouncilSystem';
+import { accuse, alibiOptions, declareAlibi, evidenceAgainst, exposeLooseEvidence, presentProof, PROOFS, replica, runDebate, settleVote, takeMemory, takeSides } from '../src/systems/CouncilSystem';
 import { advanceDay, nightRisk, resolveNight } from '../src/systems/NightSystem';
 import { newCampaign, startChapter } from '../src/systems/Campaign';
 import { Difficulty } from '../src/systems/rules';
 import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
 import { Chat, drawChat, overhear } from '../src/systems/Household';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
+import { canExamine, conclude, sceneFinds } from '../src/systems/Search';
+import { rememberCouncil } from '../src/systems/Memory';
 import { computeVotes, Table } from '../src/systems/VoteSystem';
 
 export type Bot = 'random' | 'gossip' | 'detective';
@@ -20,6 +22,7 @@ export function deduce(run: RunState, id: string): number {
   let score = 0;
   score += Math.min(2, book.conflictsOf(id).length) * 1.6;
   if (book.claims.some((c) => c.npcId === id && c.revised)) score += 1.5;
+  if (book.hidden.some((h) => h.npcId === id)) score += 1.3;
   if (book.hushed.some((h) => h.npcId === id)) score += 1.3;
   if (book.stumbles.some((s) => s.npcId === id)) score += 1.2;
   const traits = run.traits[id];
@@ -54,6 +57,12 @@ export function eavesdrop(run: RunState, made: number): Chat | null {
   return chat;
 }
 
+/** Lê a cena direito, e abre uma mala por dia quando sobra tempo. */
+function search(run: RunState): void {
+  const [find] = sceneFinds(run);
+  if (canExamine(run)) conclude(run, find.kind, run.traits[run.lastNight.culpritId][find.kind]);
+}
+
 function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens: boolean): void {
   const npcs = rng.shuffle(run.aliveNPCs);
   let left = run.actionsPerDay;
@@ -63,8 +72,12 @@ function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens
     return;
   }
   // Humano atento: metade do dia em pistas e confrontos, metade em álibis
-  for (const clue of run.clueSystem.getAvailable(run.day).slice(0, 3)) {
+  for (const clue of run.clueSystem.getAvailable(run.day).slice(0, listens ? 2 : 3)) {
     run.clueSystem.collect(clue.id);
+    left--;
+  }
+  if (listens) {
+    search(run);
     left--;
   }
   if (visits) receive(run, 0, true);
@@ -126,12 +139,14 @@ export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', 
       else {
         proofs.forEach((proof, i) => presentProof(run, vote, proof, i));
         takeSides(run, vote);
+        if (proofs.length > 1) takeMemory(run, vote);
       }
     }
     const result = computeVotes(run, vote, table);
     settleVote(run, vote, result.eliminatedId);
     if (result.eliminatedId === 'player') return end(false);
     run.removeNPC(result.eliminatedId);
+    rememberCouncil(run, { accusedId: bot === 'random' ? undefined : vote, votedId: vote, outId: result.eliminatedId });
     if (run.outcome()) return end(run.outcome() === 'victory');
 
     const night = role === 'traitor'

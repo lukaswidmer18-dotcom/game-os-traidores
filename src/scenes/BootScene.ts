@@ -7,7 +7,7 @@ import { openingFilm } from '../cinematics/films';
 import { disc, dither, glow, hill, layer, mansion, PH, pine, PIXEL, PW, rect, WINDOWS } from '../cinematics/paint';
 import { halo } from '../cinematics/shots';
 import { dailySeed } from '../core/rng';
-import { CAMPAIGN_TITLE, CHAPTERS } from '../data/campaign';
+import { SagaId, SAGAS } from '../data/sagas';
 import { ARCHIVE } from '../data/archive';
 import { UI, VIEW, WIDE } from '../design/constants';
 import { fadeOutTo } from '../design/effects';
@@ -191,15 +191,26 @@ export class BootScene extends Phaser.Scene {
     this.turn();
     const last = loadRun();
     const saved = last?.chapter === null ? last : null;
-    const story = loadCampaign();
-    const where = !story?.exId ? 'Uma história em seis noites.' : story.ending ? 'História concluída.' : `Capítulo ${story.chapter + 1} de ${CHAPTERS.length}: ${CHAPTERS[story.chapter].title}.`;
     this.list(saved && loadArchive() > 0 ? 222 : 238, [
       ...(saved ? [{ text: 'Continuar', hint: `Caso avulso, dia ${saved.day}, no papel de ${saved.isPlayerTraitor() ? 'Traidor' : 'Investigador'}.`, act: () => this.go(() => resumeRun(saved)) }] : []),
-      { text: 'Campanha', hint: `${CAMPAIGN_TITLE}\n${where}`, act: () => this.openCampaign() },
+      { text: 'Campanha', hint: 'Duas histórias da mesma casa.', act: () => this.showCampaigns() },
       { text: 'Caso avulso', hint: 'Oito hóspedes entre doze, um mistério novo a cada partida.', act: () => this.showCase() },
       ...(loadArchive() > 0 ? [{ text: 'Arquivo', hint: `${loadArchive()} de ${ARCHIVE.length} documentos sobre os Velhart.`, act: () => this.showArchive(loadArchive() - 1) }] : []),
       { text: 'Opções', hint: 'Som e controles.', act: () => this.showOptions() },
     ]);
+  }
+
+  /** As duas campanhas, cada uma com o próprio progresso. */
+  private showCampaigns(): void {
+    if (this.leaving) return;
+    this.turn();
+    this.put(label(this, LEFT, 206, 'Campanha', { size: 15, color: UI.dim }));
+    this.list(252, Object.values(SAGAS).map((saga) => {
+      const story = loadCampaign(saga.id);
+      const where = !story?.exId ? saga.tagline : story.ending ? 'História concluída.' : `Capítulo ${story.chapter + 1} de ${saga.chapters.length}: ${saga.chapters[story.chapter].title}.`;
+      return { text: saga.title.replace(' de Velhart', ''), hint: `${where}${saga.id === 'theater' && !story?.exId ? '\nPode ser jogada antes ou depois das Meias-Noites.' : ''}`, act: () => this.openCampaign(saga.id) };
+    }));
+    this.back(500);
   }
 
   /** Menu em texto: a marca dourada segue o foco, e uma linha explica só o item em foco. */
@@ -310,10 +321,10 @@ export class BootScene extends Phaser.Scene {
 
   // --- Saídas ---
 
-  private openCampaign(): void {
+  private openCampaign(saga: SagaId = 'midnights'): void {
     if (this.leaving) return;
     this.leaving = true;
-    fadeOutTo(this, 'CampaignScene');
+    fadeOutTo(this, 'CampaignScene', { saga });
   }
 
   private begin(options: RunOptions): void {

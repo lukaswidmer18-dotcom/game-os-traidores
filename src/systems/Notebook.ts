@@ -28,6 +28,12 @@ export class Notebook {
   hushed: Array<{ npcId: string; night: number }> = [];
   /** Conversas ouvidas às escondidas, por inteiro. */
   overheard: Array<{ day: number; ids: [string, string]; text: string }> = [];
+  /** Dias em que a cena do crime já foi examinada de perto. */
+  examined: number[] = [];
+  /** Malas abertas, no formato "dia:npc". */
+  searched: string[] = [];
+  /** O que se achou escondido na mala de alguém. */
+  hidden: Array<{ npcId: string; item: string }> = [];
   met: string[] = [];
   marks: Record<string, Mark> = {};
   /** Laços já percebidos, por um dos dois ids. */

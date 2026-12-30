@@ -75,7 +75,6 @@ export class DialogueBox {
     this.container = scene.add
       .container(8, boxY, [this.bg, this.separator, this.speakerText, this.bodyText, this.hint])
       .setDepth(10)
-      .setScrollFactor(0)
       .setVisible(false);
   }
 

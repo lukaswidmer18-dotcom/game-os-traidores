@@ -75,6 +75,11 @@ export class HUD {
     this.scene.tweens.add({ targets: this.room, x: { from: VIEW.w + sideMargin() + 40, to: VIEW.w + sideMargin() - 12 }, alpha: { from: 0, to: 1 }, duration: 380, ease: 'Cubic.easeOut' });
   }
 
+  /** Some enquanto há uma caixa aberta por cima. */
+  showGoal(on: boolean): void {
+    this.goal.setVisible(on);
+  }
+
   setGoal(text: string): void {
     this.goal.setText(text);
   }

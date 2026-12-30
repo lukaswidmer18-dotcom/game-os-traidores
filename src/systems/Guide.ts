@@ -115,7 +115,7 @@ export function councilNote(run: RunState, picked: boolean): Note | null {
 }
 
 export function nightNote(run: RunState): Note | null {
-  return run.day > 1 ? null : { id: 'night', text: 'Alguém pode não descer amanhã. Porta trancada salva você, e só você.', how: 'Nesta primeira noite, nada lhe acontece. Depois, olhe o risco antes de sair.' };
+  return run.day > 1 ? null : { id: 'night', text: 'Alguém pode não descer amanhã. Porta trancada salva você, e só você.', how: 'Hoje ninguém morre por sair do quarto. É a melhor noite para aprender a andar no escuro.' };
 }
 
 /** A primeira conversa às escondidas. */

@@ -16,7 +16,7 @@ export interface Relation {
 }
 
 /** O laço de um hóspede com o próprio jogador. Também não diz nada sobre o papel. */
-export type TieKind = 'spouse' | 'ex' | 'affair';
+export type TieKind = 'spouse' | 'ex' | 'affair' | 'sibling';
 
 export interface Tie {
   npcId: string;
@@ -56,8 +56,8 @@ export function drawTie(relations: Relation[], seed: number): Tie {
 /** O quanto o laço pesa na desconfiança de um pelo outro. */
 export const BOND_BIAS: Record<Bond, number> = { rivals: 3.2, friends: 0.25, lovers: 0.15, married: 0.12, divorced: 2.4 };
 /** O mesmo, em relação ao jogador. */
-export const TIE_BIAS: Record<TieKind, number> = { spouse: 0.35, affair: 0.7, ex: 1.6 };
-export const TIE_TRUST: Record<TieKind, number> = { spouse: 18, affair: 8, ex: -12 };
+export const TIE_BIAS: Record<TieKind, number> = { spouse: 0.35, affair: 0.7, ex: 1.6, sibling: 0.9 };
+export const TIE_TRUST: Record<TieKind, number> = { spouse: 18, affair: 8, ex: -12, sibling: 0 };
 
 export function isHostile(bond: Bond): bond is 'rivals' | 'divorced' {
   return bond === 'rivals' || bond === 'divorced';
@@ -81,6 +81,7 @@ export function tieLabel(kind: TieKind, npc: Pick<NPCData, 'gender'>): string {
     spouse: g(npc, 'Seu marido, em segredo', 'Sua mulher, em segredo'),
     ex: g(npc, 'Seu ex-marido', 'Sua ex-mulher'),
     affair: 'Um romance antigo com você',
+    sibling: g(npc, 'Seu irmão, talvez', 'Sua irmã, talvez'),
   }[kind];
 }
 
@@ -89,12 +90,14 @@ export const TIE_INTRO: Record<TieKind, string> = {
   spouse: 'Ninguém aqui sabe que você e {nome} se casaram. É melhor que continue assim.',
   ex: 'Entre os hóspedes está {nome}. Vocês foram casados, e terminou mal.',
   affair: 'Entre os hóspedes está {nome}. Houve um verão, anos atrás. Nenhum dos dois falou mais nisso.',
+  sibling: 'Entre os hóspedes está {nome}. Você acha que são da mesma família. {nome} não sabe de nada.',
 };
 
 export const TIE_GREETING: Record<TieKind, string> = {
   spouse: 'Sorria menos quando olha para mim. Vão perceber.',
   ex: 'De todas as casas do mundo. Boa noite para você também.',
   affair: 'Você cortou o cabelo. Desculpe. Finja que eu não disse nada.',
+  sibling: 'Você me olha como se eu devesse saber o seu nome.',
 };
 
 /** Resposta a "Falar sobre nós", uma por dia. Igual para qualquer papel. */
@@ -114,12 +117,18 @@ export const TIE_TALK: Record<TieKind, string[]> = {
     '"Ainda tenho o bilhete que você deixou. Li tantas vezes que a tinta foi embora."',
     '"Se sairmos daqui, me convide para jantar. Num lugar sem mordomo."',
   ],
+  sibling: [
+    '"Às vezes eu acordo com uma cantiga na cabeça. Só a metade. Você conhece o resto?"',
+    '"No orfanato me deram um nome da lista. Era a vez da letra."',
+    '"Se um dia eu descobrir de onde vim, quero que alguém esteja do lado."',
+  ],
 };
 
 export const TIE_GRIEF: Record<TieKind, string> = {
   spouse: 'Você era a única pessoa da casa que não podia chorar por {nome} em público.',
   ex: 'Você ficou olhando para o lugar de {nome}. Havia uma discussão que vocês nunca terminaram.',
   affair: 'No bolso de {nome} havia um bilhete antigo. A letra era sua.',
+  sibling: 'Você procurou {nome} a vida inteira, e perdeu numa noite de cena.',
 };
 
 export const TIE_DEFENSE = 'Vocês não conhecem quem estão acusando. Eu conheço.';

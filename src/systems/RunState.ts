@@ -3,6 +3,8 @@ import { generateHiddenClues, generateNightClues } from '../data/clues';
 import { guest, GUEST_POOL, NPC_DATA, NPCData, TABLE_SIZE } from '../data/npcs';
 import { BOND_BIAS, drawRelations, drawTie, partnerIn, Relation, Tie, TIE_BIAS, TIE_TRUST } from '../data/relations';
 import { Grudge, MOTIVES } from '../data/motives';
+import { SagaId, sagaBy } from '../data/sagas';
+import type { Memory } from './Memory';
 import type { Reply } from '../data/confidences';
 import { CrimeId, crimeOf, CRIMES } from '../data/crimes';
 import { NIGHT_ROOMS } from '../data/rooms';
@@ -27,7 +29,7 @@ export interface RunOptions {
   /** Capítulo da campanha, a partir de 0. Ausente no jogo avulso. */
   chapter?: number;
   /** Campanha: laços e motivos vêm da história, não do caso, e valem do começo ao fim. */
-  story?: { seed: number; exId: string; echo?: Reply | null };
+  story?: { seed: number; exId: string; echo?: Reply | null; saga?: SagaId };
   /** Quem está à mesa. Ausente: a campanha usa os oito da história, o avulso sorteia. */
   cast?: string[];
   /** Crime da véspera. Ausente: o número do caso decide; a campanha é sempre o cofre. */
@@ -86,6 +88,8 @@ export class RunState {
   playerThreat = 0;
 
   readonly allies = new Set<string>();
+  /** Gestos do jogador que cada hóspede não esqueceu. */
+  memories: Record<string, Memory> = {};
   readonly items = new Set<string>();
   readonly openedDoors = new Set<string>();
   readonly eventLog: Array<{ day: number; text: string }> = [];
@@ -106,9 +110,9 @@ export class RunState {
       page: options.document, room: new Rng(this.seed ^ 0x6c62272e).pick(NIGHT_ROOMS.filter((r) => !this.visited.has(r))),
     };
     const past = this.story?.seed ?? this.seed;
-    const cast = options.cast ? options.cast.map((id) => guest(id)!) : this.story ? NPC_DATA : drawCast(this.seed);
+    const cast = options.cast ? options.cast.map((id) => guest(id)!) : this.story ? sagaBy(this.story.saga).cast : drawCast(this.seed);
     this.relations = drawRelations(cast.map((n) => n.id), past, this.story?.exId);
-    this.tie = this.story ? { npcId: this.story.exId, kind: 'ex' } : drawTie(this.relations, past);
+    this.tie = this.story ? { npcId: this.story.exId, kind: sagaBy(this.story.saga).tie } : drawTie(this.relations, past);
     const traitorIds = this.rng.shuffle(cast).slice(0, this.rules.traitors).map((n) => n.id);
     this.roster = cast.map((n) => ({ ...n, role: traitorIds.includes(n.id) ? 'traitor' : 'faithful' }));
     this.aliveNPCs = [...this.roster];
@@ -184,9 +188,17 @@ export class RunState {
 
   /** Simula a noite com quem estava vivo ao anoitecer e espalha os rastros dela. */
   recordNight(night: number, culpritId: string, victimId: string | null): NightRecord {
-    const record = simulateNight({
+    return this.commitNight(this.simulate(night, culpritId, victimId));
+  }
+
+  /** Como a noite será, sem que ela ainda tenha acontecido. */
+  simulate(night: number, culpritId: string, victimId: string | null): NightRecord {
+    return simulateNight({
       rng: this.rng, night, alive: this.aliveNPCs, traits: this.traits, culpritId, victimId, keepers: this.keepers, scene: CRIMES[this.crime].room,
     });
+  }
+
+  commitNight(record: NightRecord): NightRecord {
     this.nights.push(record);
     this.clueSystem.add(...generateNightClues(this.rng, record, this.traits, this.rules.plants, this.crime));
     return record;
@@ -276,7 +288,7 @@ export class RunState {
 
   toJSON(): object {
     return {
-      v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, story: this.story, cast: this.roster.map((n) => n.id), crime: this.crime, document: this.document?.page, visited: [...this.visited], reply: this.reply, playerRole: this.playerRole, rng: this.rng.getState(),
+      v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, story: this.story, cast: this.roster.map((n) => n.id), crime: this.crime, document: this.document?.page, visited: [...this.visited], reply: this.reply, memories: this.memories, playerRole: this.playerRole, rng: this.rng.getState(),
       alive: this.aliveNPCs.map((n) => n.id), nights: this.nights, day: this.day, playerThreat: this.playerThreat,
       allies: [...this.allies], items: [...this.items], openedDoors: [...this.openedDoors], eventLog: this.eventLog,
       stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook },
@@ -290,6 +302,7 @@ export class RunState {
     const run = new RunState(data.playerRole, { seed: data.seed, daily: data.daily, rules: data.rules, chapter: data.chapter, story: data.story, cast: data.cast ?? NPC_DATA.map((n) => n.id), crime: data.crime ?? 'theft', document: data.document });
     for (const id of data.visited ?? []) run.visited.add(id);
     run.reply = data.reply ?? null;
+    run.memories = data.memories ?? {};
     run.allies.clear();
     Object.assign(run, { rng: new Rng(data.rng) });
     run.aliveNPCs = run.roster.filter((n) => data.alive.includes(n.id));

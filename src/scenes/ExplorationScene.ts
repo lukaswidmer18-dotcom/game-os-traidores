@@ -12,7 +12,7 @@ import { CRIMES } from '../data/crimes';
 import { narration } from '../cinematics/narration';
 import { playFilm } from './CinematicScene';
 import { generateSpontaneousEvent } from '../data/spontaneousEvents';
-import { CHAPTERS } from '../data/campaign';
+import { chapterOf } from '../data/sagas';
 import { withActions } from '../systems/Campaign';
 import { STORY_DAYS } from '../data/storyDays';
 import {
@@ -28,6 +28,8 @@ import { audio, Emitter } from '../systems/AudioSystem';
 import { CutscenePlayer, CutsceneStep } from '../systems/CutscenePlayer';
 import { Answer, ask, pendingConfidence, QuestionId, replyTo, verifyStory } from '../systems/InterrogationSystem';
 import { DaySoFar, drawVisit, hearVisit, replyToVisit, Visit, visitDue } from '../systems/Visits';
+import { bedOf, canExamine, canPlant, plantIn, searched, searchLuggage } from '../systems/Search';
+import { ExaminePanel } from '../ui/ExaminePanel';
 import { HAIL } from '../data/visits';
 import { explorationNote, listenNote, Note, VISIT_NOTE } from '../systems/Guide';
 import { getRun, RunState } from '../systems/RunState';
@@ -103,6 +105,7 @@ export class ExplorationScene extends Phaser.Scene {
   /** Quem quer falar com o jogador agora, e o que veio dizer. */
   private visitor: { npc: NPC; visit: Visit; since: number; goal?: { x: number; y: number }; bubble: Phaser.GameObjects.Text } | null = null;
   private life!: HouseLife;
+  private examine!: ExaminePanel;
   private today: DaySoFar = { made: 0, visitors: [] };
   private talkOpenedAt = 0;
   /** Bilhetes do primeiro capítulo. Nulo quando o jogador não precisa deles. */
@@ -168,6 +171,8 @@ export class ExplorationScene extends Phaser.Scene {
     this.spawnDocument();
     for (const v of this.run.notebook.verifications) if (!v.done) this.spawnVerification(v.id);
     this.drawCrimeScene();
+    this.placeLuggage();
+    if (canExamine(this.run)) this.markScene();
     const world = [...this.children.list];
 
     this.lighting = new Lighting(this, this.map.lights, this.map.beams, this.run.rules.dark);
@@ -199,6 +204,17 @@ export class ExplorationScene extends Phaser.Scene {
         this.visiting = false;
         this.refreshDay();
       },
+    }, claimUI);
+    this.examine = new ExaminePanel(this, this.run, () => {
+      const spent = this.spendAction();
+      // Fechar sem concluir também gastou: o Conselho precisa abrir do mesmo jeito
+      if (spent) this.refreshDay();
+      return spent;
+    }, (note) => {
+      this.removeSpot('cena', 0xd8683c);
+      this.today.clue = true;
+      this.toast(note);
+      this.refreshDay();
     }, claimUI);
     this.cutscene = new CutscenePlayer(this, claimUI);
     this.soundPanel = new SoundPanel(this, claimUI);
@@ -300,7 +316,7 @@ export class ExplorationScene extends Phaser.Scene {
       cam.stopFollow();
       cam.setZoom(WORLD_ZOOM * 0.65).centerOn(656, 224);
       this.cutscene.play([
-        { caption: this.run.chapter === null ? CRIMES[this.run.crime].morning : CHAPTERS[this.run.chapter].morning, panTo: { ...scene, duration: 1800 }, zoomTo: { zoom: WORLD_ZOOM, duration: 1800 }, hold: 1500 },
+        { caption: this.run.chapter === null ? CRIMES[this.run.crime].morning : chapterOf(this.run)!.morning, panTo: { ...scene, duration: 1800 }, zoomTo: { zoom: WORLD_ZOOM, duration: 1800 }, hold: 1500 },
         home,
       ], begin);
       return;
@@ -320,7 +336,7 @@ export class ExplorationScene extends Phaser.Scene {
   /** O texto que abre o dia: o capítulo, o laço do jogador e quem se perdeu. */
   private briefing(plain: string): string {
     const { run } = this;
-    const chapter = run.chapter === null ? null : CHAPTERS[run.chapter];
+    const chapter = chapterOf(run);
     const { npcId, kind } = run.tie;
     if (run.day === 1) return chapter ? withActions(chapter.opening, run.actionsPerDay) : `${CRIMES[run.crime][run.isPlayerTraitor() ? 'traitor' : 'investigator']} ${TIE_INTRO[kind].replace('{nome}', nameOf(npcId))}`;
     const parts = [plain];
@@ -330,7 +346,7 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private showBanner(): void {
-    const banner = heading(this, VIEW.w / 2, VIEW.h * 0.3, this.run.day === 1 && this.run.chapter !== null ? CHAPTERS[this.run.chapter].title : this.run.day === 1 ? CRIMES[this.run.crime].title : STORY_DAYS[this.run.day - 1].title, 40).setOrigin(0.5).setDepth(15).setAlpha(0);
+    const banner = heading(this, VIEW.w / 2, VIEW.h * 0.3, this.run.day === 1 && this.run.chapter !== null ? chapterOf(this.run)!.title : this.run.day === 1 ? CRIMES[this.run.crime].title : STORY_DAYS[this.run.day - 1].title, 40).setOrigin(0.5).setDepth(15).setAlpha(0);
     this.claimUI(banner);
     this.tweens.add({ targets: banner, alpha: 1, duration: 450, hold: 1700, yoyo: true, onComplete: () => banner.destroy() });
   }
@@ -627,6 +643,55 @@ export class ExplorationScene extends Phaser.Scene {
     }
   }
 
+  /** A lupa sobre a cena do crime: uma vez por dia. */
+  private markScene(): void {
+    const at = this.crimeSpot();
+    const place = inRoom(this.run.lastNight.crimeRoom);
+    const spot = this.nav.nearestFree({ x: at.x + 30, y: at.y + 8 });
+    this.addSpot('cena', spot.x, spot.y, TEXTURE_KEYS.lens, 0xd8683c, '[E] examinar a cena de perto', () => this.examine.open(place.charAt(0).toUpperCase() + place.slice(1)));
+  }
+
+  // --- Malas ---
+
+  /** A mala de cada um ao lado da cama. Sem brilho: é preciso saber que se quer olhar. */
+  private placeLuggage(): void {
+    const colors = [0x6b3a24, 0x3a4a5e, 0x5e2a34, 0x4a5a38];
+    this.run.roster.forEach((npc, i) => {
+      const bed = bedOf(this.run, npc.id);
+      const room = ROOMS.find((r) => r.id === bed.room)!;
+      const { x, y } = this.nav.nearestFree({ x: room.x + bed.x, y: room.y + bed.y });
+      const bag = this.add.graphics({ x, y: y + 9 }).setDepth(4.2);
+      bag.fillStyle(0x000000, 0.35).fillEllipse(0, 5, 18, 5).fillStyle(colors[i % 4], 1).fillRect(-8, -5, 16, 10);
+      bag.fillStyle(0xffffff, 0.14).fillRect(-8, -5, 16, 2).fillStyle(0xd6a548, 1).fillRect(-5, -1, 2, 3).fillRect(3, -1, 2, 3).lineStyle(1, 0x1a0f14, 1).strokeRect(-8, -5, 16, 10).lineBetween(-3, -7, 3, -7);
+      const spot: Spot = { id: `mala_${npc.id}`, x, y: y + 6, range: 17, parts: [], hint: '', use: () => this.openLuggage(npc) };
+      Object.defineProperty(spot, 'hint', { get: () => this.luggageHint(npc) });
+      this.spots.push(spot);
+    });
+  }
+
+  private luggageHint(npc: NPCData): string {
+    if (searched(this.run, npc.id)) return `A mala de ${npc.name}. Você já mexeu nela hoje.`;
+    if (canPlant(this.run) && !this.isPartner(npc.id)) return `[E] plantar uma prova na mala de ${npc.name} (1 ação)`;
+    return `[E] abrir a mala de ${npc.name} (1 ação)${this.watchers().length > 0 ? ', com gente olhando' : ''}`;
+  }
+
+  /** Quem está no cômodo, perto o bastante para notar. */
+  private watchers(): NPC[] {
+    const here = roomAt(this.player.x, this.player.y)?.id;
+    return this.npcs.filter((n) => roomAt(n.x, n.y)?.id === here && Phaser.Math.Distance.BetweenPoints(n, this.player) < 150);
+  }
+
+  private openLuggage(npc: NPCData): void {
+    if (searched(this.run, npc.id) || !this.spendAction()) return;
+    const noticed = this.watchers().length > 0;
+    const plant = canPlant(this.run) && !this.isPartner(npc.id) && this.run.isAlive(npc.id);
+    const { text, note } = plant ? plantIn(this.run, npc.id, noticed) : searchLuggage(this.run, npc.id, noticed);
+    audio.latch();
+    if (noticed) audio.heartbeat();
+    this.dialogueBox.show(`A mala de ${npc.name}`, `${text} ${note}`);
+    this.refreshDay();
+  }
+
   // --- O documento do Arquivo ---
 
   /** Um papel fora do lugar: não gasta ação, mas pede que se explore a casa. */
@@ -659,7 +724,7 @@ export class ExplorationScene extends Phaser.Scene {
   // --- Mapa e viagem ---
 
   private toggleMap(): void {
-    if (this.leaving || this.traveling || this.cutscene.active || this.conversation.isVisible() || this.journal.isVisible() || this.soundPanel.isVisible()) return;
+    if (this.examine.isVisible() || this.leaving || this.traveling || this.cutscene.active || this.conversation.isVisible() || this.journal.isVisible() || this.soundPanel.isVisible()) return;
     if (this.dialogueBox.isVisible()) this.dialogueBox.hide();
     this.atlas.toggle();
   }
@@ -752,7 +817,8 @@ export class ExplorationScene extends Phaser.Scene {
     keys.on('keydown-TAB', () => this.goToCouncil());
     keys.on('keydown-M', () => this.toast(audio.toggleMuted() ? 'Som desligado. M liga de novo.' : 'Som ligado.'));
     keys.on('keydown-ESC', () => {
-      if (this.atlas.isVisible()) this.atlas.close();
+      if (this.examine.isVisible()) this.examine.close();
+      else if (this.atlas.isVisible()) this.atlas.close();
       else if (this.soundPanel.isVisible()) this.soundPanel.close();
       else if (this.conversation.isVisible()) this.conversation.close();
       else if (this.journal.isVisible()) this.journal.close();
@@ -764,11 +830,11 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private busy(): boolean {
-    return this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.dialogueBox.isVisible() || this.journal.isVisible() || this.conversation.isVisible() || this.soundPanel.isVisible();
+    return this.leaving || this.traveling || this.atlas.isVisible() || this.examine.isVisible() || this.cutscene.active || this.dialogueBox.isVisible() || this.journal.isVisible() || this.conversation.isVisible() || this.soundPanel.isVisible();
   }
 
   private toggleJournal(tab: JournalTab): void {
-    if (this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.conversation.isVisible()) return;
+    if (this.examine.isVisible() || this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.conversation.isVisible()) return;
     if (this.journal.isVisible()) {
       this.journal.close();
       this.refreshDay();
@@ -780,7 +846,7 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private pressAction(): void {
-    if (this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.journal.isVisible() || this.soundPanel.isVisible()) return;
+    if (this.examine.isVisible() || this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.journal.isVisible() || this.soundPanel.isVisible()) return;
     if (this.dialogueBox.isVisible()) {
       this.dialogueBox.hide();
       return;
@@ -829,6 +895,7 @@ export class ExplorationScene extends Phaser.Scene {
 
     this.teach(time);
     if (this.finale && !this.busy()) this.showFinale();
+    this.hud.showGoal(!this.busy());
     if (this.busy()) {
       this.player.freeze();
       if (!this.cutscene.active) this.hud.setHint('');

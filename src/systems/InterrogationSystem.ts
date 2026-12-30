@@ -1,6 +1,7 @@
 import { g, joinNames, nameOf, NPCData } from '../data/npcs';
 import { ALIBI_LINES, NOTHING_SEEN, OPINION_LINES, SIGHTING_LINES } from '../data/dialogues';
-import { Confidence, CONFIDENCES, Reply } from '../data/confidences';
+import { sagaBy } from '../data/sagas';
+import { Confidence, Reply } from '../data/confidences';
 import { HOSTILE_OPINION, isHostile, TIE_TALK } from '../data/relations';
 import { inRoom } from '../data/rooms';
 import type { Mood } from '../assets/portraits';
@@ -62,6 +63,7 @@ export function conflictNote(run: RunState, npc: NPCData, before: number): strin
   if (conflicts.length <= before) return undefined;
   run.stats.contradictions += conflicts.length - before;
   const other = conflicts[conflicts.length - 1];
+  if (other.b === 'player') return 'Contradição: você viu essa pessoa em outro lugar.';
   if (other.a === other.b) return 'Contradição: esta versão não bate com a anterior.';
   return `Contradição: esta versão não bate com a de ${nameOf(other.a === npc.id ? other.b : other.a)}.`;
 }
@@ -127,7 +129,7 @@ function askMotive(run: RunState, npc: NPCData): Answer {
 
 /** A pergunta do capítulo, enquanto o ex estiver esperando resposta. */
 export function pendingConfidence(run: RunState, npcId: string): Confidence | null {
-  return run.chapter !== null && run.story?.exId === npcId && run.reply === null ? CONFIDENCES[run.chapter] : null;
+  return run.chapter !== null && run.story?.exId === npcId && run.reply === null ? sagaBy(run.story.saga).confidences[run.chapter] : null;
 }
 
 /**
@@ -176,8 +178,8 @@ function confront(run: RunState, npc: NPCData): Answer {
     if (npc.role === 'traitor') run.changeThreat(12);
     return {
       mood: 'angry',
-      text: otherId === npc.id ? `"Você ouviu mal. Eu nunca disse isso." ${npc.name} sustenta o seu olhar.` : `"Eu sei onde estava. Se ${other} conta outra história, pergunte a ${other} por quê." ${npc.name} sustenta o seu olhar.`,
-      note: otherId === npc.id ? 'Negou o que você ouviu. Isso continua pesando no Conselho.' : 'Manteve a versão. Uma das duas pessoas está mentindo.',
+      text: otherId === 'player' ? `"Você me viu? No escuro, de longe, com medo?" ${npc.name} sustenta o seu olhar.` : otherId === npc.id ? `"Você ouviu mal. Eu nunca disse isso." ${npc.name} sustenta o seu olhar.` : `"Eu sei onde estava. Se ${other} conta outra história, pergunte a ${other} por quê." ${npc.name} sustenta o seu olhar.`,
+      note: otherId === 'player' ? 'Negou o que você viu com os próprios olhos.' : otherId === npc.id ? 'Negou o que você ouviu. Isso continua pesando no Conselho.' : 'Manteve a versão. Uma das duas pessoas está mentindo.',
     };
   }
 

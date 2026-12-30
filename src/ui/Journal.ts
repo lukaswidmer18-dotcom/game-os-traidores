@@ -7,6 +7,7 @@ import { inRoom, roomShort } from '../data/rooms';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
+import { memoryLine } from '../systems/Memory';
 import { RunState } from '../systems/RunState';
 import { button, heading, label, panel } from './kit';
 
@@ -187,8 +188,8 @@ export class Journal {
       this.put(label(scene, X + 60, y + 11, npc.name, { size: 17, fontStyle: 'bold' }));
       const mine = run.tie.npcId === npc.id;
       const bond = book.bonds.includes(npc.id) ? bondLabel(run.relationOf(npc.id)!, npc.id) : '';
-      this.put(label(scene, X + 134, y + (mine && bond ? 3 : 12), [mine ? tieLabel(run.tie.kind, npc) : '', bond].filter(Boolean).join('\n') || 'Laço desconhecido', {
-        size: 14, color: mine ? UI.gold : bond ? UI.text : '#75687a', lineSpacing: -2,
+      this.put(label(scene, X + 134, y + ([mine, bond, memoryLine(run, npc.id)].filter(Boolean).length > 1 ? 2 : 12), [mine ? tieLabel(run.tie.kind, npc) : '', bond, memoryLine(run, npc.id)].filter(Boolean).slice(0, 3).join('\n') || 'Laço desconhecido', {
+        size: 13, wrap: 172, color: mine ? UI.gold : bond ? UI.text : '#75687a', lineSpacing: -4,
       }));
       const known = book.motives.includes(npc.id);
       const grudge = run.grudgeOf(npc.id);
@@ -205,14 +206,15 @@ export class Journal {
     const entries = [
       ...clues.map((c) => ({ title: `Pista, ${clueOrigin(c)}`, text: c.description, color: UI.gold as string })),
       ...run.notebook.sightings.map((s) => ({
-        title: `${s.npcId === 'player' ? 'Você viu' : `Relato de ${nameOf(s.npcId)}`}, ${s.night === 0 ? 'véspera' : `noite ${s.night}`}`,
-        text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
+        title: `${s.deduced ? 'Sua conclusão' : s.npcId === 'player' ? 'Você viu' : `Relato de ${nameOf(s.npcId)}`}, ${s.night === 0 ? 'véspera' : `noite ${s.night}`}`,
+        text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.deduced ? '. Foi o que você leu na cena do crime.' : s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
         color: UI.text as string,
       })),
+      ...run.notebook.hidden.map((h) => ({ title: `Na mala de ${nameOf(h.npcId)}`, text: `Escondia ${h.item}.`, color: UI.text as string })),
       ...run.notebook.overheard.map((o) => ({ title: `Ouvido às escondidas, dia ${o.day}`, text: o.text, color: UI.text as string })),
       ...run.notebook.testimonies.map((t) => ({
-        title: `${t.struck ? 'Relato derrubado de' : t.by === t.about ? 'Deslize de' : 'Relato de'} ${nameOf(t.by)}, ${t.night === 0 ? 'véspera' : `noite ${t.night}`}`,
-        text: t.by === t.about ? `Ao repetir a história, disse que estava ${inRoom(t.room)}.`
+        title: t.by === 'player' ? `Você viu, noite ${t.night}` : `${t.struck ? 'Relato derrubado de' : t.by === t.about ? 'Deslize de' : 'Relato de'} ${nameOf(t.by)}, ${t.night === 0 ? 'véspera' : `noite ${t.night}`}`,
+        text: t.by === 'player' ? `${nameOf(t.about)} estava ${inRoom(t.room)}. Você viu com os próprios olhos.` : t.by === t.about ? `Ao repetir a história, disse que estava ${inRoom(t.room)}.`
           : `Diz ter visto ${nameOf(t.about)} ${inRoom(t.room)}.${t.struck ? ' Atrapalhou-se ao repetir.' : ' É a palavra de quem contou.'}`,
         color: (t.struck ? UI.dim : UI.text) as string,
       })),

@@ -103,9 +103,33 @@ Rotinas e falas em `src/data/routines.ts`, regras em `src/systems/Household.ts`,
 
 Regras em `src/systems/VoteSystem.ts` (`Table`) e `src/systems/CouncilSystem.ts`, falas em `src/data/council.ts`.
 
+### A noite
+
+Trancar a porta, sair pela casa ou começar a noite ao lado de alguém. Quem sai anda no escuro até o galo cantar: ouve de que lado vêm os passos, acende a lanterna (`L`, vê mais e é visto), se esconde atrás dos móveis (`E`) e observa o vulto para guardar um ou dois traços. Quem for reconhecido fora da cama vai para o Livro com o cômodo verdadeiro, e no dia seguinte a versão da pessoa pode não bater. A luz ao lado da vítima impede o ataque, e atrasar o vulto até o galo também. Ser alcançado pode matar, menos na primeira noite. Com você de Traidor, é preciso chegar à vítima sem que ninguém o reconheça. Tudo pode ser resolvido sem jogar.
+
+Regras em `src/systems/NightSystem.ts` (`planNight`, `finishNight`), cena em `src/scenes/NightWalkScene.ts`.
+
+### Hóspedes que se lembram
+
+Quem você salvou ou defendeu fica devendo, e volta com uma informação. Quem você acusou, encurralou ou ajudou a condenar guarda mágoa: não acompanha o seu voto, desfaz a aliança e fala contra você no Conselho, até ouvir "Errei com você." Está tudo em `src/systems/Memory.ts` e aparece na aba de laços do Livro.
+
+### Investigação de perto
+
+- **A cena do crime.** Uma vez por dia, uma ação: três coisas para olhar, tempo para uma. O texto descreve, e a conclusão é sua. Se você ler errado, o erro vai para o Livro.
+- **Malas.** Cada hóspede tem uma cama e uma mala, no Corredor ou na Ala dos Criados. Abrir gasta uma ação e magoa o dono se houver alguém olhando. Quem mentiu às vezes esconde algo, por culpa ou por vergonha. A mala da última vítima guarda o que ela não teve tempo de contar. Como Traidor, você planta uma prova na mala de outra pessoa.
+
+Regras em `src/systems/Search.ts`, textos em `src/data/evidence.ts`.
+
 ### Dificuldade
 
 Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por dia, peso das provas no Conselho, risco à noite e firmeza de quem mente. No Difícil, o Livro não pinta as contradições. O Caso do Dia é sempre Normal.
+
+### Duas campanhas
+
+- **As Meias-Noites.** Seis noites, os oito primeiros hóspedes, e alguém com quem você já foi casado.
+- **O Teatro de Velhart.** Cinco atos, um crime diferente em cada um, com Amália, Inácio, Vicente e Zilda no elenco. Você é o ponto, a voz embaixo do palco, e uma das oito pessoas é da sua família sem saber.
+
+Cada uma guarda o próprio progresso, e a ordem é livre. Uma campanha é só dados: `src/data/sagas.ts` junta elenco, capítulos, conversas e desfechos; o Teatro está em `src/data/theater.ts`.
 
 ### Campanha
 

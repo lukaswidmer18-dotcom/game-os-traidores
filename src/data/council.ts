@@ -2,7 +2,7 @@
  * Falas do Conselho. Servem a Fiéis e Traidores: nenhuma muda com o papel de
  * quem fala, só com a prova que está na mesa.
  */
-export type ProofKind = 'exposed' | 'conflict' | 'self' | 'revised' | 'motive' | 'trait' | 'pact' | 'hushed' | 'stumble';
+export type ProofKind = 'exposed' | 'conflict' | 'self' | 'revised' | 'motive' | 'trait' | 'pact' | 'hushed' | 'stumble' | 'witnessed' | 'hidden';
 
 export const PROOF_REPLIES: Record<ProofKind, string[]> = {
   exposed: ['Você revirou um cômodo e achou poeira. Parabéns.', 'Se eu mentisse, mentiria melhor do que isso.'],
@@ -12,6 +12,8 @@ export const PROOF_REPLIES: Record<ProofKind, string[]> = {
   motive: ['E quem nesta mesa não tinha motivo? Levante a mão.', 'Eu odiava Velhart. E daí?'],
   trait: ['Olhe em volta. Metade da mesa é assim.', 'Vai prender todo mundo que se parece comigo?'],
   pact: ['Qualquer pessoa escreve um nome num papel.', 'Se o meu nome está lá, pergunte quem o escreveu.'],
+  hidden: ['Você mexeu nas minhas coisas? E ainda conta?', 'Cada um traz o que quer na própria mala.'],
+  witnessed: ['Você me viu? E o que você fazia fora do quarto?', 'No escuro, qualquer um é qualquer um.'],
   hushed: ['Você estava escutando atrás da porta?', 'Eu pedi segredo. Repare em quem não soube guardar.'],
   stumble: ['Eu tremia de medo. Você não?', 'Você me apertou até eu errar. Queria o quê?'],
 };

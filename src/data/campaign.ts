@@ -1,4 +1,5 @@
 import type { Mood } from '../assets/portraits';
+import type { CrimeId } from './crimes';
 import type { PlayerRole } from '../systems/RunState';
 import type { Rules } from '../systems/rules';
 import type { Closeness, Reply } from './confidences';
@@ -23,6 +24,7 @@ export type SceneId =
   | 'frame.look' | 'frame.visit' | 'frame.guest'
   | 'envelopes.drop' | 'envelopes.single' | 'envelopes.hollow' | 'envelopes.spare' | 'envelopes.give' | 'envelopes.lie'
   | 'study.order' | 'study.death' | 'study.empty' | 'study.minute' | 'study.sit'
+  | 'theater.curtain' | 'theater.empty' | 'theater.spot' | 'theater.bow'
   | 'dawn.culprit' | 'dawn.leave' | 'dawn.gate' | 'dawn.wait';
 
 /** Uma página: o texto e a direção de cena (cenário e ato, em `cinematics/stages`). */
@@ -36,6 +38,8 @@ export interface Page {
 
 /** O que a história sabe sobre o que já aconteceu nesta campanha. */
 export interface Story {
+  /** Os oito desta campanha, na ordem da mesa. */
+  eight?: NPCData[];
   ex: NPCData;
   /** Traidores do capítulo anterior (ou do que acabou de terminar, no desfecho). */
   culprits: string[];
@@ -54,6 +58,8 @@ export interface Chapter {
   title: string;
   epigraph: string;
   role: PlayerRole;
+  /** Crime da véspera. Sem isto, o cofre. */
+  crime?: CrimeId;
   rules: Partial<Rules>;
   /** O que muda nas regras, em uma linha cada. */
   changes: string[];
@@ -344,8 +350,4 @@ function twoChairs(ex: NPCData): Page[] {
     { scene: 'dawn.leave', who: NPC_DATA.map((n) => n.id).filter((id) => id !== ex.id), text: 'Lá embaixo, a porta se abriu, e a tempestade tinha passado. Sete pessoas saíram piscando para o sol. Lembravam-se de tudo.' },
     { scene: 'dawn.wait', text: 'Vocês dois desceram por último, sem pressa. Ninguém nunca mais escreveu um convite.' },
   ];
-}
-
-export function endingTitle(ending: Ending, bond: Closeness): string {
-  return ending === 'host' && bond === 'close' ? 'As Duas Cadeiras' : ENDINGS[ending].title;
 }

@@ -10,6 +10,8 @@ import {
 } from '../data/visits';
 import { Claim, Conflict, Sighting, Testimony } from './CaseFile';
 import { Answer, CLOSED_TRUST, pendingConfidence } from './InterrogationSystem';
+import { DEBT_VISIT } from '../data/memories';
+import { feels, remember } from './Memory';
 import { RunState } from './RunState';
 
 /**
@@ -34,6 +36,8 @@ export interface Visit {
   claim?: Claim;
   testimony?: Testimony;
   sighting?: Sighting;
+  /** Veio pagar um favor. */
+  debt?: boolean;
   /** Cômodo citado por engano ao se defender. */
   slip?: string;
   /** Traço citado ao contar de novo. */
@@ -81,6 +85,15 @@ export function drawVisit(run: RunState, day: DaySoFar): Visit | null {
     const spared = free.find((n) => ballots.some((b) => b.targetId === n.id));
     const visit = spared && defense(run, rng, spared, 'council');
     if (visit) return visit;
+  }
+  // Quem deve um favor vem pagar com o que sabe. Um Traidor também sabe parecer grato
+  const debtor = !run.isPlayerTraitor() && talkers.find((n) => feels(run, n.id) === 'grateful' && !run.memories[n.id].paid);
+  if (debtor) {
+    const visit = whisper(run, rng, debtor, 'quiet') ?? report(run, rng, debtor, 'quiet');
+    if (visit) {
+      const opening = OPENERS.quiet.find((line) => visit.text.startsWith(line)) ?? '';
+      return { ...visit, debt: true, text: `${rng.pick(DEBT_VISIT)}${visit.text.slice(opening.length)}` };
+    }
   }
   if (day.clash) {
     const { a, b } = day.clash;
@@ -185,6 +198,7 @@ function suspect(rng: Rng, npc: NPCData): Visit {
 /** Ouvir já conta: o que foi dito vai para o Livro. Nunca gasta ação. */
 export function hearVisit(run: RunState, visit: Visit): Answer {
   const book = run.notebook;
+  if (visit.debt) run.memories[visit.npcId].paid = true;
   book.meet(visit.npcId);
   run.logEvent(`${nameOf(visit.npcId)} procurou você.`);
   let note: string | undefined;
@@ -296,6 +310,7 @@ function pointOut(run: RunState, visit: Visit, quote: (lines: string[]) => strin
   const book = run.notebook;
   if (!visit.flawed) {
     run.trustSystem.changeTrust(npcId, -14);
+    remember(run, npcId, 'cornered');
     return { mood: 'angry', text: quote(WRONGLY_CORNERED), note: 'A história era a mesma. Confia menos em você.', free: true };
   }
   run.trustSystem.changeTrust(npcId, -6);

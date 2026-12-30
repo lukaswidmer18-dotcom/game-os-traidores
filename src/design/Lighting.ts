@@ -39,6 +39,10 @@ export class Lighting {
   private readonly texture: Phaser.Textures.CanvasTexture;
   private readonly glows: Record<keyof typeof TINT, HTMLCanvasElement>;
   private flash = 0;
+  /** Força da lanterna do jogador: 1 acesa, perto de 0 apagada. */
+  lantern = 1;
+  /** Luar a mais, para a noite jogada continuar legível. */
+  moonlight = 0;
 
   constructor(scene: Phaser.Scene, private readonly lights: LightSource[], private readonly beams: MoonBeam[] = [], private readonly dark = false) {
     if (scene.textures.exists('lightmap')) scene.textures.remove('lightmap');
@@ -65,7 +69,7 @@ export class Lighting {
     const view = { x: cam.worldView.x - (SIDE_MAX - sideMargin()) * unit, y: cam.worldView.y };
     const scale = W / (WIDE.w * unit);
     if (this.dark) progress = 1;
-    const mix = (i: number) => Math.round(DUSK[i] + (NIGHT[i] - DUSK[i]) * progress + this.flash * 130);
+    const mix = (i: number) => Math.round(DUSK[i] + (NIGHT[i] - DUSK[i]) * progress + this.flash * 130 + this.moonlight * [0.62, 0.72, 1][i]);
     this.flash = this.flash < 0.03 ? 0 : this.flash * 0.9;
 
     ctx.globalCompositeOperation = 'source-over';
@@ -117,8 +121,8 @@ export class Lighting {
       ctx.fill();
     }
     const lantern = { ...player, radius: 150, color: 'lantern' as const, strength: 1, roomId: '' };
-    if (here) draw(lantern, 0.62, here);
-    draw({ ...lantern, radius: 58 }, 0.5);
+    if (here) draw({ ...lantern, radius: 60 + 90 * this.lantern }, 0.34 + (this.moonlight ? 0.66 : 0.28) * this.lantern, here);
+    draw({ ...lantern, radius: 58 }, 0.3 + 0.2 * this.lantern);
     this.texture.refresh();
   }
 }

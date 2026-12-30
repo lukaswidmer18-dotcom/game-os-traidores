@@ -35,9 +35,12 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Tela larga: as coordenadas seguem 0..800 ao centro. Fundo de ponta a ponta usa `WIDE` (ou `layer`, que já pinta a sobra); o que mora na borda usa `pin`. Quem entra ou sai de cena parte de fora de `WIDE`. Ponteiro em coordenada de tela precisa descontar `sideMargin()`.
 - Rotinas e reações (`data/routines.ts`) nunca leem o papel. Conversa ouvida às escondidas é sempre verdadeira; quem pede segredo mentiu sobre a noite, mas pode ser por vergonha. Hóspede novo precisa de três lugares, o primeiro no `startRoom`.
 - Conselho: `Table` sorteia o gosto de cada um uma vez e a opinião vira função da suspeita. Nada mexe em voto diretamente: mude a suspeita e chame `readTheRoom`. Falas de `data/council.ts` servem aos dois papéis.
+- Noite jogada: `planNight` simula sem gravar, a cena só preenche `NightDeeds`, e `finishNight` grava. O vulto é igual para todo culpado. `resolveNight` é o mesmo sem jogar, e o que os robôs usam.
 - Laços e motivos independem do papel e, na campanha, vêm da semente da história.
 - Cada página da campanha aponta uma direção de cena (`'clock.rewind'`): cenário e ato em `cinematics/stages.ts`. O que aparece tem de combinar com o texto (cadeira vazia é vazia).
-- `NPC_DATA` são os oito da campanha; `GUEST_POOL`, os doze possíveis. Em partida, use sempre `run.roster`.
+- Há duas campanhas em `data/sagas.ts`. Capítulo se lê com `chapterOf(run)`, nunca por `CHAPTERS[...]`; elenco da cena vem de `cast.eight`. Campanha ou partida salva sem `saga` é das Meias-Noites.
+- Objeto de tela não usa `setScrollFactor(0)`: a câmera da interface já desloca a margem da tela larga.
+- `NPC_DATA` são os oito da primeira campanha; `GUEST_POOL`, os doze possíveis. Em partida, use sempre `run.roster`.
 - Cômodo novo: entra em `ROOMS`, `WINGS` e `LAYOUT`, em `rooms.ts` (nome e preposição), no piso e no papel de parede. A porta vai declarada dos dois lados.
 - Crime novo troca uma das pistas da véspera por outra de mesmo valor; os testes medem se ficou fácil ou difícil demais.
 - Capítulo novo da campanha: só dados em `data/campaign.ts`. Se precisar de regra nova, acrescente em `systems/rules.ts` com padrão neutro, para o jogo avulso não mudar.

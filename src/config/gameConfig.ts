@@ -7,6 +7,7 @@ import { gameWidth, measureScreen } from '../design/screen';
 import { BootScene } from '../scenes/BootScene';
 import { ExplorationScene } from '../scenes/ExplorationScene';
 import { CouncilScene } from '../scenes/CouncilScene';
+import { NightWalkScene } from '../scenes/NightWalkScene';
 import { NightScene } from '../scenes/NightScene';
 import { GameOverScene } from '../scenes/GameOverScene';
 
@@ -29,5 +30,5 @@ export const GAME_CONFIG: Phaser.Types.Core.GameConfig = {
     default: 'arcade',
     arcade: { gravity: { x: 0, y: 0 }, debug: false },
   },
-  scene: [BootScene, ExplorationScene, CouncilScene, NightScene, GameOverScene, CampaignScene, CinematicScene, TransitionScene],
+  scene: [BootScene, ExplorationScene, CouncilScene, NightScene, NightWalkScene, GameOverScene, CampaignScene, CinematicScene, TransitionScene],
 };

@@ -1,3 +1,4 @@
+import type { SagaId } from '../data/sagas';
 import type { CampaignState } from './Campaign';
 import { Difficulty, LEVELS } from './rules';
 import { randomSeed } from '../core/rng';
@@ -84,7 +85,7 @@ export function saveNotes(on: boolean): void {
 }
 
 export function notesFor(run: RunState): boolean {
-  return run.chapter === 0 && loadNotes();
+  return run.chapter === 0 && run.story?.saga !== 'theater' && loadNotes();
 }
 
 export function saveRun(run: RunState): void {
@@ -106,23 +107,28 @@ export function loadRun(): RunState | null {
   }
 }
 
-let campaign: CampaignState | null = null;
+const campaigns = new Map<SagaId, CampaignState>();
+/** Cada campanha tem o próprio lugar; a das Meias-Noites mantém a chave antiga. */
+const campaignKey = (saga: SagaId): string => (saga === 'midnights' ? CAMPAIGN_KEY : `${CAMPAIGN_KEY}.${saga}`);
 
 export function saveCampaign(state: CampaignState): void {
-  campaign = state;
-  write(CAMPAIGN_KEY, JSON.stringify(state));
+  const saga = state.saga ?? 'midnights';
+  campaigns.set(saga, state);
+  write(campaignKey(saga), JSON.stringify(state));
 }
 
 /** Sem armazenamento, a campanha ainda vale enquanto a página estiver aberta. */
-export function loadCampaign(): CampaignState | null {
-  if (campaign) return campaign;
+export function loadCampaign(saga: SagaId = 'midnights'): CampaignState | null {
+  const open = campaigns.get(saga);
+  if (open) return open;
   try {
-    const data = JSON.parse(read(CAMPAIGN_KEY) ?? 'null');
-    campaign = data && Array.isArray(data.results) && Array.isArray(data.culprits) ? data : null;
+    const data = JSON.parse(read(campaignKey(saga)) ?? 'null');
+    if (!data || !Array.isArray(data.results) || !Array.isArray(data.culprits)) return null;
+    campaigns.set(saga, data);
+    return data;
   } catch {
-    campaign = null;
+    return null;
   }
-  return campaign;
 }
 
 export function loadCareer(role: PlayerRole): Career {

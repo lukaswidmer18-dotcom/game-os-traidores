@@ -7,6 +7,7 @@ import {
 } from '../data/council';
 import { findConflicts, reviseStory, secretById } from './CaseFile';
 import { suspectOf } from './InterrogationSystem';
+import { memorySide } from './Memory';
 import { RunState } from './RunState';
 
 export interface Speech {
@@ -80,7 +81,7 @@ export function runDebate(run: RunState, count = 3): Speech[] {
 
   // Quem ama o jogador Traidor também o defende
   const { npcId: lover, kind } = run.tie;
-  if (run.isPlayerTraitor() && kind !== 'ex' && run.playerThreat >= 35 && run.isAlive(lover) && !run.isTaken(lover) && !spoken.has(lover)
+  if (run.isPlayerTraitor() && kind !== 'ex' && kind !== 'sibling' && run.playerThreat >= 35 && run.isAlive(lover) && !run.isTaken(lover) && !spoken.has(lover)
     && speeches.length < count && run.rng.chance(0.6)) {
     spoken.add(lover);
     run.changeThreat(-8);
@@ -109,7 +110,8 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
   if (!book.isCleared(npcId)) {
     for (const c of book.conflictsOf(npcId).slice(0, 2)) {
       const other = nameOf(c.a === npcId ? c.b : c.a);
-      if (c.a === c.b) out.push({ text: `Contradisse a própria história (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 15, kind: 'self' });
+      if (c.b === 'player') out.push({ text: `Você viu com os próprios olhos ${inRoom(c.room)} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 20, kind: 'witnessed' });
+      else if (c.a === c.b) out.push({ text: `Contradisse a própria história (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 15, kind: 'self' });
       else out.push({ text: `Versão contradita por ${other} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 11, kind: 'conflict', otherId: c.a === npcId ? c.b : c.a });
     }
     if (!book.isExposed(npcId) && book.claims.some((c) => c.npcId === npcId && c.revised)) {
@@ -118,6 +120,8 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
   }
   if (book.stumbles.some((s) => s.npcId === npcId)) out.push({ text: 'Um relato seu não resistiu à segunda pergunta', weight: 12, kind: 'stumble' });
   if (book.hushed.some((h) => h.npcId === npcId) && !book.isCleared(npcId)) out.push({ text: 'Pediu segredo sobre a própria noite', weight: 11, kind: 'hushed' });
+  const hidden = book.hidden.find((h) => h.npcId === npcId);
+  if (hidden && !book.isCleared(npcId)) out.push({ text: `Escondia na mala ${hidden.item}`, weight: 13, kind: 'hidden' });
   if (out.length > 0 && book.motives.includes(npcId)) out.push({ text: `Tinha motivo: ${run.grudgeOf(npcId).title.toLowerCase()}`, weight: 6, kind: 'motive' });
   const traits = run.traits[npcId];
   let physical = 0;
@@ -273,7 +277,7 @@ export function presentProof(run: RunState, npcId: string, proof: Evidence, show
   const night = run.lastNight;
   const claim = run.notebook.claimOf(npcId, night.night);
   const lying = claim && !claim.revised && night.truth[npcId] !== claim.room;
-  if ((proof.kind === 'conflict' || proof.kind === 'self' || proof.kind === 'hushed') && lying && !run.isTaken(npcId) && run.rng.chance(npc.role === 'traitor' ? 0.7 - run.level.nerve : 0.4)) {
+  if ((proof.kind === 'conflict' || proof.kind === 'self' || proof.kind === 'witnessed' || proof.kind === 'hushed') && lying && !run.isTaken(npcId) && run.rng.chance(npc.role === 'traitor' ? 0.7 - run.level.nerve : 0.4)) {
     const { claim: revised, verification } = reviseStory(run.rng, night, npc, run.keepers);
     run.notebook.addClaim(revised);
     run.notebook.verifications.push(verification);
@@ -295,6 +299,14 @@ export function takeSides(run: RunState, npcId: string): Reply | null {
   const hostile = isHostile(relation.bond);
   run.addSuspicion(npcId, hostile ? 6 : -6);
   return { speakerId: other, targetId: npcId, mood: hostile ? 'angry' : 'sad', text: run.rng.pick(hostile ? SIDE.rival : SIDE.friend) };
+}
+
+/** A memória do que o jogador fez também toma partido. */
+export function takeMemory(run: RunState, npcId: string): Reply | null {
+  const side = memorySide(run, npcId);
+  if (!side) return null;
+  run.addSuspicion(npcId, side.delta);
+  return { speakerId: side.speakerId, targetId: side.delta > 0 ? npcId : undefined, mood: side.mood, text: side.text };
 }
 
 export function answerNoProof(run: RunState, npcId: string): Reply {

@@ -4,9 +4,11 @@ import { g, nameOf, NPCData } from '../data/npcs';
 import { bondLabel, GRIEF, TIE_GREETING, tieLabel } from '../data/relations';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW, WIDE } from '../design/constants';
-import { CHAPTERS } from '../data/campaign';
-import { ECHOES, REPLIES, Reply } from '../data/confidences';
+import { chapterOf, sagaBy } from '../data/sagas';
+import { REPLIES, Reply } from '../data/confidences';
 import { Answer, pendingConfidence, QuestionId } from '../systems/InterrogationSystem';
+import { AMENDS } from '../data/memories';
+import { Amends, makeAmends, memoryGreeting, owesTalk } from '../systems/Memory';
 import { repliesTo, ReplyId, Visit } from '../systems/Visits';
 import { RunState } from '../systems/RunState';
 import { LivePortrait } from './LivePortrait';
@@ -87,7 +89,7 @@ export class InterrogationPanel {
       ['alliance', '5  Propor aliança'],
       ['motive', `6  O que liga você a Velhart?`],
     ];
-    if (this.run.tie.npcId === npc.id) labels.push(['us', '7  Falar sobre nós']);
+    if (this.run.tie.npcId === npc.id) labels.push(['us', this.usLabel()]);
     const parts: Phaser.GameObjects.GameObject[] = [frame, plate, this.portrait, name, this.mood, traits, about, this.body, this.note];
     labels.forEach(([id, text], i) => {
       const x = 180 + (i % 2) * 290 + 140;
@@ -109,7 +111,12 @@ export class InterrogationPanel {
     this.claimUI([this.shade, this.root]);
     this.refresh();
     if (visit) this.hearVisit(visit);
+    else if (owesTalk(this.run, npc.id) && !this.run.isTaken(npc.id)) this.settleScore(npc);
     else this.speak(`"${this.greeting(npc)}"`);
+  }
+
+  private usLabel(): string {
+    return this.run.tie.kind === 'sibling' ? '7  Falar sobre a foto' : '7  Falar sobre nós';
   }
 
   private aboutLine(npc: NPCData): string {
@@ -133,9 +140,9 @@ export class InterrogationPanel {
     if (run.tie.npcId === npc.id && run.day === 1) {
       if (run.chapter === null) return TIE_GREETING[run.tie.kind];
       const echo = run.story?.echo;
-      return (echo && ECHOES[run.chapter][echo]) || CHAPTERS[run.chapter].greeting;
+      return (echo && sagaBy(run.story?.saga).echoes[run.chapter][echo]) || chapterOf(run)!.greeting;
     }
-    return GREETINGS[npc.id][run.day - 1];
+    return memoryGreeting(run, npc.id) ?? GREETINGS[npc.id][run.day - 1];
   }
 
   close(): void {
@@ -173,7 +180,7 @@ export class InterrogationPanel {
     this.offer(REPLIES.map((reply) => ({
       label: talk.options[reply],
       pick: () => {
-        this.buttons.get('us')?.setText('7  Falar sobre nós');
+        this.buttons.get('us')?.setText(this.usLabel());
         this.show(this.callbacks.reply(npc, reply));
       },
     })));
@@ -192,6 +199,13 @@ export class InterrogationPanel {
     })));
     respond(false);
     this.show(this.callbacks.hearVisit(visit));
+  }
+
+  /** A pessoa guarda mágoa: antes das perguntas, o assunto entre vocês. */
+  private settleScore(npc: NPCData): void {
+    this.portrait.setMood('angry');
+    this.speak(`"${memoryGreeting(this.run, npc.id)}"`);
+    this.offer((Object.keys(AMENDS) as Amends[]).map((how) => ({ label: AMENDS[how].label, pick: () => this.show({ ...makeAmends(this.run, npc.id, how), free: true }) })));
   }
 
   /** Troca o menu de perguntas por respostas, até uma ser escolhida. */

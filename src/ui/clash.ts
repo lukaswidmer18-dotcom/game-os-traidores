@@ -11,7 +11,9 @@ import { LivePortrait } from './LivePortrait';
  * de propósito: a cena diz QUE há mentira, nunca de quem.
  */
 export function showClash(scene: Phaser.Scene, conflict: Conflict, claimUI: (objs: Phaser.GameObjects.GameObject[]) => void = () => {}): void {
+  const mine = conflict.b === 'player';
   const own = conflict.a === conflict.b;
+  const other = mine ? conflict.a : conflict.b;
   const { w, h } = VIEW;
   const top = 120;
   const bottom = 400;
@@ -30,7 +32,7 @@ export function showClash(scene: Phaser.Scene, conflict: Conflict, claimUI: (obj
     half([[WIDE.x, top], [cx + 34, top], [cx - 34, bottom], [WIDE.x, bottom]], 0x7a2028), face(conflict.a, 190, false), name(conflict.a, 24),
   ]);
   const right = scene.add.container(WIDE.w, 0, [
-    half([[cx + 34, top], [WIDE.x + WIDE.w, top], [WIDE.x + WIDE.w, bottom], [cx - 34, bottom]], 0x26345e), face(conflict.b, w - 190, true), name(conflict.b, w - 24),
+    half([[cx + 34, top], [WIDE.x + WIDE.w, top], [WIDE.x + WIDE.w, bottom], [cx - 34, bottom]], 0x26345e), face(other, w - 190, true), name(other, w - 24),
   ]);
   const shade = scene.add.rectangle(WIDE.x, 0, WIDE.w, h, 0x05020a, 0).setOrigin(0);
   const crack = scene.add.graphics().setAlpha(0);
@@ -38,7 +40,7 @@ export function showClash(scene: Phaser.Scene, conflict: Conflict, claimUI: (obj
   for (let i = 1; i <= 8; i++) crack.lineTo(cx + 36 - i * 9 + (i % 2 ? 15 : -11), top - 8 + i * 37);
   crack.strokePath();
   const title = heading(scene, cx, 346, 'Contradição', 74).setOrigin(0.5).setAlpha(0).setScale(2.4).setStroke('#1a0810', 14);
-  const detail = label(scene, cx, bottom + 14, own ? `Agora foi ${inRoom(conflict.room)}. Antes não era.` : `As duas versões não cabem ${inRoom(conflict.room)}.`, { size: 20, fontStyle: 'bold', stroke: '#0a0510', strokeThickness: 5 })
+  const detail = label(scene, cx, bottom + 14, mine ? `Você viu essa pessoa ${inRoom(conflict.room)}.` : own ? `Agora foi ${inRoom(conflict.room)}. Antes não era.` : `As duas versões não cabem ${inRoom(conflict.room)}.`, { size: 20, fontStyle: 'bold', stroke: '#0a0510', strokeThickness: 5 })
     .setOrigin(0.5, 0).setAlpha(0);
   const root = scene.add.container(0, 0, [shade, left, right, crack, title, detail]).setDepth(60);
   claimUI([root]);

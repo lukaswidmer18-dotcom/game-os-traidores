@@ -6,7 +6,8 @@ import { drawTwinStars, fadeOutTo, fogRise } from '../design/effects';
 import { endingFilm, nightFilm } from '../cinematics/films';
 import { playFilm } from './CinematicScene';
 import { audio } from '../systems/AudioSystem';
-import { advanceDay, NightAction, nightRisk, NightResult, resolveNight } from '../systems/NightSystem';
+import type { NightErrand } from './NightWalkScene';
+import { advanceDay, catchRisk, NightAction, nightRisk, NightResult, resolveNight } from '../systems/NightSystem';
 import { nightNote } from '../systems/Guide';
 import { notesFor } from '../systems/SaveSystem';
 import { NoteSlip } from '../ui/NoteSlip';
@@ -26,7 +27,7 @@ export class NightScene extends Phaser.Scene {
     super({ key: 'NightScene' });
   }
 
-  create(): void {
+  create(data: { result?: NightResult } = {}): void {
     this.run = getRun();
     this.leaving = false;
     ensurePortraits(this);
@@ -36,10 +37,14 @@ export class NightScene extends Phaser.Scene {
     this.drawNight();
     heading(this, CX, 26, `Noite ${this.run.day}`, 38).setOrigin(0.5, 0);
     this.stage = this.add.container(0, 0).setDepth(5);
+    if (data.result) {
+      this.showResult(data.result);
+      return;
+    }
     if (this.run.isPlayerTraitor()) {
-      this.pickPerson('Quem não verá o amanhecer?', 'Mortos não desmentem álibis.', (npc) => this.resolve({ kind: 'kill', targetId: npc.id }));
+      this.pickPerson('Quem não verá o amanhecer?', 'Mortos não desmentem álibis.', (npc) => this.choosePath(npc));
     } else {
-      this.slip = notesFor(this.run) ? new NoteSlip(this, { x: CX - 160, y: 344, w: 320, depth: 6 }) : null;
+      this.slip = notesFor(this.run) ? new NoteSlip(this, { x: CX - 160, y: 352, w: 320, depth: 6 }) : null;
       this.slip?.show(nightNote(this.run));
       this.chooseAction();
     }
@@ -82,22 +87,32 @@ export class NightScene extends Phaser.Scene {
     this.put(label(this, CX, 78, 'Os corredores estão vazios. O que você faz?', { size: 19, color: UI.dim }).setOrigin(0.5, 0));
     const options = [
       { kind: 'lock' as const, title: 'Trancar a porta', text: 'Ninguém entra. Você também não vê nada.', act: () => this.resolve({ kind: 'lock' }) },
-      { kind: 'watch' as const, title: 'Vigiar o corredor', text: 'Boa chance de ver dois traços de quem agir esta noite.', act: () => this.resolve({ kind: 'watch' }) },
+      { kind: 'watch' as const, title: 'Vigiar o corredor', text: 'Ande pela casa no escuro: siga os passos, veja quem não está na cama.', walk: () => this.walk({ kind: 'watch' }), act: () => this.resolve({ kind: 'watch' }) },
       {
-        kind: 'guard' as const, title: 'Proteger alguém', text: 'Se vierem atrás dessa pessoa, ela sobrevive e você vê dois traços de quem foi.',
+        kind: 'guard' as const, title: 'Proteger alguém', text: 'Comece a noite ao lado de alguém. Se o vulto vier, a sua luz pode impedir.',
+        walk: () => this.pickPerson('Perto de quem você começa a noite?', 'O alvo costuma ser quem desmente uma mentira ou quem anda com você.', (npc) => this.walk({ kind: 'guard', targetId: npc.id })),
         act: () => this.pickPerson('Diante de qual porta você passa a noite?', 'O alvo costuma ser quem desmente uma mentira ou quem anda com você.', (npc) => this.resolve({ kind: 'guard', targetId: npc.id })),
       },
     ];
     options.forEach((option, i) => {
       const x = 32 + i * 250;
-      this.put(panel(this, x, 124, 236, 196));
+      this.put(panel(this, x, 124, 236, 212));
       this.put(heading(this, x + 118, 138, option.title, 23).setOrigin(0.5, 0));
       this.put(label(this, x + 118, 176, option.text, { size: 16, wrap: 204, align: 'center' }).setOrigin(0.5, 0));
       const risk = Math.round(nightRisk(this.run, option.kind) * 100);
-      this.put(label(this, x + 118, 252, risk === 0 ? 'Sem risco' : `Risco de morte: ${risk}%`, {
-        size: 15, fontStyle: 'bold', color: risk === 0 ? UI.good : risk < 15 ? UI.gold : UI.danger,
+      const danger = option.walk ? Math.round(catchRisk(this.run) * 100) : 0;
+      this.put(label(this, x + 118, 248, danger === 0 ? 'Sem risco' : `Se alcançarem você: ${danger}% de morrer`, {
+        size: 14, fontStyle: 'bold', color: danger === 0 ? UI.good : danger < 35 ? UI.gold : UI.danger,
       }).setOrigin(0.5, 0));
-      this.put(button(this, x + 118, 295, 190, 32, 'Escolher', option.act, { size: 16, tone: 'gold' }).root);
+      if (!option.walk) {
+        this.put(button(this, x + 118, 295, 190, 32, 'Escolher', option.act, { size: 16, tone: 'gold' }).root);
+        return;
+      }
+      this.put(button(this, x + 118, 288, 190, 30, 'Sair do quarto', option.walk, { size: 16, tone: 'gold' }).root);
+      const skip = this.put(label(this, x + 118, 307, risk === 0 ? 'Resolver sem jogar' : `Resolver sem jogar (${risk}%)`, { size: 13, color: '#b3a2ac' }).setOrigin(0.5, 0).setPadding(10, 2, 10, 4).setInteractive({ useHandCursor: true }));
+      skip.on('pointerdown', option.act);
+      skip.on('pointerover', () => skip.setColor('#efe6da'));
+      skip.on('pointerout', () => skip.setColor('#b3a2ac'));
     });
   }
 
@@ -120,6 +135,22 @@ export class NightScene extends Phaser.Scene {
       this.put(label(this, x, 244, npc.name, { size: 16, fontStyle: 'bold' }).setOrigin(0.5, 0));
     });
     if (!this.run.isPlayerTraitor()) this.put(button(this, CX, 296, 140, 30, 'Voltar', () => this.chooseAction(), { size: 15 }).root);
+  }
+
+  /** O Traidor vai pessoalmente, ou deixa a noite correr. */
+  private choosePath(npc: NPCData): void {
+    this.stage.removeAll(true);
+    this.put(label(this, CX, 96, `${npc.name} está em algum lugar da casa.`, { size: 21 }).setOrigin(0.5, 0));
+    this.put(label(this, CX, 128, 'Há outros acordados. Quem reconhecer você no caminho vai se lembrar amanhã. Sem jogar, a suspeita sobre você sobe um pouco mais.', { size: 16, color: UI.dim, wrap: 520, align: 'center' }).setOrigin(0.5, 0));
+    this.put(button(this, CX, 214, 240, 42, 'Ir pelo escuro', () => this.walk({ kind: 'kill', targetId: npc.id }), { size: 18, tone: 'gold' }).root);
+    this.put(button(this, CX, 262, 240, 32, 'Resolver sem jogar', () => this.resolve({ kind: 'kill', targetId: npc.id }), { size: 15 }).root);
+  }
+
+  private walk(errand: NightErrand): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.slip?.show(null);
+    fadeOutTo(this, 'NightWalkScene', errand);
   }
 
   // --- Desfecho ---

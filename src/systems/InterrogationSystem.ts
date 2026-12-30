@@ -1,5 +1,6 @@
 import { g, joinNames, nameOf, NPCData } from '../data/npcs';
 import { ALIBI_LINES, NOTHING_SEEN, OPINION_LINES, SIGHTING_LINES } from '../data/dialogues';
+import { Confidence, CONFIDENCES, Reply } from '../data/confidences';
 import { HOSTILE_OPINION, isHostile, TIE_TALK } from '../data/relations';
 import { inRoom } from '../data/rooms';
 import type { Mood } from '../assets/portraits';
@@ -121,6 +122,31 @@ function askMotive(run: RunState, npc: NPCData): Answer {
   run.notebook.learnMotive(npc.id);
   run.trustSystem.changeTrust(npc.id, 3);
   return { mood: 'sad', text: `"${grudge.hint}"`, note: `Motivo no Livro: ${grudge.title}. Ter motivo não é ter culpa.` };
+}
+
+/** A pergunta do capítulo, enquanto o ex estiver esperando resposta. */
+export function pendingConfidence(run: RunState, npcId: string): Confidence | null {
+  return run.chapter !== null && run.story?.exId === npcId && run.reply === null ? CONFIDENCES[run.chapter] : null;
+}
+
+/**
+ * Mentir é cômodo: traz confiança sem custo nenhum hoje. A verdade traz o
+ * mesmo e expõe o jogador. Calar não gasta ação. A conta vem no final.
+ */
+export function replyTo(run: RunState, npc: NPCData, reply: Reply): Answer {
+  const talk = pendingConfidence(run, npc.id);
+  if (!talk) return talkAboutUs(run, npc);
+  run.reply = reply;
+  const text = `"${talk.reactions[reply]}"`;
+  if (reply === 'silence') {
+    run.trustSystem.changeTrust(npc.id, -4);
+    return { mood: 'sad', text, note: 'Você não respondeu. Isso não gasta ação.', free: true };
+  }
+  run.trustSystem.changeTrust(npc.id, 16);
+  run.logEvent(reply === 'truth' ? `Você contou a verdade a ${npc.name}.` : `Você mentiu para ${npc.name}.`);
+  if (reply === 'lie') return { mood: 'neutral', text, note: 'Confia mais em você, por esta noite.' };
+  run.changeThreat(run.isPlayerTraitor() ? 10 : 24);
+  return { mood: 'sad', text, note: run.isPlayerTraitor() ? 'Alguém pode ter ouvido. A suspeita sobre você aumentou.' : 'A casa também ouviu. Seu risco à noite aumentou.' };
 }
 
 function talkAboutUs(run: RunState, npc: NPCData): Answer {

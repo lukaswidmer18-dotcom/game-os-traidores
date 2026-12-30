@@ -3,6 +3,7 @@ import { generateHiddenClues, generateNightClues } from '../data/clues';
 import { guest, GUEST_POOL, NPC_DATA, NPCData, TABLE_SIZE } from '../data/npcs';
 import { BOND_BIAS, drawRelations, drawTie, partnerIn, Relation, Tie, TIE_BIAS, TIE_TRUST } from '../data/relations';
 import { Grudge, MOTIVES } from '../data/motives';
+import type { Reply } from '../data/confidences';
 import { CrimeId, crimeOf, CRIMES } from '../data/crimes';
 import { NIGHT_ROOMS } from '../data/rooms';
 import { SECRETS } from '../data/secrets';
@@ -26,7 +27,7 @@ export interface RunOptions {
   /** Capítulo da campanha, a partir de 0. Ausente no jogo avulso. */
   chapter?: number;
   /** Campanha: laços e motivos vêm da história, não do caso, e valem do começo ao fim. */
-  story?: { seed: number; exId: string };
+  story?: { seed: number; exId: string; echo?: Reply | null };
   /** Quem está à mesa. Ausente: a campanha usa os oito da história, o avulso sorteia. */
   cast?: string[];
   /** Crime da véspera. Ausente: o número do caso decide; a campanha é sempre o cofre. */
@@ -68,6 +69,8 @@ export class RunState {
   readonly tie: Tie;
   readonly story: RunOptions['story'];
   readonly crime: CrimeId;
+  /** O que se respondeu ao ex neste capítulo da campanha. */
+  reply: Reply | null = null;
   readonly document: { page: number; room: string } | null;
   /** Cômodos já conhecidos: o mapa leva até eles. */
   readonly visited: Set<string>;
@@ -273,7 +276,7 @@ export class RunState {
 
   toJSON(): object {
     return {
-      v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, story: this.story, cast: this.roster.map((n) => n.id), crime: this.crime, document: this.document?.page, visited: [...this.visited], playerRole: this.playerRole, rng: this.rng.getState(),
+      v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, story: this.story, cast: this.roster.map((n) => n.id), crime: this.crime, document: this.document?.page, visited: [...this.visited], reply: this.reply, playerRole: this.playerRole, rng: this.rng.getState(),
       alive: this.aliveNPCs.map((n) => n.id), nights: this.nights, day: this.day, playerThreat: this.playerThreat,
       allies: [...this.allies], items: [...this.items], openedDoors: [...this.openedDoors], eventLog: this.eventLog,
       stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook },
@@ -286,6 +289,7 @@ export class RunState {
     if (data.v !== 1) throw new Error('Versão de partida salva desconhecida');
     const run = new RunState(data.playerRole, { seed: data.seed, daily: data.daily, rules: data.rules, chapter: data.chapter, story: data.story, cast: data.cast ?? NPC_DATA.map((n) => n.id), crime: data.crime ?? 'theft', document: data.document });
     for (const id of data.visited ?? []) run.visited.add(id);
+    run.reply = data.reply ?? null;
     run.allies.clear();
     Object.assign(run, { rng: new Rng(data.rng) });
     run.aliveNPCs = run.roster.filter((n) => data.alive.includes(n.id));

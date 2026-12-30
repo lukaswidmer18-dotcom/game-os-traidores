@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
 import { charKey } from '../assets/characterArt';
 import { portraitKey } from '../assets/portraits';
+import { nameOf } from '../data/npcs';
 import { roomShort } from '../data/rooms';
 import { OUTDOORS, Room, ROOMS, WINGS } from '../data/world';
 import { UI, VIEW } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
+import { pendingConfidence } from '../systems/InterrogationSystem';
 import { RunState } from '../systems/RunState';
 import { button, heading, label } from './kit';
 
@@ -95,7 +97,9 @@ export class MapPanel {
       guests.forEach((id, i) => {
         const px = x + w / 2 + (i - (guests.length - 1) / 2) * gap;
         const py = y + Math.min(h - 18, name.height + 26);
-        put(scene.add.rectangle(px, py, 25, 30, 0x0c0712).setStrokeStyle(1, UI.brass, 0.8));
+        const waiting = pendingConfidence(run, id) !== null;
+        const frame = put(scene.add.rectangle(px, py, 25, 30, 0x0c0712).setStrokeStyle(waiting ? 2 : 1, waiting ? 0xf0cd84 : UI.brass, waiting ? 1 : 0.8));
+        if (waiting) scene.tweens.add({ targets: frame, scale: 1.22, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         const face = put(scene.add.image(px, py, portraitKey(id)).setScale(0.46));
         if (run.isTaken(id)) face.setTint(0x7c86a8);
       });
@@ -107,7 +111,8 @@ export class MapPanel {
 
     const wing = run.document && !run.items.has('documento') ? WINGS.find((w) => w.rooms.includes(run.document!.room)) : undefined;
     put(label(scene, 26, 500, 'Toque num cômodo conhecido para ir até lá. Andar pela casa revela os outros.', { size: 15, color: '#c9b5ac' }));
-    put(label(scene, 26, 524, wing ? `Há um papel velho fora do lugar ${wing.where}.` : '', { size: 15, color: UI.gold }));
+    const ex = run.story && run.isAlive(run.story.exId) && pendingConfidence(run, run.story.exId) ? nameOf(run.story.exId) : null;
+    put(label(scene, 26, 524, ex ? `${ex} quer falar com você.` : wing ? `Há um papel velho fora do lugar ${wing.where}.` : '', { size: 15, color: UI.gold }));
     this.root = scene.add.container(0, 0, parts).setDepth(26).setAlpha(0);
     scene.tweens.add({ targets: this.root, alpha: 1, duration: 160 });
     this.claimUI([this.root]);

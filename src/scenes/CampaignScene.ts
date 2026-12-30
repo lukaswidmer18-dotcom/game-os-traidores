@@ -3,8 +3,9 @@ import { ensureCharacterArt } from '../assets/characterArt';
 import { ensurePortraits, portraitKey } from '../assets/portraits';
 import { narration } from '../cinematics/narration';
 import { arrival, dinner, safe, titleCard, halo } from '../cinematics/shots';
-import { CAMPAIGN_TITLE, CHAPTERS, ENDING_CHOICES, ENDINGS } from '../data/campaign';
+import { CAMPAIGN_TITLE, CHAPTERS, ENDING_CHOICES, ENDINGS, endingTitle } from '../data/campaign';
 import { g, joinNames, NPC_DATA } from '../data/npcs';
+import { REPLY_NAME } from '../data/confidences';
 import { UI, VIEW } from '../design/constants';
 import { fadeOutTo, spawnDust } from '../design/effects';
 import { audio } from '../systems/AudioSystem';
@@ -253,6 +254,12 @@ export class CampaignScene extends Phaser.Scene {
       line(`${boons.map((b) => BOONS[b].title).join(', ')}.`);
       y += 8;
     }
+    const replies = (this.state.replies ?? []).filter((r) => r !== null);
+    if (replies.length > 0) {
+      section(`O que você disse a ${storyOf(this.state).ex.name}`);
+      line(`${replies.map((r) => REPLY_NAME[r].toLowerCase()).join(', ').replace(/^./, (c) => c.toUpperCase())}.`);
+      y += 8;
+    }
     if (taken.length > 0) {
       section('A casa ficou com');
       line(`${joinNames(taken)}.`);
@@ -334,13 +341,15 @@ export class CampaignScene extends Phaser.Scene {
   private drawEnding(): void {
     const { ending, results, taken } = this.state;
     const { x, w } = SIDE;
+    const bond = storyOf(this.state).closeness;
+    const best = ending === 'host' && bond === 'close';
     const free = ending === 'host' || taken.length === 0;
     this.put(heading(this, x, 138, 'Fim', 20, '#a8909c'));
-    const title = this.put(heading(this, x, 166, ENDINGS[ending!].title, 38).setWordWrapWidth(w));
+    const title = this.put(heading(this, x, 166, endingTitle(ending!, bond), 38).setWordWrapWidth(w));
     const lines = [
       `${results.filter((r) => r === 'won').length} de ${CHAPTERS.length} noites vencidas.`,
       free ? 'Os oito saíram da casa.' : `Ficaram nos retratos: ${joinNames(taken)}.`,
-      ending === 'truth' && free ? 'Não há desfecho melhor que este.' : 'Há outros desfechos.',
+      best ? 'Você também. Era o desfecho mais difícil de achar.' : 'Há outros desfechos.',
     ];
     this.put(label(this, x, 182 + title.height, lines.join('\n'), { size: 18, color: '#e0d2cc', wrap: w, lineSpacing: 6 }));
     this.put(button(this, x + 115, 410, 230, 42, 'Refazer a última noite', () => this.commit(retryFinale(this.state)), { size: 17, tone: 'gold' }).root);

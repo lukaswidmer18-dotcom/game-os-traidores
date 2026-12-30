@@ -1,6 +1,7 @@
 import type { Mood } from '../assets/portraits';
 import type { PlayerRole } from '../systems/RunState';
 import type { Rules } from '../systems/rules';
+import type { Closeness, Reply } from './confidences';
 import { g, joinNames, nameOf, NPC_DATA, NPCData } from './npcs';
 
 /**
@@ -41,6 +42,9 @@ export interface Story {
   won: boolean;
   /** O ex ainda estava na casa quando o capítulo terminou. */
   exHere: boolean;
+  /** Resposta dada ao ex no capítulo que terminou, e o que todas somam. */
+  reply: Reply | null;
+  closeness: Closeness;
   taken: string[];
   /** Primeiro nome da lista que ainda está livre e não é o ex. */
   someone(...prefer: string[]): string;
@@ -131,7 +135,9 @@ export const CHAPTERS: Chapter[] = [
     won: (s) => [
       { scene: 'dawn.culprit', text: `Duas confissões: ${joinNames(s.culprits)}. Você anotou os nomes no punho da camisa, para não perdê-los.`, who: s.culprits },
       s.exHere
-        ? { scene: 'parlor.cold', text: `Antes da meia-noite, ${s.ex.name} parou ao seu lado. "Você sempre soube quando os outros mentiam. Nunca disse quando era você."` }
+        ? { scene: 'parlor.cold', text: s.reply === 'truth'
+            ? `Antes da meia-noite, ${s.ex.name} parou ao seu lado. "Você me disse uma coisa impossível hoje, e eu acreditei. Não sei o que fazer com isso."`
+            : `Antes da meia-noite, ${s.ex.name} parou ao seu lado. "Você sempre soube quando os outros mentiam. Nunca disse quando era você."` }
         : { scene: 'parlor.gone', text: `A cadeira de ${s.ex.name} estava vazia. Você ficou olhando para ela mais tempo do que pretendia.` },
       { scene: 'clock.rewind', text: 'Doze batidas. Quando a chuva recomeçou, a tinta ainda estava no punho. Nem tudo volta.' },
     ],
@@ -209,8 +215,10 @@ export const CHAPTERS: Chapter[] = [
     ],
     won: (s) => [
       s.exHere
-        ? { scene: 'parlor.hands', text: `Você contou a ${s.ex.name} por que foi embora. ${s.ex.name} ouviu até o fim, e segurou a sua mão onde ficava a aliança.`, mood: 'sad' }
-        : { scene: 'parlor.gone', text: `${s.ex.name} já não estava na casa. Você contou à cadeira vazia por que foi embora, e prometeu contar de novo.` },
+        ? { scene: 'parlor.hands', text: s.reply === 'truth'
+            ? `${s.ex.name} já sabia por que você tinha ido embora. Sentou-se ao seu lado, ainda com raiva, e segurou a sua mão onde ficava a aliança.`
+            : `No fim, você contou a ${s.ex.name} por que foi embora. ${s.ex.name} ouviu tudo, e segurou a sua mão onde ficava a aliança.`, mood: 'sad' }
+        : { scene: 'parlor.gone', text: `${s.ex.name} já não estava na casa. Você repetiu à cadeira vazia por que foi embora, e prometeu dizer de novo.` },
       { scene: 'study.empty', text: 'Ninguém matou Velhart. Ele morreu de medo de ser lido. E a casa, que sempre obedeceu ao dono, parou as horas para que ninguém chegasse a ler.' },
       { scene: s.exHere ? 'parlor.release' : 'clock.rewind', mood: 'sad', text: s.exHere
         ? `Doze batidas. ${s.ex.name} soltou a sua mão e perguntou se vocês precisavam mesmo se sentar perto.`
@@ -219,7 +227,9 @@ export const CHAPTERS: Chapter[] = [
     lost: (s) => [
       { scene: 'dark.still', text: 'Você defendeu quem devia acusar. Talvez porque já não soubesse mais querer mal a nenhum deles.' },
       { scene: 'study.empty', text: 'Ninguém tinha matado Velhart. Ele morreu de medo de ser lido, e a casa parou as horas para que ninguém chegasse a ler.' },
-      { scene: 'clock.rewind', text: `Doze batidas. Você ainda não tinha contado nada a ${s.ex.name}.` },
+      { scene: 'clock.rewind', text: s.reply === 'truth'
+        ? `Doze batidas. ${s.ex.name} esqueceu tudo o que você tinha contado. Você, não.`
+        : `Doze batidas. Você ainda não tinha contado nada a ${s.ex.name}.` },
     ],
   },
   {
@@ -279,34 +289,63 @@ export const ENDING_CHOICES: Record<'truth' | 'host', { title: string; text: str
 export const ENDINGS: Record<Ending, { title: string; pages(s: Story): Page[] }> = {
   truth: {
     title: 'O Amanhecer',
-    pages: ({ taken, ex }) => [
+    pages: ({ taken, ex, closeness }) => [
       { scene: 'envelopes.give', text: 'Você disse em voz alta: "Fui eu quem abriu o cofre." Depois entregou os envelopes, um por um, olhando nos olhos de cada um.' },
-      { scene: 'parlor.warm', text: `${ex.name} leu o seu duas vezes. "Você podia ter me contado", disse. Você podia. Era a única coisa que a casa queria ouvir.`, mood: 'sad' },
+      {
+        close: { scene: 'parlor.warm', text: `${ex.name} leu o seu e dobrou o papel. "Eu acho que já sabia. Você me contou. Só não sei em que noite."`, mood: 'smile' } as Page,
+        apart: { scene: 'parlor.warm', text: `${ex.name} leu o seu duas vezes. "Você podia ter me contado", disse. Você podia. Era a única coisa que a casa queria ouvir.`, mood: 'sad' } as Page,
+        broken: { scene: 'parlor.cold', text: `${ex.name} leu o seu duas vezes. "E quantas vezes você teve a chance de me contar?" Você sabia o número exato.`, mood: 'angry' } as Page,
+      }[closeness],
       { scene: 'clock.restart', text: 'O pêndulo se mexeu. Meia-noite e um. Ninguém ali tinha ouvido um som tão bonito.' },
       taken.length > 0
         ? { scene: 'dawn.leave', text: `A tempestade passou. Na parede da escada, ${taken.length === 1 ? 'um retrato continuou olhando' : `${taken.length} retratos continuaram olhando`} para a porta aberta.`, who: NPC_DATA.map((n) => n.id).filter((id) => !taken.includes(id)) }
         : { scene: 'dawn.leave', text: 'A tempestade passou. Os oito saíram juntos, e nenhum retrato ficou olhando para trás.', who: NPC_DATA.map((n) => n.id) },
-      { scene: 'dawn.wait', text: `Na estrada, ${ex.name} esperou por você. Não disse nada. Mas esperou.` },
+      {
+        close: { scene: 'dawn.wait', text: `Na estrada, ${ex.name} esperou por você e segurou a sua mão, em cima da marca. Foram embora devagar. Havia muito o que contar, e agora havia amanhã.` } as Page,
+        apart: { scene: 'dawn.wait', text: `Na estrada, ${ex.name} esperou por você. Não disse nada. Mas esperou.` } as Page,
+        broken: { scene: 'dawn.gate', text: `No portão, ${ex.name} parou um instante, sem olhar para trás. Depois seguiu com os outros. Você esperou a estrada ficar vazia.` } as Page,
+      }[closeness],
     ],
   },
   host: {
     title: 'O Novo Anfitrião',
-    pages: ({ taken, ex }) => [
+    pages: ({ taken, ex, closeness }) => closeness === 'close' ? twoChairs(ex) : [
       { scene: 'study.sit', text: 'A cadeira ainda estava quente. Você girou a chave até a mola gemer.' },
       { scene: 'dawn.leave', who: NPC_DATA.map((n) => n.id), text: taken.length > 0
         ? 'Lá embaixo, a porta se abriu. Saíram oito pessoas, piscando para o sol, inclusive as que a casa tinha guardado. Nenhuma se lembrou do seu nome.'
         : 'Lá embaixo, a porta se abriu. Saíram oito pessoas, piscando para o sol. Nenhuma se lembrou do seu nome.' },
-      { scene: 'dawn.gate', text: `No portão, ${ex.name} parou e olhou para a marca no dedo, tentando se lembrar de quê. Depois seguiu com os outros.` },
+      closeness === 'broken'
+        ? { scene: 'dawn.leave', who: [ex.id], text: `${ex.name} não parou no portão. Talvez fosse a única pessoa que se lembrava de alguma coisa, e por isso andava depressa.` }
+        : { scene: 'dawn.gate', text: `No portão, ${ex.name} parou e olhou para a marca no dedo, tentando se lembrar de quê. Depois seguiu com os outros.` },
       { scene: 'letter.write', text: 'Você esperou a chuva voltar. Então molhou a pena e escreveu, com a sua letra firme: "Venha à Mansão Velhart. Haverá um crime, e só você saberá explicá-lo."' },
       { scene: 'letter.unsigned', text: 'Não assinou.' },
     ],
   },
   ninth: {
     title: 'O Nono Retrato',
-    pages: ({ ex }) => [
+    pages: ({ ex, closeness }) => [
       { scene: 'frame.look', text: 'Do lado de dentro da moldura dá para ver o Foyer inteiro. O tapete. A porta. O relógio, parado.' },
-      { scene: 'frame.visit', text: `Uma vez, ${ex.name} parou diante de você e franziu a testa. Depois endireitou a moldura e foi embora.` },
+      {
+        close: { scene: 'frame.visit', text: `Uma vez, ${ex.name} parou diante de você e disse o seu nome, baixo, como quem experimenta uma chave. Voltou na noite seguinte. E na outra.` } as Page,
+        apart: { scene: 'frame.visit', text: `Uma vez, ${ex.name} parou diante de você e franziu a testa. Depois endireitou a moldura e foi embora.` } as Page,
+        broken: { scene: 'frame.look', text: `${ex.name} nunca para diante deste quadro. Passa depressa, com os olhos no chão.` } as Page,
+      }[closeness],
       { scene: 'frame.guest', text: 'Às vezes chega alguém com uma carta na mão. Você tenta avisar. A boca é só tinta.' },
     ],
   },
 };
+
+/** O desfecho escondido: só para quem contou a verdade noites seguidas. */
+function twoChairs(ex: NPCData): Page[] {
+  return [
+    { scene: 'study.sit', text: 'A cadeira ainda estava quente. Você girou a chave até a mola gemer. Faltava uma volta.' },
+    { scene: 'parlor.hands', mood: 'sad', text: `Então ouviu passos. "Eu me lembro", disse ${ex.name}. "De todas as noites." E pôs a mão sobre a sua, em cima da chave.` },
+    { scene: 'clock.restart', text: 'Giraram juntos, para o outro lado. A mola estalou, e o pêndulo voltou a andar sozinho. A casa não sabe obedecer a duas pessoas.' },
+    { scene: 'dawn.leave', who: NPC_DATA.map((n) => n.id).filter((id) => id !== ex.id), text: 'Lá embaixo, a porta se abriu, e a tempestade tinha passado. Sete pessoas saíram piscando para o sol. Lembravam-se de tudo.' },
+    { scene: 'dawn.wait', text: 'Vocês dois desceram por último, sem pressa. Ninguém nunca mais escreveu um convite.' },
+  ];
+}
+
+export function endingTitle(ending: Ending, bond: Closeness): string {
+  return ending === 'host' && bond === 'close' ? 'As Duas Cadeiras' : ENDINGS[ending].title;
+}

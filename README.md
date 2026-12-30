@@ -78,8 +78,9 @@ Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por
 - Laços e motivos são os mesmos do primeiro ao último capítulo. O que você descobre continua no Livro: só você se lembra.
 - Perder não encerra a história: a casa toma um hóspede. Vencer dá uma lembrança ou traz alguém de volta.
 - A narração cita quem de fato era culpado, quem foi tomado e quem sobreviveu. Os três finais também.
+- Uma vez por capítulo, o ex faz uma pergunta. Dizer a verdade aumenta o risco à noite; mentir não custa nada hoje; calar não gasta ação. A resposta muda a saudação do capítulo seguinte e, somadas, elas mudam os finais. Há um desfecho escondido.
 
-O texto está em `src/data/campaign.ts`. Nenhuma página pode supor algo que o jogo possa desmentir; os testes conferem o número de Traidores e a continuidade.
+O texto está em `src/data/campaign.ts`, e as conversas com o ex, em `src/data/confidences.ts`. Nenhuma página pode supor algo que o jogo possa desmentir; os testes conferem o número de Traidores e a continuidade.
 
 ### Laços
 

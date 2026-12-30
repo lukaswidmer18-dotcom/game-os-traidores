@@ -3,7 +3,7 @@ import { PLANTED_TELL } from '../src/data/clues';
 import { ALIBI_LINES, GREETINGS, NOTHING_SEEN } from '../src/data/dialogues';
 import { CRIME_ORDER, CRIMES } from '../src/data/crimes';
 import { findConflicts } from '../src/systems/CaseFile';
-import { ALLIANCE_TRUST, ask, verifyStory } from '../src/systems/InterrogationSystem';
+import { ALLIANCE_TRUST, ask, pendingConfidence, replyTo, verifyStory } from '../src/systems/InterrogationSystem';
 import { computeVotes } from '../src/systems/VoteSystem';
 import { nightRisk, resolveNight } from '../src/systems/NightSystem';
 import { RunState } from '../src/systems/RunState';
@@ -13,7 +13,8 @@ import { GUEST_POOL, nameOf, NPC_DATA } from '../src/data/npcs';
 import { confessionOf } from '../src/systems/confession';
 import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, WINGS } from '../src/data/world';
 import { NavGrid } from '../src/world/nav';
-import { CHAPTERS, ENDINGS } from '../src/data/campaign';
+import { CONFIDENCES, ECHOES } from '../src/data/confidences';
+import { CHAPTERS, ENDINGS, endingTitle } from '../src/data/campaign';
 import { aftermathPages, chooseEnding, finishChapter, FINALE, newCampaign, rescue, startChapter, storyOf, takeBoon } from '../src/systems/Campaign';
 import { chapterRate, play, winRate } from './bots';
 
@@ -276,6 +277,61 @@ describe('elenco', () => {
     const { cast, ...old } = JSON.parse(JSON.stringify(new RunState('investigator', { seed: 9, cast: NPC_DATA.map((n) => n.id) })));
     expect(cast).toHaveLength(8);
     expect(RunState.fromJSON(JSON.stringify(old)).roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+  });
+});
+
+describe('respostas ao ex', () => {
+  const answering = (reply: 'truth' | 'lie' | 'silence' | null, upTo = CHAPTERS.length) => {
+    let state = newCampaign('davi');
+    for (let i = 0; i < CHAPTERS.length; i++) {
+      const run = startChapter(state, 700 + i);
+      if (reply && i < upTo) replyTo(run, run.npc('davi')!, reply);
+      state = { ...finishChapter(state, RunState.fromJSON(JSON.stringify(run)), true), offer: null };
+    }
+    return state;
+  };
+
+  it('mudam os três finais', () => {
+    for (const ending of ['truth', 'host', 'ninth'] as const) {
+      const texts = (['truth', 'silence', 'lie'] as const).map((r) => ENDINGS[ending].pages(storyOf(answering(r))).map((p) => p.text).join('|'));
+      expect(new Set(texts).size, ending).toBe(3);
+    }
+    expect(endingTitle('host', storyOf(answering('truth', 3)).closeness)).toBe('As Duas Cadeiras');
+    expect(endingTitle('host', storyOf(answering('truth', 2)).closeness)).toBe('O Novo Anfitrião');
+  });
+
+  it('cada resposta tem seu preço, e só se responde uma vez por capítulo', () => {
+    const at = (reply: 'truth' | 'lie' | 'silence') => {
+      const run = startChapter({ ...newCampaign('davi'), chapter: 1 }, 5);
+      const npc = run.npc('davi')!;
+      const [trust, threat] = [run.trustSystem.getTrust('davi'), run.playerThreat];
+      const answer = replyTo(run, npc, reply);
+      expect(pendingConfidence(run, 'davi')).toBeNull();
+      return { trust: run.trustSystem.getTrust('davi') - trust, threat: run.playerThreat - threat, free: Boolean(answer.free) };
+    };
+    expect(at('truth')).toEqual({ trust: 16, threat: 24, free: false });
+    expect(at('lie')).toEqual({ trust: 16, threat: 0, free: false });
+    expect(at('silence')).toMatchObject({ threat: 0, free: true });
+  });
+
+  it('o ex lembra sem saber: a resposta volta na saudação seguinte', () => {
+    let state = newCampaign('davi');
+    const run = startChapter(state, 8);
+    replyTo(run, run.npc('davi')!, 'lie');
+    state = { ...finishChapter(state, run, true), offer: null };
+    expect(startChapter(state, 9).story?.echo).toBe('lie');
+    expect(CONFIDENCES).toHaveLength(CHAPTERS.length);
+    expect(ECHOES).toHaveLength(CHAPTERS.length);
+  });
+
+  it('campanhas salvas antes das respostas continuam', () => {
+    const { replies, ...old } = { ...newCampaign('davi'), chapter: 3, results: ['won', 'won', 'lost'] };
+    expect(replies).toEqual([]);
+    const state = old as unknown as ReturnType<typeof newCampaign>;
+    const run = startChapter(state, 12);
+    replyTo(run, run.npc('davi')!, 'truth');
+    expect(finishChapter(state, run, true).replies).toEqual([null, null, null, 'truth']);
+    expect(storyOf(state).closeness).toBe('apart');
   });
 });
 

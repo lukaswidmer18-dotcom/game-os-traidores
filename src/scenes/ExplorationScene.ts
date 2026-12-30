@@ -26,7 +26,7 @@ import { NPC } from '../entities/NPC';
 import { Player } from '../entities/Player';
 import { audio, Emitter } from '../systems/AudioSystem';
 import { CutscenePlayer, CutsceneStep } from '../systems/CutscenePlayer';
-import { Answer, ask, QuestionId, verifyStory } from '../systems/InterrogationSystem';
+import { Answer, ask, pendingConfidence, QuestionId, replyTo, verifyStory } from '../systems/InterrogationSystem';
 import { getRun, RunState } from '../systems/RunState';
 import { saveRun, unlockArchive } from '../systems/SaveSystem';
 import { DialogueBox } from '../ui/DialogueBox';
@@ -156,6 +156,17 @@ export class ExplorationScene extends Phaser.Scene {
     this.journal = new Journal(this, this.run, claimUI);
     this.conversation = new InterrogationPanel(this, this.run, {
       ask: (npc, question) => this.handleAsk(npc, question),
+      canAct: () => this.actionsUsed < this.run.actionsPerDay,
+      reply: (npc, reply) => {
+        const answer = replyTo(this.run, npc, reply);
+        if (!answer.free) this.spendAction();
+        // Respondida a pergunta do capítulo, o assunto fica para amanhã
+        this.asked.add(`${npc.id}:us`);
+        if (reply === 'truth') audio.stinger('discovery');
+        else audio.heartbeat();
+        this.refreshDay();
+        return answer;
+      },
       isAsked: (npcId, question) =>
         (question === 'alliance' && (this.run.allies.has(npcId) || this.isPartner(npcId))) || this.asked.has(`${npcId}:${question}`),
       onClose: () => {
@@ -839,6 +850,8 @@ export class ExplorationScene extends Phaser.Scene {
         : 'Descubra em quem o grupo já não confia. É essa pessoa que deve cair.';
     }
     if (!this.run.level.guidance) return 'Compare as versões no Livro. Ninguém vai fazer isso por você.';
+    const { exId } = this.run.story ?? {};
+    if (exId && this.run.isAlive(exId) && this.actionsUsed >= 2 && pendingConfidence(this.run, exId)) return `${nameOf(exId)} quer falar com você. O mapa mostra onde.`;
     const pending = book.verifications.find((v) => !v.done);
     if (pending) return `Verifique ${inRoom(pending.room)}: a nova história de ${nameOf(pending.npcId)} é verdade?`;
     const open = this.run.aliveNPCs.find((n) => book.confrontable(n.id));

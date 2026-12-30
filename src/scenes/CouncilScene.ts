@@ -336,8 +336,27 @@ export class CouncilScene extends Phaser.Scene {
     const title = this.put(heading(this, DOCK.x + 20, DOCK.y + 12, 'Os votos são abertos', 22));
     const tally = this.put(label(this, DOCK.x + 20, DOCK.y + 50, '', { size: 19 }));
 
+    // Antes do último voto, a mesa prende a respiração
+    const last = result.ballots.length - 1;
+    const pause = 1500;
+    this.time.delayedCall(700 + last * 780, () => {
+      tally.setText('Falta um voto.');
+      audio.heartbeat();
+      this.time.delayedCall(720, () => audio.heartbeat());
+      const most = Math.max(...[...this.seats.values()].map((seat) => seat.votes));
+      for (const seat of this.seats.values()) {
+        this.tweens.add({ targets: seat.parts, alpha: seat.votes === most ? 1 : 0.28, duration: 420 });
+        if (seat.votes === most) seat.face?.setMood('nervous');
+      }
+      this.tweens.add({ targets: this.cameras.main, zoom: VIEW.scale * 1.05, scrollX: 19, scrollY: 8, duration: pause, ease: 'Sine.easeInOut' });
+      this.time.delayedCall(pause, () => {
+        for (const seat of this.seats.values()) this.tweens.add({ targets: seat.parts, alpha: 1, duration: 200 });
+        this.tweens.add({ targets: this.cameras.main, zoom: VIEW.scale, scrollX: 0, scrollY: 0, duration: 260, ease: 'Back.easeOut' });
+      });
+    });
+
     result.ballots.forEach((ballot, i) => {
-      this.time.delayedCall(700 + i * 780, () => {
+      this.time.delayedCall(700 + i * 780 + (i === last ? pause : 0), () => {
         const from = this.seats.get(ballot.voterId)!;
         const seat = this.seats.get(ballot.targetId)!;
         this.styleSeats(ballot.voterId, ballot.targetId);
@@ -351,7 +370,7 @@ export class CouncilScene extends Phaser.Scene {
         this.tweens.add({ targets: chip, x: seat.x - 24 + (slot % 5) * 12, y: seat.y + 26 - Math.floor(slot / 5) * 13, duration: 330, ease: 'Cubic.easeIn' });
       });
     });
-    this.time.delayedCall(700 + result.ballots.length * 780 + 500, () => {
+    this.time.delayedCall(700 + result.ballots.length * 780 + pause + 500, () => {
       title.destroy();
       tally.destroy();
       this.reveal(targetId, result);

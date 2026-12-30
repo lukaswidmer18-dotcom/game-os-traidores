@@ -29,6 +29,7 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Mobília: a planta fica em `data/layout.ts`. Mudou algo, rode `npm test`: ele garante que tudo continua alcançável.
 - A narração da campanha usa `Story` e `{acoes}`: nunca escreva quantos Traidores há, quem caiu ou quem está vivo sem consultar o estado.
 - Laços e motivos independem do papel e, na campanha, vêm da semente da história.
+- Cada página da campanha aponta uma direção de cena (`'clock.rewind'`): cenário e ato em `cinematics/stages.ts`. O que aparece tem de combinar com o texto (cadeira vazia é vazia).
 - Capítulo novo da campanha: só dados em `data/campaign.ts`. Se precisar de regra nova, acrescente em `systems/rules.ts` com padrão neutro, para o jogo avulso não mudar.
 - Som novo: receita em `audio/samples.ts`, sem arquivos de áudio.
 - As cenas desenham em 800x560 lógicos (`VIEW`); o canvas tem o dobro.

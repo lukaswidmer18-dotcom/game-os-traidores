@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { ensureCharacterArt } from '../assets/characterArt';
 import { ensurePortraits, portraitKey } from '../assets/portraits';
 import { narration } from '../cinematics/narration';
-import { arrival, dinner, safe } from '../cinematics/shots';
+import { arrival, dinner, safe, titleCard } from '../cinematics/shots';
 import { CAMPAIGN_TITLE, CHAPTERS, ENDING_CHOICES, ENDINGS } from '../data/campaign';
 import { g, joinNames, nameOf, NPC_DATA } from '../data/npcs';
 import { UI, VIEW } from '../design/constants';
@@ -46,7 +46,7 @@ export class CampaignScene extends Phaser.Scene {
     const { aftermath, results } = this.state;
     if (aftermath) {
       this.draw();
-      this.time.delayedCall(400, () => playFilm(this, [narration(aftermathPages(this.state))], () => {
+      this.time.delayedCall(400, () => playFilm(this, [narration(aftermathPages(this.state), storyOf(this.state))], () => {
         this.commit({ ...this.state, aftermath: null });
         if (results.length === CHAPTERS.length && aftermath === 'lost') this.finish('ninth');
       }));
@@ -222,10 +222,13 @@ export class CampaignScene extends Phaser.Scene {
     if (this.leaving) return;
     this.leaving = true;
     resumeRun(startChapter(this.state));
-    const pages = CHAPTERS[this.state.chapter].intro(storyOf(this.state));
+    const story = storyOf(this.state);
+    const pages = CHAPTERS[this.state.chapter].intro(story);
     // O primeiro capítulo segue a ordem dos fatos: carta, estrada, saguão, jantar, crime
-    const film = this.state.chapter > 0 ? [narration(pages)] : [
-      narration(pages.slice(0, 2)), arrival, narration(pages.slice(2)),
+    const { title, epigraph } = CHAPTERS[this.state.chapter];
+    const card = titleCard(['I', 'II', 'III', 'IV', 'V', 'VI'][this.state.chapter], title, epigraph);
+    const film = this.state.chapter > 0 ? [card, narration(pages, story)] : [
+      card, narration(pages.slice(0, 2), story), arrival, narration(pages.slice(2), story),
       { ...dinner, caption: 'Oito hóspedes à mesa. Um deles já sabia como a noite terminaria.' }, safe,
     ];
     playFilm(this, film, () => fadeOutTo(this, 'GameScene'));
@@ -291,7 +294,7 @@ export class CampaignScene extends Phaser.Scene {
   }
 
   private finish(ending: 'truth' | 'host' | 'ninth'): void {
-    playFilm(this, [narration(ENDINGS[ending].pages(storyOf(this.state)))], () => {
+    playFilm(this, [narration(ENDINGS[ending].pages(storyOf(this.state)), storyOf(this.state))], () => {
       audio.startAmbient(ending === 'truth' ? 'dawn' : ending === 'host' ? 'clock' : 'ruin');
       audio.stinger(ending === 'truth' ? 'victory' : ending === 'host' ? 'discovery' : 'defeat');
       this.commit(ending === 'ninth' ? { ...this.state, ending } : chooseEnding(this.state, ending));

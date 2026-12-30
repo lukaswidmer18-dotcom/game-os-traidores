@@ -3,6 +3,7 @@ import { charKey } from '../assets/characterArt';
 import { NPC_DATA } from '../data/npcs';
 import { VIEW } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
+import { heading, label } from '../ui/kit';
 import { LivePortrait } from '../ui/LivePortrait';
 import { dither, disc, gable, glow, hill, layer, mansion, pine, PIXEL, rect, WINDOWS } from './paint';
 
@@ -69,6 +70,39 @@ function windowLights(scene: Phaser.Scene, x: number, y: number, color: number):
     scene.tweens.add({ targets: pane, alpha: 0.72, duration: 500 + ((i * 271) % 700), yoyo: true, repeat: -1 });
     return pane;
   });
+}
+
+/** Cartão que abre cada capítulo: o número, o nome e doze traços de relógio. */
+export function titleCard(number: string, title: string, epigraph: string): Shot {
+  return {
+    caption: '',
+    duration: 4600,
+    build(scene) {
+      const [cx, cy] = [W / 2, H / 2];
+      scene.add.rectangle(0, 0, W, H, 0x08040c).setOrigin(0);
+      const glowing = halo(scene, cx, cy - 10, 330, '#6a2a3a', 0);
+      drift(scene, glowing, { alpha: 0.4 }, 1800);
+      const ring = scene.add.container(cx, cy - 10);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const mark = scene.add.rectangle(Math.sin(a) * 178, -Math.cos(a) * 178, 4, i % 3 ? 14 : 26, 0xd6a548).setAngle(i * 30).setAlpha(0);
+        ring.add(mark);
+        scene.tweens.add({ targets: mark, alpha: i % 3 ? 0.4 : 0.85, delay: 200 + i * 70, duration: 260 });
+      }
+      drift(scene, ring, { angle: 12 }, 4600, 'Linear');
+      const numeral = heading(scene, cx, cy - 76, number, 58, '#d6a548').setOrigin(0.5).setAlpha(0);
+      const name = heading(scene, cx, cy - 8, title, 42, '#f4e4c0').setOrigin(0.5).setAlpha(0);
+      const rule = scene.add.rectangle(cx, cy + 32, 240, 1, 0xa8803c).setScale(0, 1);
+      const gem = scene.add.rectangle(cx, cy + 32, 8, 8, 0xd6a548).setAngle(45).setScale(0);
+      const line = label(scene, cx, cy + 58, epigraph, { size: 18, color: '#c9b5ac', align: 'center', wrap: 420 }).setOrigin(0.5, 0).setAlpha(0);
+      drift(scene, numeral, { alpha: 1, y: { from: cy - 64, to: cy - 76 }, delay: 350 }, 700, 'Cubic.easeOut');
+      drift(scene, name, { alpha: 1, scale: { from: 1.08, to: 1 }, delay: 750 }, 1100, 'Cubic.easeOut');
+      drift(scene, rule, { scaleX: 1, delay: 1100 }, 800, 'Cubic.easeInOut');
+      drift(scene, gem, { scale: 1, delay: 1100 }, 500, 'Back.easeOut');
+      drift(scene, line, { alpha: 1, delay: 1600 }, 900);
+      after(scene, 300, () => audio.toll());
+    },
+  };
 }
 
 const ink = '#0a0614';

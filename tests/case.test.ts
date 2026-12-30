@@ -314,7 +314,11 @@ describe('a história da campanha acompanha o jogo', () => {
           const run = startChapter(state, seed * 31 + i);
           const { won } = play(seed + i, 'detective', run.playerRole, run);
           state = finishChapter(state, run, won);
-          for (const page of [...intro, ...aftermathPages(state)]) expect(page.text).not.toMatch(/undefined|\{|\}|^ | {2}/);
+          for (const page of [...intro, ...aftermathPages(state)]) {
+            const need = ['table.taken', 'stairs.taken', 'dawn.culprit', 'dark.face'].includes(page.scene);
+            if (need) expect(page.who?.length, page.scene).toBeGreaterThan(0);
+            expect(page.text).not.toMatch(/undefined|\{|\}|^ | {2}/);
+          }
           state = { ...state, offer: null, aftermath: null };
         }
         for (const e of Object.values(ENDINGS)) for (const page of e.pages(storyOf(state))) expect(page.text).not.toMatch(/undefined|\{|\}/);

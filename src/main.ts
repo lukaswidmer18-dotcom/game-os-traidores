@@ -3,6 +3,7 @@ import '@fontsource/alegreya-sans/latin-700.css';
 import '@fontsource/im-fell-english-sc/latin-400.css';
 import Phaser from 'phaser';
 import * as films from './cinematics/films';
+import { narration } from './cinematics/narration';
 import { GAME_CONFIG } from './config/gameConfig';
 import { armAudioUnlock, audio } from './systems/AudioSystem';
 
@@ -23,4 +24,4 @@ armAudioUnlock();
 // Exposto para ferramentas de teste/automação (Playwright) inspecionarem cenas.
 (window as unknown as { __game: Phaser.Game }).__game = game;
 (window as unknown as { __audio: typeof audio }).__audio = audio;
-(window as unknown as { __films: typeof films }).__films = films;
+(window as unknown as { __films: object }).__films = { ...films, narration };

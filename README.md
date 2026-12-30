@@ -91,7 +91,8 @@ src/
   design/    paleta, efeitos, Lighting (mapa de luz por cômodo)
   cinematics/ paint (pintura em pixel), shots (planos), memories (lembranças),
              confession (cena falada), films (quais planos tocam quando),
-             backdrops e narration (páginas narradas da campanha)
+             narration (páginas da campanha), stages (cenários e atos animados),
+             stagecraft (câmera, camadas, chuva) e backdrops (as pinturas, em peças)
   ui/        kit (texto, painel, botão), HUD, Livro, interrogatório, toque,
              LivePortrait (pisca, fala, muda de humor), clash (tela da contradição), SoundPanel
   scenes/    Boot, Campaign, Exploration, Council, Night, GameOver, Cinematic (toca filmes por cima),

@@ -1,92 +1,78 @@
-import Phaser from 'phaser';
-import type { Backdrop, Page } from '../data/campaign';
+import type { Page } from '../data/campaign';
 import { UI, VIEW } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
-import { label, Typewriter } from '../ui/kit';
-import { BACKDROPS, BACK_H } from './backdrops';
-import { layer, PIXEL, PW } from './paint';
-import { after, halo, lightning, rain, Shot } from './shots';
+import { label, Typewriter, vignette } from '../ui/kit';
+import { DOCK_Y, Stage } from './stagecraft';
+import { Cast, STAGES } from './stages';
+import { Shot } from './shots';
 
-const DOCK_Y = BACK_H * PIXEL - 2;
-/** Centro da área visível, entre a barra de cima e o texto. */
-const MIDDLE = (50 + DOCK_Y) / 2;
+const FADE = 620;
 
-/** Páginas ilustradas da campanha, no ritmo de quem lê. */
-export function narration(pages: Page[]): Shot {
+/**
+ * Páginas encenadas da campanha, no ritmo de quem lê. Cada página diz a cena
+ * e o ato ("clock.rewind"): cena nova entra em fusão, ato novo continua a mesma.
+ */
+export function narration(pages: Page[], cast: Cast): Shot {
   return {
     caption: '',
     duration: 0,
     build(scene) {
-      const stage = scene.add.container(0, 0);
+      const floor = scene.add.container(0, 0);
+      vignette(scene, '4,2,10', 0.62).setDisplaySize(VIEW.w, DOCK_Y).setDepth(2);
       const veil = scene.add.rectangle(0, 0, VIEW.w, DOCK_Y, 0x05020a, 1).setOrigin(0).setDepth(3);
       const dock = scene.add.graphics().setDepth(5);
-      dock.fillStyle(0x000000, 1).fillRect(0, DOCK_Y, VIEW.w, VIEW.h - DOCK_Y);
-      dock.fillStyle(UI.brass, 0.8).fillRect(0, DOCK_Y, VIEW.w, 1);
+      dock.fillStyle(0x08040c, 1).fillRect(-30, DOCK_Y, VIEW.w + 60, VIEW.h - DOCK_Y + 30);
+      dock.fillStyle(UI.brass, 0.85).fillRect(-30, DOCK_Y, VIEW.w + 60, 1).fillStyle(UI.brass, 0.25).fillRect(-30, DOCK_Y + 4, VIEW.w + 60, 1);
+      dock.fillStyle(0x08040c, 1).fillRect(VIEW.w / 2 - 22, DOCK_Y - 2, 44, 8);
+      scene.add.rectangle(VIEW.w / 2, DOCK_Y + 2, 9, 9, UI.brass).setAngle(45).setDepth(6);
+      for (const side of [-1, 1]) scene.add.rectangle(VIEW.w / 2 + side * 15, DOCK_Y + 2, 4, 4, UI.brass, 0.7).setAngle(45).setDepth(6);
       const body = label(scene, 60, DOCK_Y + 24, '', { size: 21, wrap: 680, color: '#efe0c0', lineSpacing: 5 }).setDepth(6);
-      const hint = label(scene, VIEW.w - 24, VIEW.h - 10, 'E ou toque: continuar', { size: 13, color: UI.dim }).setOrigin(1, 1).setDepth(6);
-      scene.tweens.add({ targets: hint, alpha: 0.4, duration: 800, yoyo: true, repeat: -1 });
+      const hint = label(scene, VIEW.w - 40, VIEW.h - 10, 'E ou toque', { size: 13, color: UI.dim }).setOrigin(1, 1).setDepth(6).setAlpha(0);
+      const arrow = scene.add.triangle(VIEW.w - 28, VIEW.h - 19, 0, 0, 8, 0, 4, 6, UI.brass).setDepth(6).setAlpha(0);
+      scene.tweens.add({ targets: arrow, y: '+=4', duration: 480, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
       const typewriter = new Typewriter(scene, body);
       let index = -1;
-      let art: Backdrop | null = null;
+      let set = '';
+      let stage: Stage | null = null;
+      let play: ReturnType<(typeof STAGES)[keyof typeof STAGES]> = () => {};
+
+      const enter = (name: keyof typeof STAGES) => {
+        const old = stage;
+        stage = new Stage(scene);
+        play = STAGES[name](stage, cast);
+        floor.add(stage.root);
+        if (!old) {
+          scene.tweens.add({ targets: veil, fillAlpha: 0, duration: FADE });
+          return;
+        }
+        // Fusão: a cena antiga some por cima da nova
+        old.cut();
+        floor.bringToTop(old.root);
+        scene.tweens.add({ targets: old.root, alpha: 0, duration: FADE, ease: 'Sine.easeInOut', onComplete: () => old.destroy() });
+      };
+
       this.advance = () => {
         if (typewriter.skip()) return true;
         const page = pages[++index];
         if (!page) return false;
+        const [name, act] = page.scene.split('.') as [keyof typeof STAGES, string];
         audio.page();
-        typewriter.play(page.text);
-        if (page.art !== art) {
-          art = page.art;
-          scene.tweens.killTweensOf(veil);
-          veil.setFillStyle(0x05020a, 1);
-          stage.each((child: Phaser.GameObjects.GameObject) => scene.tweens.killTweensOf(child));
-          stage.removeAll(true);
-          setStage(scene, stage, art);
-          scene.tweens.add({ targets: veil, fillAlpha: 0, duration: 620 });
-        }
+        scene.tweens.killTweensOf(hint);
+        hint.setAlpha(0);
+        arrow.setAlpha(0);
+        typewriter.play(page.text, undefined, () => {
+          if (!hint.active) return;
+          scene.tweens.add({ targets: hint, alpha: 0.9, duration: 400 });
+          arrow.setAlpha(1);
+        });
+        if (name !== set) enter(name);
+        else stage?.cut();
+        set = name;
+        play(act, page.who ?? [], page.mood);
         return true;
       };
       this.advance();
     },
   };
-}
-
-function setStage(scene: Phaser.Scene, stage: Phaser.GameObjects.Container, art: Backdrop): void {
-  const picture = layer(scene, `cine-back-${art}`, (ctx) => BACKDROPS[art](ctx), PW, BACK_H);
-  // Pinturas maiores que a janela: deslizam e respiram
-  picture.setOrigin(0.5).setPosition(VIEW.w / 2, MIDDLE).setScale(PIXEL * 1.03);
-  scene.tweens.add({ targets: picture, scale: PIXEL * 1.13, duration: 15000, ease: 'Sine.easeOut' });
-  stage.add(picture);
-
-  if (art === 'clock') {
-    // Os ponteiros chegam à meia-noite, batem e correm para trás
-    const [cx, cy] = [VIEW.w / 2, MIDDLE];
-    const hour = scene.add.rectangle(cx, cy, 9, 84, 0x1c1018).setOrigin(0.5, 0.92).setAngle(-14);
-    const minute = scene.add.rectangle(cx, cy, 6, 132, 0x1c1018).setOrigin(0.5, 0.94).setAngle(-60);
-    stage.add([hour, minute, scene.add.circle(cx, cy, 8, 0xa87c34)]);
-    scene.tweens.add({ targets: [hour, minute], angle: 0, duration: 1500, ease: 'Linear' });
-    after(scene, 1500, () => {
-      if (!hour.active) return;
-      audio.toll(3);
-      scene.cameras.main.shake(260, 0.004);
-      scene.tweens.add({ targets: minute, angle: -1440, delay: 1600, duration: 4200, ease: 'Cubic.easeInOut' });
-      scene.tweens.add({ targets: hour, angle: -120, delay: 1600, duration: 4200, ease: 'Cubic.easeInOut' });
-    });
-  } else if (art === 'dark') {
-    const light = halo(scene, VIEW.w / 2, 306, 240, '#e08a34', 0.3);
-    stage.add(light);
-    scene.tweens.add({ targets: light, alpha: 0.16, duration: 170, yoyo: true, repeat: -1 });
-  } else if (art === 'letter') {
-    const light = halo(scene, 640, 118, 210, '#ffb648', 0.32);
-    stage.add(light);
-    scene.tweens.add({ targets: light, alpha: 0.18, duration: 210, yoyo: true, repeat: -1 });
-  } else if (art === 'mirror') {
-    lightning(scene, 700);
-  } else if (art === 'host') {
-    stage.add(rain(scene, 0xb4c0ea, 0.1, 50));
-  } else if (art === 'sunrise') {
-    const sun = halo(scene, 530, 262, 270, '#ffe6a0', 0.1);
-    stage.add(sun);
-    scene.tweens.add({ targets: sun, alpha: 0.45, duration: 5000, ease: 'Sine.easeOut' });
-  }
 }

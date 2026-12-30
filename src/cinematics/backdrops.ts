@@ -1,4 +1,4 @@
-import { Ctx, disc, dither, glow, hill, mansion, pine, PW, rect } from './paint';
+import { BLEED, from, Ctx, disc, dither, glow, hill, mansion, pine, PW, rect } from './paint';
 
 /**
  * Pinturas da campanha, 268x140: a parte de cima da tela, acima do texto. O
@@ -9,7 +9,7 @@ const INK = '#0a0614';
 
 function wall(ctx: Ctx, colors: string[], stripe = 14): void {
   dither(ctx, 0, 0, PW, BACK_H, colors);
-  for (let x = 0; x < PW; x += stripe) rect(ctx, x, 0, stripe / 2, BACK_H, 'rgba(0,0,0,0.15)');
+  for (let x = from(stripe); x < PW + BLEED; x += stripe) rect(ctx, x, 0, stripe / 2, BACK_H, 'rgba(0,0,0,0.15)');
 }
 
 function line(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, w: number, color: string): void {
@@ -199,7 +199,7 @@ const chair = (ctx: Ctx): void => {
 
 /** Mão estendida vinda da esquerda; `ring` desenha a marca da aliança. */
 const reach = (sleeve: string, skin: string, ring: boolean) => (ctx: Ctx): void => {
-  for (let x = 0; x < 62; x++) rect(ctx, x, 14 - x * 0.06, 1, 24 + x * 0.02, sleeve);
+  for (let x = -BLEED; x < 62; x++) rect(ctx, x, 14 - x * 0.06, 1, 24 + x * 0.02, sleeve);
   rect(ctx, 60, 9, 5, 28, '#f0e6d8');
   rect(ctx, 65, 12, 18, 20, skin);
   for (let f = 0; f < 4; f++) rect(ctx, 82, 12 + f * 5, 18 - Math.abs(f - 1) * 3, 4, skin);
@@ -270,8 +270,8 @@ const dial = (ctx: Ctx): void => {
 /** Sala de jantar, atrás dos hóspedes. */
 const dining = (ctx: Ctx): void => {
   dither(ctx, 0, 0, PW, BACK_H, ['#1a0914', '#3c1322', '#5a1e2a']);
-  for (let x = 0; x < PW; x += 12) rect(ctx, x, 0, 5, BACK_H, 'rgba(0,0,0,0.14)');
-  for (let i = 0; i < 3; i++) {
+  for (let x = from(12); x < PW + BLEED; x += 12) rect(ctx, x, 0, 5, BACK_H, 'rgba(0,0,0,0.14)');
+  for (let i = -1; i < 4; i++) {
     const x = 30 + i * 90;
     rect(ctx, x - 3, 14, 34, 66, '#2a1512');
     dither(ctx, x, 17, 28, 60, ['#121030', '#2a2a62']);
@@ -297,7 +297,7 @@ const cloth = (ctx: Ctx): void => {
 /** Parede da escada, onde a casa pendura quem tomou. */
 const stairs = (ctx: Ctx): void => {
   wall(ctx, ['#100a1a', '#2a1830', '#180e1e'], 16);
-  for (let i = 0; i < 16; i++) {
+  for (let i = -6; i < 22; i++) {
     const x = i * 17;
     const y = 132 - i * 4;
     rect(ctx, x, y, 18, BACK_H - y, '#1c1018');
@@ -305,8 +305,8 @@ const stairs = (ctx: Ctx): void => {
     rect(ctx, x + 6, y - 22, 2, 22, '#4a2c20');
     rect(ctx, x + 14, y - 24, 2, 24, '#4a2c20');
   }
-  line(ctx, 0, 109, 268, 46, 3, '#8a5836');
-  line(ctx, 0, 108, 268, 45, 1, '#c08a58');
+  line(ctx, -BLEED, 129.7, PW + BLEED, 25.3, 3, '#8a5836');
+  line(ctx, -BLEED, 128.7, PW + BLEED, 24.3, 1, '#c08a58');
 };
 
 const frame = (ctx: Ctx): void => {
@@ -321,7 +321,7 @@ const frame = (ctx: Ctx): void => {
 const foyer = (ctx: Ctx): void => {
   wall(ctx, ['#1a1020', '#3c2030', '#2a1622'], 16);
   rect(ctx, 0, 92, PW, 3, '#6b432e');
-  for (let y = 95; y < BACK_H; y++) for (let x = 0; x < PW; x += 1) {
+  for (let y = 95; y < BACK_H; y++) for (let x = from(1); x < PW + BLEED; x += 1) {
     const depth = 14 + (y - 95) * 0.5;
     if ((Math.floor((x - 134) / depth) + Math.floor(Math.sqrt(y - 95) * 1.6)) & 1) rect(ctx, x, y, 1, 1, '#4a4058');
     else rect(ctx, x, y, 1, 1, '#282236');

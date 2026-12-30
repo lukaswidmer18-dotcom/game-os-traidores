@@ -1,6 +1,12 @@
+import { sideMargin } from './screen';
 import Phaser from 'phaser';
 import type { TransitionScene } from '../scenes/TransitionScene';
 import { PALETTE, TIMING, SPECTACLE } from './constants';
+
+/** Posição ao acaso na largura toda, margens incluídas. */
+function across(w: number): number {
+  return Math.random() * (w + sideMargin() * 2) - sideMargin();
+}
 
 export function flash(scene: Phaser.Scene): void {
   scene.cameras.main.flash(TIMING.flash, 255, 255, 255, false);
@@ -44,7 +50,7 @@ export function burst(
 }
 
 function spawnOneDust(scene: Phaser.Scene, w: number, h: number): void {
-  const x = Math.random() * w;
+  const x = across(w);
   const y = h * 0.1 + Math.random() * h * 0.8;
   const dx = (Math.random() - 0.5) * 50;
   const dy = -(30 + Math.random() * 40);
@@ -130,7 +136,7 @@ export function drawStars(
   const g = scene.add.graphics().setDepth(-5);
   g.fillStyle(PALETTE.atmosphere.star, 1);
   for (let i = 0; i < count; i++) {
-    const x = Math.random() * w;
+    const x = across(w);
     const y = Math.random() * h * 0.7;
     const s = Math.random() < 0.75 ? 1 : 1.5;
     g.fillRect(x, y, s, s);
@@ -144,7 +150,7 @@ export function drawTwinStars(
   count = 90,
 ): void {
   for (let i = 0; i < count; i++) {
-    const x = Math.random() * w;
+    const x = across(w);
     const y = Math.random() * h * 0.75;
     const r = Math.random() < 0.7 ? 1 : 1.5;
     const baseAlpha = 0.4 + Math.random() * 0.6;
@@ -215,7 +221,7 @@ export function roomGlow(
 /** Rising fog particles for bottom of night/dramatic scenes */
 export function fogRise(scene: Phaser.Scene, w: number, h: number): void {
   function spawnFog(): void {
-    const x = Math.random() * w;
+    const x = across(w);
     const size = 28 + Math.random() * 45;
     const fog = scene.add.circle(x, h + size, size, PALETTE.atmosphere.fog, 0).setDepth(1);
     scene.tweens.add({
@@ -245,7 +251,7 @@ export function fogRise(scene: Phaser.Scene, w: number, h: number): void {
 /** Golden+green particle rain — use on victory screen */
 export function victoryRain(scene: Phaser.Scene, w: number): void {
   function spawnDrop(): void {
-    const x = Math.random() * w;
+    const x = across(w);
     const color = Math.random() < 0.5 ? PALETTE.particle.gold : PALETTE.particle.victory;
     const p = scene.add.circle(x, -8, 2 + Math.random() * 2, color, 0.9).setDepth(20);
     scene.tweens.add({
@@ -264,7 +270,7 @@ export function victoryRain(scene: Phaser.Scene, w: number): void {
 /** Dark-red drizzle — use on defeat screen */
 export function defeatDrizzle(scene: Phaser.Scene, w: number): void {
   function spawnDrop(): void {
-    const x = Math.random() * w;
+    const x = across(w);
     const p = scene.add.circle(x, -8, 1.5 + Math.random() * 2, 0xff2233, 0.7).setDepth(20);
     scene.tweens.add({
       targets: p,

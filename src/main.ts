@@ -5,6 +5,7 @@ import Phaser from 'phaser';
 import * as films from './cinematics/films';
 import { narration } from './cinematics/narration';
 import { GAME_CONFIG } from './config/gameConfig';
+import { followWindow } from './design/screen';
 import { armAudioUnlock, audio } from './systems/AudioSystem';
 
 // O canvas mede o texto ao desenhar: as fontes precisam chegar antes da primeira cena.
@@ -20,6 +21,7 @@ if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
 
 const game = new Phaser.Game(GAME_CONFIG);
 armAudioUnlock();
+followWindow(game);
 
 // Exposto para ferramentas de teste/automação (Playwright) inspecionarem cenas.
 (window as unknown as { __game: Phaser.Game }).__game = game;

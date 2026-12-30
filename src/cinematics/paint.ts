@@ -9,23 +9,49 @@ export type Ctx = CanvasRenderingContext2D;
 
 const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
-/** Cria (uma vez) uma camada e a coloca na cena, já ampliada. */
-export function layer(scene: Phaser.Scene, key: string, draw: (ctx: Ctx, w: number, h: number) => void, w = PW, h = PH): Phaser.GameObjects.Image {
+/** Quanto uma pintura de fundo continua para cada lado, para telas largas. Múltiplo do pontilhado. */
+export const BLEED = 88;
+const bleeding = new WeakMap<Ctx, number>();
+
+/** Começo de um padrão de passo `step` que cobre também a sobra da esquerda. */
+export function from(step: number): number {
+  return -Math.ceil(BLEED / step) * step;
+}
+
+/**
+ * Cria (uma vez) uma camada e a coloca na cena, já ampliada. Fundos de tela
+ * cheia ganham sobra dos dois lados: o que o desenho pinta de ponta a ponta
+ * continua por ela. As coordenadas do desenho não mudam.
+ */
+export function layer(scene: Phaser.Scene, key: string, draw: (ctx: Ctx, w: number, h: number) => void, w = PW, h = PH, bleed = w >= PW): Phaser.GameObjects.Image {
+  const b = bleed ? BLEED : 0;
   if (!scene.textures.exists(key)) {
-    const canvas = scene.textures.createCanvas(key, w, h)!;
+    const canvas = scene.textures.createCanvas(key, w + b * 2, h)!;
+    if (b) {
+      canvas.context.translate(b, 0);
+      bleeding.set(canvas.context, w);
+    }
     draw(canvas.context, w, h);
     canvas.refresh();
   }
-  return scene.add.image(0, 0, key).setOrigin(0).setScale(PIXEL);
+  return scene.add.image(0, 0, key).setOrigin(b / (w + b * 2), 0).setScale(PIXEL);
+}
+
+/** Estica até a sobra o que já ia de ponta a ponta. */
+function span(ctx: Ctx, x: number, w: number): [number, number] {
+  const full = bleeding.get(ctx);
+  return full !== undefined && x <= 0 && x + w >= full ? [-BLEED, full + BLEED * 2] : [x, w];
 }
 
 export function rect(ctx: Ctx, x: number, y: number, w: number, h: number, color: string): void {
   ctx.fillStyle = color;
-  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  const [left, width] = span(ctx, x, w);
+  ctx.fillRect(Math.round(left), Math.round(y), Math.round(width), Math.round(h));
 }
 
 /** Degradê vertical em faixas pontilhadas. */
 export function dither(ctx: Ctx, x: number, y: number, w: number, h: number, colors: string[]): void {
+  [x, w] = span(ctx, x, w);
   for (let j = 0; j < h; j++) {
     const t = (j / h) * (colors.length - 1);
     const band = Math.floor(t);
@@ -60,7 +86,8 @@ export function disc(ctx: Ctx, cx: number, cy: number, r: number, color: string)
 /** Colina: preenche abaixo da curva. */
 export function hill(ctx: Ctx, w: number, h: number, color: string, top: (x: number) => number): void {
   ctx.fillStyle = color;
-  for (let x = 0; x < w; x++) {
+  const [left, width] = span(ctx, 0, w);
+  for (let x = left; x < left + width; x++) {
     const y = Math.round(top(x));
     ctx.fillRect(x, y, 1, h - y);
   }

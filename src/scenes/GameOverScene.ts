@@ -3,7 +3,7 @@ import { ensurePortraits } from '../assets/portraits';
 import { g, joinNames, nameOf } from '../data/npcs';
 import { CRIMES } from '../data/crimes';
 import { inRoom } from '../data/rooms';
-import { UI, VIEW } from '../design/constants';
+import { UI, VIEW, WIDE } from '../design/constants';
 import { defeatDrizzle, fadeOutTo, spawnDust, victoryRain } from '../design/effects';
 import { openingFilm } from '../cinematics/films';
 import { playFilm } from './CinematicScene';
@@ -60,7 +60,7 @@ export class GameOverScene extends Phaser.Scene {
     audio.startAmbient(this.won ? 'dawn' : 'ruin');
     audio.stinger(this.won ? 'victory' : 'defeat');
 
-    this.add.rectangle(0, 0, VIEW.w, VIEW.h, this.won ? 0x15121a : 0x1a0a10).setOrigin(0);
+    this.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, this.won ? 0x15121a : 0x1a0a10).setOrigin(0);
     spawnDust(this, VIEW.w, VIEW.h, 12);
     vignette(this);
     if (this.won) victoryRain(this, VIEW.w);

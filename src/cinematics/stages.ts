@@ -316,8 +316,8 @@ const parlor: Setup = (st, cast) => {
   const seat = st.prop('chair', 60, 98, ART.chair, 134, 136, 0.5, 1).setVisible(false);
   const face = st.face(cast.ex.id, 134, 92, 9.4).setTint(...LAMP);
   st.play(face, { scaleY: '*=1.012', duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-  const mine = st.prop('reach-me', 102, 42, ART.reach('#1c2a4a', '#d8a888', true), -112, 122, 0, 0.5);
-  const theirs = st.prop('reach-ex', 102, 42, ART.reach('#4a2438', '#c89070', false), 380, 126, 0, 0.5).setFlipX(true).setOrigin(1, 0.5);
+  const mine = st.prop('reach-me', 102, 42, ART.reach('#1c2a4a', '#d8a888', true), -112, 122, 0, 0.5, true);
+  const theirs = st.prop('reach-ex', 102, 42, ART.reach('#4a2438', '#c89070', false), 380, 126, 1, 0.5, true).setFlipX(true);
   const cool = st.wash(0x101a4a, 0);
   st.motes(12, 0xffb060, 0.5, 40);
 

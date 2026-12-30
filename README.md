@@ -67,6 +67,10 @@ Cinco aberturas possíveis (`src/data/crimes.ts`): cofre arrombado, veneno, inc�
 
 A história de fundo dos casos avulsos (`src/data/archive.ts`). Cada caso esconde um documento em algum cômodo desconhecido, e o mapa diz em que ala. São doze, lidos de novo pelo menu. O último leva à Campanha.
 
+### Tela larga
+
+Tudo é composto em 800x560, ao centro. Numa janela mais larga, o que sobra vira margem: o cenário continua por ela, e a barra, o minimapa e os bilhetes vão para as bordas. `F` alterna a tela cheia. Vale até 21:9. Ver `src/design/screen.ts`.
+
 ### Bilhetes
 
 O tutorial vive dentro do primeiro capítulo da campanha. São bilhetes na mesma letra da carta sem assinatura: um por vez, com uma seta até a pessoa ou o rastro citado. Ensinam a andar, perguntar, comparar, confrontar, verificar, ler o Livro, examinar rastros, votar e passar a noite. O que você já fez sozinho não é ensinado. Dá para dispensar na hora e religar nas opções do capítulo.

@@ -3,7 +3,7 @@ import { GREETINGS } from '../data/dialogues';
 import { g, nameOf, NPCData } from '../data/npcs';
 import { bondLabel, GRIEF, TIE_GREETING, tieLabel } from '../data/relations';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
-import { UI, VIEW } from '../design/constants';
+import { UI, VIEW, WIDE } from '../design/constants';
 import { CHAPTERS } from '../data/campaign';
 import { ECHOES, REPLIES, Reply } from '../data/confidences';
 import { Answer, pendingConfidence, QuestionId } from '../systems/InterrogationSystem';
@@ -61,7 +61,7 @@ export class InterrogationPanel {
     this.run.notebook.meet(npc.id);
     const { scene } = this;
 
-    this.shade = scene.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x05020a, 0.35).setOrigin(0).setDepth(20).setInteractive();
+    this.shade = scene.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x05020a, 0.35).setOrigin(0).setDepth(20).setInteractive();
     this.shade.on('pointerdown', () => this.typewriter.skip());
 
     const frame = panel(scene, 14, TOP, VIEW.w - 28, VIEW.h - TOP - 12, 1);

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ensurePortraits } from '../assets/portraits';
 import { NPCData } from '../data/npcs';
-import { PALETTE, UI, VIEW } from '../design/constants';
+import { PALETTE, UI, VIEW, WIDE } from '../design/constants';
 import { drawTwinStars, fadeOutTo, fogRise } from '../design/effects';
 import { endingFilm, nightFilm } from '../cinematics/films';
 import { playFilm } from './CinematicScene';
@@ -47,7 +47,7 @@ export class NightScene extends Phaser.Scene {
 
   private drawNight(): void {
     const sky = this.add.graphics().setDepth(-10);
-    sky.fillGradientStyle(0x05040f, 0x05040f, 0x1b1538, 0x1b1538, 1).fillRect(0, 0, VIEW.w, VIEW.h);
+    sky.fillGradientStyle(0x05040f, 0x05040f, 0x1b1538, 0x1b1538, 1).fillRect(WIDE.x, 0, WIDE.w, VIEW.h);
     drawTwinStars(this, VIEW.w, VIEW.h, 80);
     this.add.circle(716, 62, 58, PALETTE.atmosphere.moon, 0.06).setDepth(-5);
     this.add.circle(716, 62, 30, PALETTE.atmosphere.moon, 0.95).setDepth(-4);

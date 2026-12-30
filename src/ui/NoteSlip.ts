@@ -1,3 +1,4 @@
+import { pin } from '../design/screen';
 import Phaser from 'phaser';
 import { audio } from '../systems/AudioSystem';
 import { Note } from '../systems/Guide';
@@ -10,7 +11,7 @@ export class NoteSlip {
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly place: { x: number; y: number; w: number; depth: number },
+    private readonly place: { x: number; y: number; w: number; depth: number; side?: -1 | 1 },
     private readonly dismiss?: () => void,
     private readonly claimUI: (objs: Phaser.GameObjects.GameObject[]) => void = () => {},
   ) {}
@@ -49,6 +50,7 @@ export class NoteSlip {
       parts.push(close);
     }
     this.root = scene.add.container(x, y - 24, parts).setDepth(depth).setAlpha(0).setAngle(2);
+    if (place.side) pin(scene, place.side, this.root);
     this.claimUI([this.root]);
     scene.tweens.add({ targets: this.root, y, alpha: 1, angle: -0.8, duration: 380, delay: old ? 200 : 0, ease: 'Back.easeOut' });
     audio.page();

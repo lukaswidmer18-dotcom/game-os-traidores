@@ -1,11 +1,11 @@
 import { guest, nameOf } from '../data/npcs';
-import { UI, VIEW } from '../design/constants';
+import { UI, VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { Beat } from '../systems/confession';
 import { heading, label, Typewriter } from '../ui/kit';
 import { LivePortrait } from '../ui/LivePortrait';
 import { MEMORIES, MEMORY_H, MEMORY_W } from './memories';
-import { dither, layer, PIXEL, rect } from './paint';
+import { BLEED, from, dither, layer, PIXEL, rect } from './paint';
 import { halo, lightning, rain, Shot } from './shots';
 
 const DOCK_Y = 418;
@@ -18,7 +18,7 @@ export function confession(npcId: string, art: string, beats: Beat[]): Shot {
     build(scene) {
       layer(scene, 'cine-confession', (ctx, w, h) => {
         dither(ctx, 0, 0, w, h, ['#12081a', '#2a1024', '#160a18']);
-        for (let x = 0; x < w; x += 14) rect(ctx, x, 0, 6, h, 'rgba(0,0,0,0.16)');
+        for (let x = from(14); x < w + BLEED; x += 14) rect(ctx, x, 0, 6, h, 'rgba(0,0,0,0.16)');
         rect(ctx, 22, 14, 92, 126, '#1c0f16');
         dither(ctx, 26, 18, 84, 122, ['#161a44', '#2c3a78', '#46548e']);
         for (const x of [53, 81]) rect(ctx, x, 18, 2, 122, '#1c0f16');
@@ -33,7 +33,7 @@ export function confession(npcId: string, art: string, beats: Beat[]): Shot {
       rain(scene, 0xb4c0ea, 0.34, 130).setMask(pane.createGeometryMask());
       lightning(scene, 500);
 
-      const face = new LivePortrait(scene, -160, DOCK_Y - 142, npcId, 9.5).setTint(0xfff0dc, 0xb8a4d0, 0xffd8b0, 0x7a6090);
+      const face = new LivePortrait(scene, -420, DOCK_Y - 142, npcId, 9.5).setTint(0xfff0dc, 0xb8a4d0, 0xffd8b0, 0x7a6090);
       scene.tweens.add({ targets: face, x: 204, duration: 700, ease: 'Cubic.easeOut' });
       scene.tweens.add({ targets: face, y: DOCK_Y - 138, duration: 2100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
@@ -56,8 +56,8 @@ export function confession(npcId: string, art: string, beats: Beat[]): Shot {
       memory.forEach((part) => part.setAlpha(0));
 
       const dock = scene.add.graphics().setDepth(5);
-      dock.fillStyle(0x000000, 1).fillRect(0, DOCK_Y, VIEW.w, VIEW.h - DOCK_Y);
-      dock.fillStyle(UI.brass, 0.8).fillRect(0, DOCK_Y, VIEW.w, 1);
+      dock.fillStyle(0x000000, 1).fillRect(WIDE.x, DOCK_Y, WIDE.w, VIEW.h - DOCK_Y);
+      dock.fillStyle(UI.brass, 0.8).fillRect(WIDE.x, DOCK_Y, WIDE.w, 1);
       heading(scene, 40, DOCK_Y + 14, nameOf(npcId), 26).setDepth(6);
       const body = label(scene, 40, DOCK_Y + 52, '', { size: 20, wrap: 690 }).setDepth(6);
       const hint = label(scene, VIEW.w - 24, VIEW.h - 12, 'E ou toque: continuar', { size: 13, color: UI.dim }).setOrigin(1, 1).setDepth(6);

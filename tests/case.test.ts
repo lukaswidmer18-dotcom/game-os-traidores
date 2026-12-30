@@ -15,6 +15,9 @@ import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEV
 import { NavGrid } from '../src/world/nav';
 import { evidenceAgainst } from '../src/systems/CouncilSystem';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
+import { SIDE_MAX } from '../src/design/constants';
+import { marginFor } from '../src/design/screen';
+import { BLEED, PIXEL } from '../src/cinematics/paint';
 import { councilNote, explorationNote, lessonPair, nightNote } from '../src/systems/Guide';
 import { passages } from '../src/ui/floorPlan';
 import { CONFIDENCES, ECHOES } from '../src/data/confidences';
@@ -289,6 +292,17 @@ describe('elenco', () => {
     const { cast, ...old } = JSON.parse(JSON.stringify(new RunState('investigator', { seed: 9, cast: NPC_DATA.map((n) => n.id) })));
     expect(cast).toHaveLength(8);
     expect(RunState.fromJSON(JSON.stringify(old)).roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+  });
+});
+
+describe('tela larga', () => {
+  it('a janela vira margem dos lados, sem mudar a área central nem passar do cenário pintado', () => {
+    expect(marginFor(800, 560)).toBe(0);
+    expect(marginFor(1024, 768)).toBe(0); // mais quadrada que o jogo: faixas em cima e embaixo
+    expect(marginFor(1920, 1080)).toBe(97);
+    expect(marginFor(1917, 880)).toBe(209);
+    expect(marginFor(5120, 1440)).toBe(SIDE_MAX);
+    expect(BLEED * PIXEL).toBeGreaterThanOrEqual(SIDE_MAX);
   });
 });
 

@@ -215,7 +215,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.arrowTo = null;
     this.arrow = this.add.triangle(0, 0, 0, 12, 7, 0, 14, 12, 0xffe7ac).setStrokeStyle(1.5, 0x33201a).setDepth(8.5).setVisible(false);
     world.push(this.arrow);
-    this.slip = notesFor(this.run) ? new NoteSlip(this, { x: 12, y: 46, w: 252, depth: 22 }, () => {
+    this.slip = notesFor(this.run) ? new NoteSlip(this, { x: 12, y: 46, w: 252, depth: 22, side: -1 }, () => {
       saveNotes(false);
       this.slip?.show(null);
       this.slip = this.lesson = null;

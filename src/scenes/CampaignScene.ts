@@ -6,7 +6,7 @@ import { arrival, dinner, safe, titleCard, halo } from '../cinematics/shots';
 import { CAMPAIGN_TITLE, CHAPTERS, ENDING_CHOICES, ENDINGS, endingTitle } from '../data/campaign';
 import { g, joinNames, NPC_DATA } from '../data/npcs';
 import { REPLY_NAME } from '../data/confidences';
-import { UI, VIEW } from '../design/constants';
+import { UI, VIEW, WIDE } from '../design/constants';
 import { fadeOutTo, spawnDust } from '../design/effects';
 import { audio } from '../systems/AudioSystem';
 import { aftermathPages, CampaignState, chapterActions, chooseEnding, FINALE, newCampaign, rescue, retryFinale, startChapter, storyOf, takeBoon, withActions } from '../systems/Campaign';
@@ -88,9 +88,9 @@ export class CampaignScene extends Phaser.Scene {
 
   private drawRoom(): void {
     const wall = this.add.graphics();
-    wall.fillGradientStyle(0x120a1e, 0x120a1e, 0x2a1226, 0x2a1226, 1).fillRect(0, 0, VIEW.w, VIEW.h);
+    wall.fillGradientStyle(0x120a1e, 0x120a1e, 0x2a1226, 0x2a1226, 1).fillRect(WIDE.x, 0, WIDE.w, VIEW.h);
     wall.fillStyle(0x000000, 0.14);
-    for (let x = 0; x < VIEW.w; x += 44) wall.fillRect(x, 0, 22, VIEW.h);
+    for (let x = -264; x < WIDE.x + WIDE.w; x += 44) wall.fillRect(x, 0, 22, VIEW.h);
     spawnDust(this, VIEW.w, VIEW.h, 14);
     vignette(this);
     // Só o relógio tem luz própria

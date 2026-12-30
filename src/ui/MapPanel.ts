@@ -4,7 +4,7 @@ import { portraitKey } from '../assets/portraits';
 import { nameOf } from '../data/npcs';
 import { roomShort } from '../data/rooms';
 import { ROOMS, WINGS } from '../data/world';
-import { FONT, VIEW } from '../design/constants';
+import { FONT, VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { pendingConfidence } from '../systems/InterrogationSystem';
 import { RunState } from '../systems/RunState';
@@ -91,6 +91,7 @@ export class MapPanel {
     };
     const written = (x: number, y: number, text: string, size: number, color: string) =>
       put(label(scene, x, y, text, { size, color, fontFamily: FONT.title, stroke: paper, strokeThickness: 4, align: 'center' }));
+    put(scene.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x0b0712, 0.94).setOrigin(0).setInteractive().on('pointerdown', () => this.close()));
     put(scene.add.image(0, 0, SHEET).setOrigin(0).setScale(1 / DETAIL).setInteractive());
     const title = written(24, 14, 'Mansão Velhart', 30, ink);
     written(title.x + title.width + 12, 27, 'Planta da propriedade', 16, pencil);

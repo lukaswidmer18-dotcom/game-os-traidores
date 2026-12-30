@@ -1,3 +1,4 @@
+import { pin, sideMargin } from '../design/screen';
 import Phaser from 'phaser';
 import { UI, VIEW } from '../design/constants';
 import { button } from './kit';
@@ -14,9 +15,10 @@ export class TouchControls {
 
     const base = scene.add.circle(0, 0, 46, UI.panel, 0.5).setStrokeStyle(2, UI.brass, 0.7).setDepth(8).setVisible(false);
     const knob = scene.add.circle(0, 0, 20, UI.brass, 0.75).setDepth(8).setVisible(false);
-    button(scene, VIEW.w - 64, VIEW.h - 166, 88, 64, 'Agir', onAction, { size: 20, tone: 'gold' }).root.setDepth(8);
+    const act = button(scene, VIEW.w - 64, VIEW.h - 166, 88, 64, 'Agir', onAction, { size: 20, tone: 'gold' }).root.setDepth(8);
+    pin(scene, 1, act);
 
-    const local = (p: Phaser.Input.Pointer) => ({ x: p.x / VIEW.scale, y: p.y / VIEW.scale });
+    const local = (p: Phaser.Input.Pointer) => ({ x: p.x / VIEW.scale - sideMargin(), y: p.y / VIEW.scale });
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       const at = local(p);
       if (this.pointerId >= 0 || at.x > VIEW.w * 0.5 || at.y < 60) return;

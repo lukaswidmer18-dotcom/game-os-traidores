@@ -1,7 +1,8 @@
+import { pin, sideMargin } from '../design/screen';
 import Phaser from 'phaser';
 import { DOOR_SIZE, OUTDOORS, ROOMS } from '../data/world';
 import { onMap, passages } from './floorPlan';
-import { UI, VIEW } from '../design/constants';
+import { UI, VIEW, WIDE } from '../design/constants';
 import { button, heading, label } from './kit';
 
 const BAR_H = 34;
@@ -27,8 +28,8 @@ export class HUD {
 
   constructor(private readonly scene: Phaser.Scene, openBook: () => void, openMap: () => void, openSound: () => void) {
     const bar = scene.add.graphics().setDepth(9);
-    bar.fillStyle(UI.panel, 0.94).fillRect(0, 0, VIEW.w, BAR_H);
-    bar.fillStyle(UI.brass, 0.8).fillRect(0, BAR_H - 1, VIEW.w, 1);
+    bar.fillStyle(UI.panel, 0.94).fillRect(WIDE.x, 0, WIDE.w, BAR_H);
+    bar.fillStyle(UI.brass, 0.8).fillRect(WIDE.x, BAR_H - 1, WIDE.w, 1);
 
     this.dayText = heading(scene, 14, 4, '', 21).setDepth(10);
     this.clueText = label(scene, 92, 8, '', { size: 15 }).setDepth(10);
@@ -36,7 +37,7 @@ export class HUD {
     button(scene, 398, 17, 86, 24, 'Livro [J]', openBook, { size: 14 }).root.setDepth(10);
     button(scene, 490, 17, 86, 24, 'Mapa [Q]', openMap, { size: 14 }).root.setDepth(10);
     button(scene, 566, 17, 54, 24, 'Som', openSound, { size: 14 }).root.setDepth(10);
-    label(scene, VIEW.w - 128, 8, 'Ações', { size: 15, color: UI.dim }).setOrigin(1, 0).setDepth(10);
+    const actions = label(scene, VIEW.w - 128, 8, 'Ações', { size: 15, color: UI.dim }).setOrigin(1, 0).setDepth(10);
     this.pips = scene.add.graphics().setDepth(10);
 
     this.hint = label(scene, VIEW.w / 2, BAR_H + 10, '', {
@@ -49,7 +50,9 @@ export class HUD {
     this.room = heading(scene, VIEW.w - 12, MAP.y - 6, '', 19).setOrigin(1, 1).setDepth(8).setStroke('#0a0610', 5);
     this.rooms = scene.add.graphics({ x: MAP.x, y: MAP.y }).setDepth(8);
     this.dots = scene.add.graphics({ x: MAP.x, y: MAP.y }).setDepth(8);
-    scene.add.rectangle(MAP.x, MAP.y, MAP.w, MAP.h, 0xffffff, 0).setOrigin(0).setDepth(8).setInteractive({ useHandCursor: true }).on('pointerdown', openMap);
+    const touch = scene.add.rectangle(MAP.x, MAP.y, MAP.w, MAP.h, 0xffffff, 0).setOrigin(0).setDepth(8).setInteractive({ useHandCursor: true }).on('pointerdown', openMap);
+    pin(scene, -1, this.dayText, this.clueText, this.threatText, this.goal);
+    pin(scene, 1, actions, this.pips, this.room, this.rooms, this.dots, touch);
   }
 
   setDay(day: number): void {
@@ -69,7 +72,7 @@ export class HUD {
     if (this.room.text === name) return;
     this.room.setText(name);
     this.scene.tweens.killTweensOf(this.room);
-    this.scene.tweens.add({ targets: this.room, x: { from: VIEW.w + 40, to: VIEW.w - 12 }, alpha: { from: 0, to: 1 }, duration: 380, ease: 'Cubic.easeOut' });
+    this.scene.tweens.add({ targets: this.room, x: { from: VIEW.w + sideMargin() + 40, to: VIEW.w + sideMargin() - 12 }, alpha: { from: 0, to: 1 }, duration: 380, ease: 'Cubic.easeOut' });
   }
 
   setGoal(text: string): void {

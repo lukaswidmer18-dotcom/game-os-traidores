@@ -1,8 +1,9 @@
+import { sideMargin } from '../design/screen';
 import Phaser from 'phaser';
 import { ensurePortraits } from '../assets/portraits';
 import { g, nameOf, NPCData } from '../data/npcs';
 import { inRoom, roomShort } from '../data/rooms';
-import { UI, VIEW } from '../design/constants';
+import { UI, VIEW, WIDE } from '../design/constants';
 import { burst, candleFlicker, fadeOutTo, spawnDust } from '../design/effects';
 import { endingFilm, exileFilm } from '../cinematics/films';
 import { playFilm } from './CinematicScene';
@@ -92,16 +93,16 @@ export class CouncilScene extends Phaser.Scene {
   }
 
   private drawChamber(): void {
-    this.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x140a10).setOrigin(0);
+    this.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x140a10).setOrigin(0);
     const wall = this.add.graphics();
-    wall.fillStyle(0x3a121c, 1).fillRect(0, 0, VIEW.w, 150);
+    wall.fillStyle(0x3a121c, 1).fillRect(WIDE.x, 0, WIDE.w, 150);
     wall.fillStyle(0x000000, 0.12);
-    for (let x = 0; x < VIEW.w; x += 40) wall.fillRect(x, 0, 20, 150);
-    wall.fillStyle(0x2a1712, 1).fillRect(0, 138, VIEW.w, 16);
-    wall.fillStyle(0x6b432e, 1).fillRect(0, 138, VIEW.w, 2);
-    wall.fillStyle(0x241310, 1).fillRect(0, 154, VIEW.w, VIEW.h);
+    for (let x = -280; x < WIDE.x + WIDE.w; x += 40) wall.fillRect(x, 0, 20, 150);
+    wall.fillStyle(0x2a1712, 1).fillRect(WIDE.x, 138, WIDE.w, 16);
+    wall.fillStyle(0x6b432e, 1).fillRect(WIDE.x, 138, WIDE.w, 2);
+    wall.fillStyle(0x241310, 1).fillRect(WIDE.x, 154, WIDE.w, VIEW.h);
     wall.fillStyle(0x000000, 0.25);
-    for (let y = 154; y < VIEW.h; y += 18) wall.fillRect(0, y, VIEW.w, 1);
+    for (let y = 154; y < VIEW.h; y += 18) wall.fillRect(WIDE.x, y, WIDE.w, 1);
     // Mesa oval com quina iluminada
     wall.fillStyle(0x000000, 0.45).fillEllipse(CX, TABLE_Y + 44, 440, 150);
     wall.fillStyle(0x3b1f16, 1).fillEllipse(CX, TABLE_Y + 26, 420, 138);
@@ -355,10 +356,10 @@ export class CouncilScene extends Phaser.Scene {
         this.tweens.add({ targets: seat.parts, alpha: seat.votes === most ? 1 : 0.28, duration: 420 });
         if (seat.votes === most) seat.face?.setMood('nervous');
       }
-      this.tweens.add({ targets: this.cameras.main, zoom: VIEW.scale * 1.05, scrollX: 19, scrollY: 8, duration: pause, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: this.cameras.main, zoom: VIEW.scale * 1.05, scrollX: 19 - sideMargin() / 1.05, scrollY: 8, duration: pause, ease: 'Sine.easeInOut' });
       this.time.delayedCall(pause, () => {
         for (const seat of this.seats.values()) this.tweens.add({ targets: seat.parts, alpha: 1, duration: 200 });
-        this.tweens.add({ targets: this.cameras.main, zoom: VIEW.scale, scrollX: 0, scrollY: 0, duration: 260, ease: 'Back.easeOut' });
+        this.tweens.add({ targets: this.cameras.main, zoom: VIEW.scale, scrollX: -sideMargin(), scrollY: 0, duration: 260, ease: 'Back.easeOut' });
       });
     });
 
@@ -389,7 +390,7 @@ export class CouncilScene extends Phaser.Scene {
     const npc = this.run.npc(id);
     this.run.notebook.councils.push({ day: this.run.day, eliminatedId: id, ballots: result.ballots });
 
-    const shade = this.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x050108, 0).setOrigin(0).setDepth(20).setInteractive();
+    const shade = this.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x050108, 0).setOrigin(0).setDepth(20).setInteractive();
     this.tweens.add({ targets: shade, fillAlpha: 0.9, duration: 500 });
     const beat = this.time.addEvent({ delay: 720, repeat: 3, startAt: 500, callback: () => audio.heartbeat() });
 

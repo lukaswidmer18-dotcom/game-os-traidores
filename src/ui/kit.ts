@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { FONT, UI, VIEW } from '../design/constants';
+import { onMargin } from '../design/screen';
 import { audio } from '../systems/AudioSystem';
 
 /** Peças de interface compartilhadas: um só jeito de fazer texto, painel e botão. */
@@ -86,14 +87,15 @@ export function button(
 
 /**
  * O canvas tem o dobro da resolução lógica (texto nítido em tela cheia).
- * Cada cena desenha em 800x560 e a câmera amplia.
+ * Cada cena desenha em 800x560, ao centro, e a câmera amplia e mostra as margens.
  */
 export function useLogicalView(cam: Phaser.Cameras.Scene2D.Camera): void {
-  cam.setOrigin(0, 0).setZoom(VIEW.scale).setScroll(0, 0);
+  cam.setOrigin(0, 0).setZoom(VIEW.scale);
+  onMargin(cam.scene, (margin) => cam.setScroll(-margin, 0));
 }
 
 /** Vinheta suave de tela cheia. */
-export function vignette(scene: Phaser.Scene, color = '4,2,10', strength = 0.75): Phaser.GameObjects.Image {
+export function vignette(scene: Phaser.Scene, color = '4,2,10', strength = 0.75, height: number = VIEW.h): Phaser.GameObjects.Image {
   const key = `vignette-${color}-${strength}`;
   if (!scene.textures.exists(key)) {
     const canvas = scene.textures.createCanvas(key, 200, 140)!;
@@ -105,7 +107,9 @@ export function vignette(scene: Phaser.Scene, color = '4,2,10', strength = 0.75)
     canvas.refresh();
     canvas.setFilter(Phaser.Textures.FilterMode.LINEAR);
   }
-  return scene.add.image(0, 0, key).setOrigin(0).setDisplaySize(VIEW.w, VIEW.h);
+  const image = scene.add.image(0, 0, key).setOrigin(0);
+  onMargin(scene, (margin) => image.active && image.setPosition(-margin, 0).setDisplaySize(VIEW.w + margin * 2, height));
+  return image;
 }
 
 /** Escreve letra a letra, com a "voz" de quem fala. Chamar skip() mostra tudo. */

@@ -35,10 +35,10 @@ export function feels(run: RunState, npcId: string): 'grateful' | 'hurt' | null 
 }
 
 /** Fecha o Conselho: quem ficou lembra o que o jogador fez ali. */
-export function rememberCouncil(run: RunState, { accusedId, defendedId, votedId, outId }: { accusedId?: string; defendedId?: string; votedId: string; outId: string }): void {
+export function rememberCouncil(run: RunState, { accusedId, defendedId, votedId, outId }: { accusedId?: string; defendedId?: string; votedId: string | null; outId: string }): void {
   if (accusedId && accusedId !== outId) remember(run, accusedId, 'accused');
   if (defendedId && defendedId !== outId) remember(run, defendedId, 'defended');
-  if (votedId !== outId && votedId !== accusedId) remember(run, votedId, 'voted');
+  if (votedId !== null && votedId !== outId && votedId !== accusedId) remember(run, votedId, 'voted');
   // Quem amava um inocente condenado não perdoa quem ajudou a condenar
   const relation = run.relationOf(outId);
   if (votedId === outId && run.npc(outId)?.role === 'faithful' && relation && !isHostile(relation.bond)) remember(run, partnerIn(relation, outId), 'condemned', outId);

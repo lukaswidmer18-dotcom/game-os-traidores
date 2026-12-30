@@ -4,6 +4,7 @@ import { ALIBI_LINES, GREETINGS, NOTHING_SEEN } from '../src/data/dialogues';
 import { CRIME_ORDER, CRIMES } from '../src/data/crimes';
 import { findConflicts } from '../src/systems/CaseFile';
 import { ALLIANCE_TRUST, ask, pendingConfidence, replyTo, verifyStory } from '../src/systems/InterrogationSystem';
+import { hasProof, keepSilent } from '../src/systems/CouncilSystem';
 import { computeVotes, Table } from '../src/systems/VoteSystem';
 import { catchRisk, finishNight, nightRisk, planNight, resolveNight } from '../src/systems/NightSystem';
 import { RunState } from '../src/systems/RunState';
@@ -1028,5 +1029,60 @@ describe('a segunda campanha', () => {
       expect(value).toBeGreaterThan(0.5);
       expect(value).toBeLessThan(0.95);
     }
+  });
+});
+
+describe('ficar em silêncio no Conselho', () => {
+  it('ninguém vota pelo jogador, e a mesa ainda elimina alguém', () => {
+    for (const seed of SEEDS.slice(0, 80)) {
+      for (const role of ['investigator', 'traitor'] as const) {
+        const run = new RunState(role, { seed });
+        const replies = keepSilent(run);
+        const { ballots, eliminatedId } = computeVotes(run, null);
+        expect(ballots).toHaveLength(run.aliveNPCs.length);
+        expect(ballots.some((b) => b.voterId === 'player')).toBe(false);
+        expect(eliminatedId).toBeTruthy();
+        for (const r of replies) expect(r.text).not.toMatch(/undefined|\{|\}/);
+      }
+    }
+  });
+
+  it('calar sem provas quase não custa; calar com provas, ou de novo, custa mais', () => {
+    const drop = (setup: (run: RunState) => void) => {
+      const run = new RunState('investigator', { seed: 21 });
+      setup(run);
+      const id = run.aliveNPCs[0].id;
+      const before = run.trustSystem.getTrust(id);
+      keepSilent(run);
+      return before - run.trustSystem.getTrust(id);
+    };
+    const honest = drop((run) => expect(hasProof(run)).toBe(false));
+    const hiding = drop((run) => {
+      run.notebook.hushed.push({ npcId: run.aliveNPCs[1].id, day: 1 } as never);
+      expect(hasProof(run)).toBe(true);
+    });
+    const again = drop((run) => run.notebook.councils.push({ day: 1, eliminatedId: 'x', ballots: [], silent: true }));
+    expect(honest).toBeLessThanOrEqual(1);
+    expect(hiding).toBeGreaterThan(honest);
+    expect(again).toBeGreaterThan(hiding);
+  });
+
+  it('o silêncio sobrevive ao salvamento e não conta como voto errado', () => {
+    const { run } = play(5, 'detective', 'investigator', new RunState('investigator', { seed: 5 }), true, true, 'always');
+    expect(run.stats.rightVotes + run.stats.wrongVotes).toBe(0);
+    expect(RunState.fromJSON(JSON.stringify(run)).notebook.councils[0].silent).toBe(true);
+  });
+
+  it('é uma saída honesta, nunca a melhor estratégia', () => {
+    const rate = (hush: 'never' | 'noProof' | 'always') => {
+      let wins = 0;
+      for (let seed = 1; seed <= 600; seed++) if (play(seed, 'detective', 'investigator', new RunState('investigator', { seed }), true, true, hush).won) wins++;
+      return wins / 600;
+    };
+    const [never, noProof, always] = [rate('never'), rate('noProof'), rate('always')];
+    const gossip = (hush: 'never' | 'noProof') => { let w = 0; for (let s = 1; s <= 600; s++) if (play(s, 'gossip', 'investigator', new RunState('investigator', { seed: s }), true, true, hush).won) w++; return w / 600; };
+    console.info('silêncio', never, noProof, always, 'sem investigar', gossip('never'), gossip('noProof'));
+    expect(Math.abs(never - noProof)).toBeLessThan(0.05);
+    expect(always).toBeLessThan(never - 0.15);
   });
 });

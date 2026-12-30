@@ -51,3 +51,15 @@ export const INTERRUPT = {
   deflect: 'Antes de mim, olhem para {nome}.',
   calm: 'Pode perguntar. Eu não tenho pressa.',
 };
+
+/** Quando o jogador escolhe não acusar ninguém. A mesa repara, e alguém sempre preenche o silêncio. */
+export const SILENCE = {
+  /** Primeira vez, e o Livro está vazio. */
+  honest: ['Pelo menos alguém aqui admite que não sabe.', 'Prefiro o seu silêncio a um nome jogado na mesa.'],
+  /** O Livro tinha o que mostrar. */
+  hiding: ['Você passou o dia fazendo perguntas. E agora não tem nada a dizer?', 'Você anotou o dia inteiro. Leia para nós. Não? Está bem.'],
+  /** Não é a primeira vez. */
+  again: ['De novo, nada? Isso já é uma resposta.', 'Quem se cala duas vezes está escolhendo um lado.'],
+  /** Alguém não aguenta e fala de si. */
+  fills: ['Ninguém vai falar? Falo eu. Eu estava {onde}, {com}.', 'Não aguento esse silêncio. Eu estava {onde}, {com}. Pronto.'],
+};

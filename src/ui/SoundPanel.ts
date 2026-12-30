@@ -4,10 +4,10 @@ import { UI, VIEW, WIDE } from '../design/constants';
 import { audio, Channel } from '../systems/AudioSystem';
 import { button, heading, label, panel } from './kit';
 
-const ROWS: Array<[Channel, string]> = [['music', 'Música'], ['sfx', 'Efeitos e vozes'], ['ambience', 'Ambiente']];
+const ROWS: Array<[Channel, string]> = [['music', 'Música'], ['voice', 'Vozes'], ['sfx', 'Efeitos'], ['ambience', 'Chuva e casa']];
 const TRACK = 210;
 
-/** Três volumes e um botão de silêncio. As setas também ajustam. */
+/** Quatro volumes e um botão de silêncio. */
 export class SoundPanel {
   private root: Phaser.GameObjects.Container | null = null;
 
@@ -34,14 +34,14 @@ export class SoundPanel {
 
   private open(): void {
     const { scene } = this;
-    const [x, y, w, h] = [VIEW.w / 2 - 210, 130, 420, 270];
+    const [x, y, w, h] = [VIEW.w / 2 - 210, 120, 420, 306];
     const shade = scene.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x05020a, 0.6).setOrigin(0).setInteractive();
     shade.on('pointerdown', () => this.close());
     const frame = scene.add.rectangle(x, y, w, h, 0, 0).setOrigin(0).setInteractive();
     const parts: Phaser.GameObjects.GameObject[] = [shade, frame, panel(scene, x, y, w, h, 1), heading(scene, x + 24, y + 14, 'Som', 28)];
 
     ROWS.forEach(([channel, name], i) => {
-      const rowY = y + 82 + i * 42;
+      const rowY = y + 80 + i * 41;
       const left = x + 168;
       const fill = scene.add.rectangle(left, rowY, 0, 6, UI.brass).setOrigin(0, 0.5);
       const knob = scene.add.circle(left, rowY, 9, 0xf0cd84).setStrokeStyle(2, 0x2a1a30);
@@ -56,7 +56,7 @@ export class SoundPanel {
       const zone = scene.add.rectangle(left - 12, rowY, TRACK + 24, 36, 0, 0).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
       zone.on('pointerdown', set);
       zone.on('pointermove', (p: Phaser.Input.Pointer) => p.isDown && set(p));
-      zone.on('pointerup', () => channel === 'sfx' && audio.chime());
+      zone.on('pointerup', () => (channel === 'sfx' ? audio.chime() : channel === 'voice' && [0, 90, 200].forEach((ms) => scene.time.delayedCall(ms, () => audio.voice(250)))));
       parts.push(
         label(scene, x + 24, rowY, name, { size: 17 }).setOrigin(0, 0.5),
         scene.add.rectangle(left, rowY, TRACK, 6, 0x3d2c42).setOrigin(0, 0.5), fill, knob, zone,

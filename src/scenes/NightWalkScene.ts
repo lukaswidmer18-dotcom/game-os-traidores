@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { houseEmitters } from '../world/emitters';
 import { ensureCharacterArt } from '../assets/characterArt';
 import { ensureFurniture } from '../assets/furnitureArt';
 import { ensurePortraits } from '../assets/portraits';
@@ -141,6 +142,7 @@ export class NightWalkScene extends Phaser.Scene {
     keys.on('keydown-SPACE', () => this.act());
     keys.on('keydown-L', () => this.toggleLamp());
     audio.startAmbient('night');
+    audio.setEmitters(houseEmitters());
     audio.setTension(0.2);
     cam.fadeIn(900, 3, 1, 8);
     this.say(this.opening(), 6200);

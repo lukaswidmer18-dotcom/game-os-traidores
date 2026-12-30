@@ -44,7 +44,8 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Cômodo novo: entra em `ROOMS`, `WINGS` e `LAYOUT`, em `rooms.ts` (nome e preposição), no piso e no papel de parede. A porta vai declarada dos dois lados.
 - Crime novo troca uma das pistas da véspera por outra de mesmo valor; os testes medem se ficou fácil ou difícil demais.
 - Capítulo novo da campanha: só dados em `data/campaign.ts`. Se precisar de regra nova, acrescente em `systems/rules.ts` com padrão neutro, para o jogo avulso não mudar.
-- Som novo: receita em `audio/samples.ts`, sem arquivos de áudio.
+- Som novo: receita em `audio/samples.ts`, sem arquivos de áudio, e volume em `audio/mix.ts`, em decibéis percebidos. Não ajuste volume no `play`: a gravação é medida e corrigida sozinha. `tests/mix.test.ts` acusa o que sobra ou some.
+- O voto do jogador pode ser nulo (silêncio): `vote(null)` não gera cédula dele.
 - As cenas desenham em 800x560 lógicos (`VIEW`); o canvas tem o dobro.
 
 ## Sistemas principais

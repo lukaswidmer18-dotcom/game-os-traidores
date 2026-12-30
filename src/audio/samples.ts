@@ -210,9 +210,10 @@ function gavel(rng: Rng): Wave {
 
 function heartbeat(): Wave {
   const out = silence(0.75);
-  mixIn(out, modal(0.4, [[46, 1, 0.07], [71, 0.4, 0.04]], 0.012));
-  mixIn(out, modal(0.4, [[54, 0.8, 0.055], [82, 0.3, 0.03]], 0.01), 0.24, 0.72);
-  return finish(filter(out, 'low', 170), 0.95, 0.1);
+  // O corpo é grave; a pele, entre 110 e 330 Hz, é o que um alto-falante pequeno consegue tocar
+  mixIn(out, modal(0.4, [[52, 1, 0.07], [112, 0.75, 0.05], [208, 0.5, 0.032], [325, 0.22, 0.018]], 0.007));
+  mixIn(out, modal(0.4, [[60, 0.8, 0.055], [128, 0.65, 0.04], [240, 0.42, 0.026], [360, 0.18, 0.014]], 0.006), 0.24, 0.72);
+  return finish(filter(out, 'low', 520), 0.95, 0.1);
 }
 
 function keys(rng: Rng): Wave {

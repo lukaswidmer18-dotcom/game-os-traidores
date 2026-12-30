@@ -40,7 +40,7 @@ export class Notebook {
   bonds: string[] = [];
   /** Pessoas cujo motivo contra Velhart já se conhece. */
   motives: string[] = [];
-  councils: Array<{ day: number; eliminatedId: string; ballots: Ballot[] }> = [];
+  councils: Array<{ day: number; eliminatedId: string; ballots: Ballot[]; silent?: boolean }> = [];
 
   addClaim(claim: Claim): void {
     const known = this.claims.findIndex((c) => c.npcId === claim.npcId && c.night === claim.night);

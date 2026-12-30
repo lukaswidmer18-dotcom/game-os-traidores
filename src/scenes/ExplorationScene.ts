@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { ensureCharacterArt } from '../assets/characterArt';
 import { ensurePortraits } from '../assets/portraits';
 import { ensureRuntimeTextures, surfaceOf, TEXTURE_KEYS } from '../assets/runtimeTextures';
-import { LAYOUT, RUGS } from '../data/layout';
+import { RUGS } from '../data/layout';
 import { ensureFurniture, furnitureKey } from '../assets/furnitureArt';
 import { g as inflect, nameOf, NPC_DATA, NPCData } from '../data/npcs';
 import { inRoom } from '../data/rooms';
@@ -24,7 +24,7 @@ import { burst, fadeOutTo } from '../design/effects';
 import { Lighting, roomAt } from '../design/Lighting';
 import { NPC } from '../entities/NPC';
 import { Player } from '../entities/Player';
-import { audio, Emitter } from '../systems/AudioSystem';
+import { audio } from '../systems/AudioSystem';
 import { CutscenePlayer, CutsceneStep } from '../systems/CutscenePlayer';
 import { Answer, ask, pendingConfidence, QuestionId, replyTo, verifyStory } from '../systems/InterrogationSystem';
 import { DaySoFar, drawVisit, hearVisit, replyToVisit, Visit, visitDue } from '../systems/Visits';
@@ -37,6 +37,7 @@ import { firstTime, notesFor, saveNotes, saveRun, unlockArchive } from '../syste
 import { DialogueBox } from '../ui/DialogueBox';
 import { HUD } from '../ui/HUD';
 import { InterrogationPanel } from '../ui/InterrogationPanel';
+import { houseEmitters } from '../world/emitters';
 import { Journal, JournalTab } from '../ui/Journal';
 import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
 import { showClash } from '../ui/clash';
@@ -923,10 +924,7 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private placeSounds(): void {
-    const loops: Record<string, Emitter['loop']> = { fireplace: 'fire', stove: 'fire', clock: 'clock', fountain: 'water' };
-    audio.setEmitters(ROOMS.flatMap((room) => (LAYOUT[room.id] ?? [])
-      .filter(([piece]) => loops[piece])
-      .map(([piece, x, y]) => ({ loop: loops[piece], x: room.x + x, y: room.y + y, roomId: room.id }))));
+    audio.setEmitters(houseEmitters());
   }
 
   /** Ouvem-se os passos de quem anda no mesmo cômodo ou logo do outro lado da porta. */

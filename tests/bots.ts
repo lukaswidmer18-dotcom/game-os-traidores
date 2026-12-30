@@ -1,7 +1,7 @@
 import { Rng } from '../src/core/rng';
 import { ask } from '../src/systems/InterrogationSystem';
 import { verifyStory } from '../src/systems/InterrogationSystem';
-import { accuse, alibiOptions, declareAlibi, evidenceAgainst, exposeLooseEvidence, presentProof, PROOFS, replica, runDebate, settleVote, takeMemory, takeSides } from '../src/systems/CouncilSystem';
+import { accuse, alibiOptions, declareAlibi, evidenceAgainst, exposeLooseEvidence, hasProof, keepSilent, presentProof, PROOFS, replica, runDebate, settleVote, takeMemory, takeSides } from '../src/systems/CouncilSystem';
 import { advanceDay, nightRisk, resolveNight } from '../src/systems/NightSystem';
 import { newCampaign, startChapter } from '../src/systems/Campaign';
 import { Difficulty } from '../src/systems/rules';
@@ -106,7 +106,10 @@ function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens
   }
 }
 
-export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed }), visits = true, listens = true): { won: boolean; day: number; run: RunState } {
+/** Quando o robô prefere calar a acusar e votar. */
+export type Hush = 'never' | 'noProof' | 'always';
+
+export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed }), visits = true, listens = true, hush: Hush = 'never'): { won: boolean; day: number; run: RunState } {
   const rng = new Rng(seed ^ 0x5bd1e995);
   const end = (won: boolean) => ({ won, day: run.day, run });
 
@@ -133,7 +136,9 @@ export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', 
         : [...run.aliveNPCs].sort((a, b) => score(b.id) - score(a.id))[0].id;
     }
     const table = new Table(run);
-    if (bot !== 'random') {
+    const silent = hush === 'always' || (hush === 'noProof' && !hasProof(run));
+    if (silent) keepSilent(run);
+    else if (bot !== 'random') {
       const proofs = evidenceAgainst(run, vote).sort((a, b) => b.weight - a.weight).slice(0, PROOFS);
       if (proofs.reduce((sum, p) => sum + p.weight, 0) < 10) accuse(run, vote);
       else {
@@ -142,11 +147,12 @@ export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', 
         if (proofs.length > 1) takeMemory(run, vote);
       }
     }
-    const result = computeVotes(run, vote, table);
-    settleVote(run, vote, result.eliminatedId);
+    const result = computeVotes(run, silent ? null : vote, table);
+    settleVote(run, silent ? null : vote, result.eliminatedId);
+    run.notebook.councils.push({ day: run.day, eliminatedId: result.eliminatedId, ballots: result.ballots, ...(silent ? { silent } : {}) });
     if (result.eliminatedId === 'player') return end(false);
     run.removeNPC(result.eliminatedId);
-    rememberCouncil(run, { accusedId: bot === 'random' ? undefined : vote, votedId: vote, outId: result.eliminatedId });
+    rememberCouncil(run, { accusedId: bot === 'random' || silent ? undefined : vote, votedId: silent ? null : vote, outId: result.eliminatedId });
     if (run.outcome()) return end(run.outcome() === 'victory');
 
     const night = role === 'traitor'

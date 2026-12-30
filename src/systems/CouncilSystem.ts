@@ -1,8 +1,11 @@
-import { nameOf } from '../data/npcs';
+import { joinNames, nameOf } from '../data/npcs';
 import { BOND_DEFENSE, isHostile, partnerIn, TIE_DEFENSE } from '../data/relations';
 import { inRoom } from '../data/rooms';
 import { TRAIT_LABEL } from '../data/traits';
-import { findConflicts } from './CaseFile';
+import {
+  CRACK, DEFENDED, INTERRUPT, LAST_WORD, NO_PROOF_REPLY, PROOF_REPLIES, ProofKind, REPLICA, SIDE,
+} from '../data/council';
+import { findConflicts, reviseStory, secretById } from './CaseFile';
 import { suspectOf } from './InterrogationSystem';
 import { RunState } from './RunState';
 
@@ -19,6 +22,9 @@ export interface Speech {
 export interface Evidence {
   text: string;
   weight: number;
+  kind: ProofKind;
+  /** Quem contradiz, quando a prova é a palavra de alguém. */
+  otherId?: string;
 }
 
 const OPINION_SPEECHES = [
@@ -99,27 +105,28 @@ export function runDebate(run: RunState, count = 3): Speech[] {
 export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
   const out: Evidence[] = [];
   const book = run.notebook;
-  if (book.isExposed(npcId)) out.push({ text: 'Mentiu duas vezes: a segunda versão caiu', weight: 34 });
+  if (book.isExposed(npcId)) out.push({ text: 'Mentiu duas vezes: a segunda versão caiu', weight: 34, kind: 'exposed' });
   if (!book.isCleared(npcId)) {
     for (const c of book.conflictsOf(npcId).slice(0, 2)) {
       const other = nameOf(c.a === npcId ? c.b : c.a);
-      if (c.a === c.b) out.push({ text: `Contradisse a própria história (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 15 });
-      else out.push({ text: `Versão contradita por ${other} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 11 });
+      if (c.a === c.b) out.push({ text: `Contradisse a própria história (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 15, kind: 'self' });
+      else out.push({ text: `Versão contradita por ${other} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 11, kind: 'conflict', otherId: c.a === npcId ? c.b : c.a });
     }
     if (!book.isExposed(npcId) && book.claims.some((c) => c.npcId === npcId && c.revised)) {
-      out.push({ text: 'Mudou a própria história', weight: 10 });
+      out.push({ text: 'Mudou a própria história', weight: 10, kind: 'revised' });
     }
   }
-  if (book.stumbles.some((s) => s.npcId === npcId)) out.push({ text: 'Um relato seu não resistiu à segunda pergunta', weight: 12 });
-  if (out.length > 0 && book.motives.includes(npcId)) out.push({ text: `Tinha motivo: ${run.grudgeOf(npcId).title.toLowerCase()}`, weight: 6 });
+  if (book.stumbles.some((s) => s.npcId === npcId)) out.push({ text: 'Um relato seu não resistiu à segunda pergunta', weight: 12, kind: 'stumble' });
+  if (book.hushed.some((h) => h.npcId === npcId) && !book.isCleared(npcId)) out.push({ text: 'Pediu segredo sobre a própria noite', weight: 11, kind: 'hushed' });
+  if (out.length > 0 && book.motives.includes(npcId)) out.push({ text: `Tinha motivo: ${run.grudgeOf(npcId).title.toLowerCase()}`, weight: 6, kind: 'motive' });
   const traits = run.traits[npcId];
   let physical = 0;
   for (const clue of run.clueSystem.getCollected()) {
-    if (clue.names?.includes(npcId)) out.push({ text: 'Nome citado no pacto da Cripta', weight: 10 });
+    if (clue.names?.includes(npcId)) out.push({ text: 'Nome citado no pacto da Cripta', weight: 10, kind: 'pact' });
     for (const fact of clue.traits) {
       if (traits[fact.kind] !== fact.value || physical >= 3) continue;
       physical++;
-      out.push({ text: `${TRAIT_LABEL[fact.kind][fact.value]}, como o rastro ${inRoom(clue.room)}`, weight: 5 });
+      out.push({ text: `${TRAIT_LABEL[fact.kind][fact.value]}, como o rastro ${inRoom(clue.room)}`, weight: 5, kind: 'trait' });
     }
   }
   return out;
@@ -150,6 +157,159 @@ export function defend(run: RunState, npcId: string): string {
   run.addSuspicion(npcId, -18);
   run.trustSystem.changeTrust(npcId, 12);
   return `Você defende ${nameOf(npcId)}. Um gesto de gratidão discreto, do outro lado da mesa.`;
+}
+
+// --- A mesa responde ---
+
+export interface Reply {
+  speakerId: string;
+  text: string;
+  mood: 'neutral' | 'angry' | 'nervous' | 'sad' | 'smile';
+  /** Para quem a fala aponta, se aponta. */
+  targetId?: string;
+  /** Aviso do caderno. */
+  note?: string;
+}
+
+/** Quem acaba de ser citado responde: nega, devolve ou dá o próprio álibi diante de todos. */
+export function replica(run: RunState, speech: Speech): Reply | null {
+  const target = run.npc(speech.targetId);
+  if (!target || speech.defense || run.isTaken(target.id)) return null;
+  const { rng } = run;
+  const speaker = nameOf(speech.speakerId);
+  const relation = run.relationOf(target.id);
+  const hostile = relation && isHostile(relation.bond) && partnerIn(relation, target.id) === speech.speakerId;
+  const claim = run.lastNight.claims[target.id];
+  if (claim && !run.notebook.claimOf(target.id, claim.night) && rng.chance(0.45)) {
+    run.notebook.addClaim(claim);
+    return {
+      speakerId: target.id, mood: 'nervous', note: `Álibi de ${target.name} no Livro.`,
+      text: rng.pick(REPLICA.alibi).replace('{onde}', inRoom(claim.room)).replace('{com}', claim.with.length > 0 ? `com ${joinNames(claim.with)}` : 'sem companhia'),
+    };
+  }
+  if (hostile || speech.testimony || rng.chance(0.35)) {
+    run.addSuspicion(speech.speakerId, 5);
+    return { speakerId: target.id, targetId: speech.speakerId, mood: 'angry', text: rng.pick(REPLICA.counter).replace('{quem}', speaker) };
+  }
+  run.addSuspicion(target.id, -2);
+  return { speakerId: target.id, mood: 'angry', text: rng.pick(REPLICA.deny) };
+}
+
+export type Interruption = 'proof' | 'agree' | 'shield' | 'deflect' | 'calm';
+/** Quantas vezes o jogador pode cortar o debate por Conselho. */
+export const INTERRUPTIONS = 2;
+
+export function interruptions(run: RunState, speech: Speech): Array<{ id: Interruption; label: string }> {
+  if (speech.targetId === 'player') {
+    return [
+      { id: 'proof', label: INTERRUPT.proof },
+      { id: 'deflect', label: INTERRUPT.deflect.replace('{nome}', nameOf(goat(run, speech.speakerId))) },
+      { id: 'calm', label: INTERRUPT.calm },
+    ];
+  }
+  return [
+    { id: 'proof', label: INTERRUPT.proof },
+    { id: 'agree', label: INTERRUPT.agree },
+    { id: 'shield', label: INTERRUPT.shield.replace('{nome}', nameOf(speech.targetId)) },
+  ];
+}
+
+function goat(run: RunState, exceptId: string): string {
+  return run.getAliveFaithfulNPCs().filter((n) => n.id !== exceptId).sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0]?.id ?? exceptId;
+}
+
+/** Cortar a fala de alguém mexe com os dois lados. Nunca diz quem está certo. */
+export function interrupt(run: RunState, speech: Speech, how: Interruption): Reply {
+  const { speakerId, targetId } = speech;
+  const trust = (id: string, delta: number) => id !== 'player' && run.trustSystem.changeTrust(id, delta);
+  switch (how) {
+    case 'proof':
+      if (speech.testimony) {
+        run.addSuspicion(targetId, 4);
+        return { speakerId, targetId, mood: 'angry', text: 'A minha prova é que eu estava lá. O que mais você quer?', note: 'Sustentou o depoimento.' };
+      }
+      trust(speakerId, -5);
+      run.addSuspicion(targetId, targetId === 'player' ? -6 : -8);
+      run.addSuspicion(speakerId, 4);
+      return { speakerId, mood: 'nervous', text: 'Prova? Eu disse que era uma impressão.', note: `A acusação de ${nameOf(speakerId)} perdeu força.` };
+    case 'agree':
+      trust(targetId, -6);
+      trust(speakerId, 5);
+      run.addSuspicion(targetId, 8);
+      return { speakerId: targetId, mood: 'angry', text: 'Você também? Vou me lembrar disso.', note: `A suspeita sobre ${nameOf(targetId)} cresceu.` };
+    case 'shield':
+      trust(targetId, 8);
+      trust(speakerId, -3);
+      run.addSuspicion(targetId, -7);
+      return { speakerId: targetId, mood: 'smile', text: 'Finalmente. Eu só peço que me deixem terminar uma frase.', note: `${nameOf(targetId)} confia mais em você.` };
+    case 'deflect': {
+      const id = goat(run, speakerId);
+      run.addSuspicion(id, 9);
+      run.changeThreat(2);
+      return { speakerId: id, targetId: 'player', mood: 'angry', text: 'Que conveniente você se lembrar de mim justo agora.', note: `Parte da suspeita foi para ${nameOf(id)}.` };
+    }
+    case 'calm': {
+      const calm = run.trustSystem.getTrust(speakerId) >= 40;
+      run.changeThreat(calm ? -5 : 3);
+      return { speakerId, mood: calm ? 'neutral' : 'angry', text: calm ? 'Está bem. Talvez eu tenha me precipitado.' : 'Essa calma é justamente o que me assusta.', note: calm ? 'Acreditou em você.' : 'Não acreditou em você.' };
+    }
+  }
+}
+
+/** Provas que se pode mostrar numa acusação. */
+export const PROOFS = 3;
+
+/**
+ * Mostra UMA prova à mesa. O acusado responde a ela, e às vezes cede e muda a
+ * história ali mesmo, seja um Fiel com vergonha ou um Traidor sem saída.
+ */
+export function presentProof(run: RunState, npcId: string, proof: Evidence, shown: number): Reply {
+  const npc = run.npc(npcId)!;
+  const force = Math.round(run.level.proof * proof.weight * 1.15);
+  run.addSuspicion(npcId, force);
+  run.trustSystem.changeTrust(npcId, shown === 0 ? -10 : -3);
+  for (const n of run.aliveNPCs) if (n.id !== npcId) run.trustSystem.changeTrust(n.id, Math.round(force / 8));
+
+  const night = run.lastNight;
+  const claim = run.notebook.claimOf(npcId, night.night);
+  const lying = claim && !claim.revised && night.truth[npcId] !== claim.room;
+  if ((proof.kind === 'conflict' || proof.kind === 'self' || proof.kind === 'hushed') && lying && !run.isTaken(npcId) && run.rng.chance(npc.role === 'traitor' ? 0.7 - run.level.nerve : 0.4)) {
+    const { claim: revised, verification } = reviseStory(run.rng, night, npc, run.keepers);
+    run.notebook.addClaim(revised);
+    run.notebook.verifications.push(verification);
+    return {
+      speakerId: npcId, mood: 'nervous', text: CRACK.replace('{confissao}', secretById(verification.secretId).confession),
+      note: `Mudou a história diante de todos. Amanhã, verifique ${inRoom(verification.room)}.`,
+    };
+  }
+  if (run.isTaken(npcId)) return { speakerId: npcId, mood: 'neutral', text: 'A noite está agradável.' };
+  return { speakerId: npcId, mood: 'angry', text: run.rng.pick(PROOF_REPLIES[proof.kind]).replace('{outro}', proof.otherId ? nameOf(proof.otherId) : '') };
+}
+
+/** Quem tem história com o acusado não fica calado. Uma vez por acusação. */
+export function takeSides(run: RunState, npcId: string): Reply | null {
+  const relation = run.relationOf(npcId);
+  const other = relation && partnerIn(relation, npcId);
+  if (!relation || !other || !run.isAlive(other) || run.isTaken(other) || !run.rng.chance(0.6)) return null;
+  run.notebook.learnBond(relation.a, relation.b);
+  const hostile = isHostile(relation.bond);
+  run.addSuspicion(npcId, hostile ? 6 : -6);
+  return { speakerId: other, targetId: npcId, mood: hostile ? 'angry' : 'sad', text: run.rng.pick(hostile ? SIDE.rival : SIDE.friend) };
+}
+
+export function answerNoProof(run: RunState, npcId: string): Reply {
+  return { speakerId: npcId, mood: 'angry', text: run.isTaken(npcId) ? 'A noite está agradável.' : run.rng.pick(NO_PROOF_REPLY) };
+}
+
+export function answerDefense(run: RunState, npcId: string): Reply {
+  return { speakerId: npcId, mood: 'smile', text: run.isTaken(npcId) ? 'A noite está agradável.' : run.rng.pick(DEFENDED) };
+}
+
+/** O nome mais citado fala antes de os votos se abrirem. Pode salvar um voto apertado. */
+export function lastWord(run: RunState, npcId: string): Reply | null {
+  if (npcId === 'player' || run.isTaken(npcId)) return null;
+  run.addSuspicion(npcId, -4);
+  return { speakerId: npcId, mood: 'sad', text: run.rng.pick(LAST_WORD) };
 }
 
 /** Depois da revelação, quem acertou ganha crédito e quem errou perde. */

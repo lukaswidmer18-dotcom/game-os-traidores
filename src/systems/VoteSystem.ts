@@ -8,52 +8,102 @@ export interface VoteResult {
   counts: Record<string, number>;
 }
 
-/**
- * Votação do Conselho.
- * - Aliado Fiel acompanha você; outros Fiéis podem acompanhar conforme a
- *   confiança, senão votam ponderado pela suspeita pública.
- * - Traidores empurram juntos o Fiel mais suspeito. Se o parceiro já está perdido, às
- *   vezes o entrega para parecer inocente: um voto contra um Traidor não limpa
- *   ninguém por completo.
- */
-export function computeVotes(run: RunState, playerVote: string): VoteResult {
-  const ballots: Ballot[] = [{ voterId: 'player', targetId: playerVote }];
-  const top = [...run.aliveNPCs].sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0];
+interface Temper {
+  /** Simpatia fixa por cada nome neste Conselho. */
+  taste: Record<string, number>;
+  /** Abaixo da confiança, acompanha o jogador. */
+  follow: number;
+  /** Sorte de entregar o parceiro perdido. */
+  betray: number;
+  /** Traidor que anuncia um nome e vota noutro. */
+  mask: boolean;
+  /** Voto ao acaso de quem a casa tomou. */
+  blank: number;
+}
 
-  for (const voter of run.rng.shuffle(run.aliveNPCs)) {
-    const targetId = voter.role === 'traitor' ? traitorVote(run, voter, top) : faithfulVote(run, voter, playerVote);
-    ballots.push({ voterId: voter.id, targetId });
+/**
+ * A mesa durante um Conselho: em quem cada um pensa em votar AGORA. A opinião
+ * sai da suspeita pública, dos laços e de um gosto sorteado uma vez; por isso
+ * ela muda na hora quando uma prova pesa, e só então.
+ *
+ * O gosto é 1/Exp(1): escolher o maior produto equivale a sortear cada nome
+ * na proporção do seu peso, sem que a opinião pule a cada consulta.
+ */
+export class Table {
+  private readonly tempers: Record<string, Temper> = {};
+  private readonly order: string[];
+
+  constructor(private readonly run: RunState) {
+    const { rng } = run;
+    this.order = rng.shuffle(run.aliveNPCs).map((n) => n.id);
+    const names = [...run.aliveNPCs.map((n) => n.id), 'player'];
+    for (const id of this.order) {
+      const taste: Record<string, number> = {};
+      for (const name of names) taste[name] = 1 / Math.max(1e-6, -Math.log(1 - rng.next()));
+      this.tempers[id] = { taste, follow: rng.next(), betray: rng.next(), mask: rng.chance(0.35), blank: rng.next() };
+    }
   }
 
-  const counts: Record<string, number> = {};
-  for (const { targetId } of ballots) counts[targetId] = (counts[targetId] ?? 0) + 1;
+  /** Em quem a pessoa votaria se o voto fosse agora, sem contar o do jogador. */
+  private mind(voter: NPCData): string {
+    const { run } = this;
+    const temper = this.tempers[voter.id];
+    const others = run.aliveNPCs.filter((n) => n.id !== voter.id).map((n) => n.id);
+    const candidates = run.isPlayerTraitor() ? [...others, 'player'] : others;
+    if (run.isTaken(voter.id)) return candidates[Math.floor(temper.blank * candidates.length)];
+    if (voter.role === 'traitor') {
+      const top = this.ranked(run.aliveNPCs)[0];
+      const partnerLost = top.role === 'traitor' && top.id !== voter.id && run.suspicionOf(top.id) >= 60;
+      // Se o parceiro já está perdido, às vezes o entrega: um voto contra um Traidor não limpa ninguém
+      if (partnerLost && temper.betray < 0.5) return top.id;
+      // Os dois empurram o mesmo nome: o Fiel que o grupo já olha torto
+      return this.ranked(run.getAliveFaithfulNPCs())[0].id;
+    }
+    const weight = (id: string) => Math.pow(Math.max(4, run.suspicionOf(id)), 1.6) * run.bias(voter.id, id) * temper.taste[id];
+    return candidates.reduce((best, id) => (weight(id) > weight(best) ? id : best));
+  }
 
-  const eliminatedId = Object.keys(counts).reduce((best, id) => {
-    if (counts[id] !== counts[best]) return counts[id] > counts[best] ? id : best;
-    return run.suspicionOf(id) > run.suspicionOf(best) ? id : best;
-  });
+  private ranked(people: NPCData[]): NPCData[] {
+    return [...people].sort((a, b) => this.run.suspicionOf(b.id) - this.run.suspicionOf(a.id));
+  }
 
-  return { eliminatedId, ballots, counts };
+  /** O nome que a pessoa deixa transparecer. Nulo para quem a casa tomou. */
+  leaning(voterId: string): string | null {
+    const { run } = this;
+    const voter = run.npc(voterId)!;
+    if (run.isTaken(voterId)) return null;
+    const mind = this.mind(voter);
+    if (voter.role !== 'traitor' || !this.tempers[voterId].mask) return mind;
+    const decoy = this.ranked(run.aliveNPCs).find((n) => n.id !== voterId && n.id !== mind);
+    return decoy?.id ?? mind;
+  }
+
+  leanings(): Record<string, string | null> {
+    return Object.fromEntries(this.run.aliveNPCs.map((n) => [n.id, this.leaning(n.id)]));
+  }
+
+  /** Votos de verdade. Aliado Fiel acompanha o jogador; os outros, conforme a confiança. */
+  vote(playerVote: string): VoteResult {
+    const { run } = this;
+    const ballots: Ballot[] = [{ voterId: 'player', targetId: playerVote }];
+    for (const id of this.order) {
+      const voter = run.npc(id)!;
+      const said = this.leaning(id);
+      const follows = voter.role === 'faithful' && !run.isTaken(id) && playerVote !== id
+        && (run.allies.has(id) || this.tempers[id].follow < run.trustSystem.getTrust(id) / 230);
+      const targetId = follows ? playerVote : this.mind(voter);
+      ballots.push(said !== null && said !== targetId ? { voterId: id, targetId, said } : { voterId: id, targetId });
+    }
+    const counts: Record<string, number> = {};
+    for (const { targetId } of ballots) counts[targetId] = (counts[targetId] ?? 0) + 1;
+    const eliminatedId = Object.keys(counts).reduce((best, id) => {
+      if (counts[id] !== counts[best]) return counts[id] > counts[best] ? id : best;
+      return run.suspicionOf(id) > run.suspicionOf(best) ? id : best;
+    });
+    return { eliminatedId, ballots, counts };
+  }
 }
 
-function candidatesFor(run: RunState, voter: NPCData): string[] {
-  const ids = run.aliveNPCs.filter((n) => n.id !== voter.id).map((n) => n.id);
-  return run.isPlayerTraitor() ? [...ids, 'player'] : ids;
-}
-
-function traitorVote(run: RunState, voter: NPCData, top: NPCData): string {
-  const partnerLost = top.role === 'traitor' && top.id !== voter.id && run.suspicionOf(top.id) >= 60;
-  if (partnerLost && run.rng.chance(0.5)) return top.id;
-  const faithful = run.getAliveFaithfulNPCs();
-  // Os dois empurram o mesmo nome: o Fiel que o grupo já olha torto
-  return [...faithful].sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0].id;
-}
-
-function faithfulVote(run: RunState, voter: NPCData, playerVote: string): string {
-  const candidates = candidatesFor(run, voter);
-  if (run.isTaken(voter.id)) return run.rng.pick(candidates);
-  const canFollow = playerVote !== voter.id;
-  if (canFollow && run.allies.has(voter.id)) return playerVote;
-  if (canFollow && run.rng.chance(run.trustSystem.getTrust(voter.id) / 230)) return playerVote;
-  return run.rng.weighted(candidates, (id) => Math.pow(Math.max(4, run.suspicionOf(id)), 1.6) * run.bias(voter.id, id));
+export function computeVotes(run: RunState, playerVote: string, table = new Table(run)): VoteResult {
+  return table.vote(playerVote);
 }

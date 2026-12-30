@@ -70,7 +70,7 @@ export function drawVisit(run: RunState, day: DaySoFar): Visit | null {
   // Sorteio próprio: o caso é o mesmo, com ou sem visitas
   const rng = new Rng(run.seed ^ (run.day * 0x2545f491) ^ ((day.made + 1) * 0x6a09e667));
   // A segunda visita do dia nem sempre vem
-  if (day.made > 0 && !rng.chance(0.55)) return null;
+  if (day.made > 0 && !rng.chance(0.35)) return null;
   const free = rng.shuffle(run.aliveNPCs.filter((n) =>
     !run.isTaken(n.id) && !day.visitors.includes(n.id) && n.id !== day.last && !pendingConfidence(run, n.id)
     && !(run.isPlayerTraitor() && n.role === 'traitor')));

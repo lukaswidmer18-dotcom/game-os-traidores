@@ -110,12 +110,17 @@ export function explorationNote(run: RunState, at: GuideContext): Note | null {
 /** Bilhete deixado sobre a mesa do Conselho. */
 export function councilNote(run: RunState, picked: boolean): Note | null {
   if (run.day > 1) return null;
-  return picked ? { id: 'vote', text: 'Acusar com provas muda o voto dos outros. Sem provas, vira contra você.', how: 'Acuse ou defenda uma pessoa, uma vez. Depois vote.' }
-    : { id: 'seat', text: 'Eu já errei nesta mesa. Olhe o que você tem antes de escolher um nome.', how: 'Toque num rosto para ver as provas contra ele.' };
+  return picked ? { id: 'vote', text: 'Uma boa prova muda o voto dos outros. Acusar sem provas vira contra você.', how: 'Mostre até três provas, uma por vez, e veja quem muda de ideia. Depois vote.' }
+    : { id: 'seat', text: 'Eu já errei nesta mesa. Olhe o que você tem antes de escolher um nome.', how: 'Toque num rosto para ver as provas. O retrato pequeno é o voto que a pessoa tem em mente.' };
 }
 
 export function nightNote(run: RunState): Note | null {
   return run.day > 1 ? null : { id: 'night', text: 'Alguém pode não descer amanhã. Porta trancada salva você, e só você.', how: 'Nesta primeira noite, nada lhe acontece. Depois, olhe o risco antes de sair.' };
+}
+
+/** A primeira conversa às escondidas. */
+export function listenNote(place: string): Note {
+  return { id: 'listen', text: 'Nem tudo se pergunta. Há coisas que só dizem quando acham que você não está.', how: `Há vozes ${place}. Escute de longe, sem correr: perto demais, notam você.` };
 }
 
 /** Quando alguém procura o jogador pela primeira vez. */

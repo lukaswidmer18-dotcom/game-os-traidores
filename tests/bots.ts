@@ -1,13 +1,14 @@
 import { Rng } from '../src/core/rng';
 import { ask } from '../src/systems/InterrogationSystem';
 import { verifyStory } from '../src/systems/InterrogationSystem';
-import { accuse, alibiOptions, declareAlibi, exposeLooseEvidence, runDebate, settleVote } from '../src/systems/CouncilSystem';
+import { accuse, alibiOptions, declareAlibi, evidenceAgainst, exposeLooseEvidence, presentProof, PROOFS, replica, runDebate, settleVote, takeSides } from '../src/systems/CouncilSystem';
 import { advanceDay, nightRisk, resolveNight } from '../src/systems/NightSystem';
 import { newCampaign, startChapter } from '../src/systems/Campaign';
 import { Difficulty } from '../src/systems/rules';
 import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
+import { Chat, drawChat, overhear } from '../src/systems/Household';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
-import { computeVotes } from '../src/systems/VoteSystem';
+import { computeVotes, Table } from '../src/systems/VoteSystem';
 
 export type Bot = 'random' | 'gossip' | 'detective';
 
@@ -19,6 +20,7 @@ export function deduce(run: RunState, id: string): number {
   let score = 0;
   score += Math.min(2, book.conflictsOf(id).length) * 1.6;
   if (book.claims.some((c) => c.npcId === id && c.revised)) score += 1.5;
+  if (book.hushed.some((h) => h.npcId === id)) score += 1.3;
   if (book.stumbles.some((s) => s.npcId === id)) score += 1.2;
   const traits = run.traits[id];
   for (const clue of run.clueSystem.getCollected()) {
@@ -45,7 +47,14 @@ export function receive(run: RunState, made: number, clue = false): Visit | null
   return visit;
 }
 
-function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean): void {
+/** Escuta uma conversa às escondidas, sem ser notado. */
+export function eavesdrop(run: RunState, made: number): Chat | null {
+  const chat = drawChat(run, made, [], ['hall']);
+  if (chat) overhear(run, chat);
+  return chat;
+}
+
+function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens: boolean): void {
   const npcs = rng.shuffle(run.aliveNPCs);
   let left = run.actionsPerDay;
   if (bot === 'random') return;
@@ -59,9 +68,11 @@ function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean): void {
     left--;
   }
   if (visits) receive(run, 0, true);
+  if (listens) eavesdrop(run, 0);
   for (const n of npcs) {
     if (left <= 0) break;
     if (visits && left === 2) receive(run, 1);
+    if (listens && left === 1) eavesdrop(run, 1);
     if (!run.notebook.claimOf(n.id, run.lastNight.night)) {
       ask(run, n, 'alibi');
       left--;
@@ -82,7 +93,7 @@ function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean): void {
   }
 }
 
-export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed }), visits = true): { won: boolean; day: number; run: RunState } {
+export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed }), visits = true, listens = true): { won: boolean; day: number; run: RunState } {
   const rng = new Rng(seed ^ 0x5bd1e995);
   const end = (won: boolean) => ({ won, day: run.day, run });
 
@@ -97,19 +108,27 @@ export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', 
       const options = alibiOptions(run).map((o) => o.room);
       const taken = new Set(run.notebook.claims.filter((c) => c.night === run.lastNight.night).map((c) => c.room));
       declareAlibi(run, bot === 'detective' ? (options.find((r) => !taken.has(r)) ?? options[0]) : rng.pick(options));
-      runDebate(run);
+      for (const speech of runDebate(run)) replica(run, speech);
       const faithful = run.getAliveFaithfulNPCs();
       vote = bot === 'random' ? rng.pick(faithful).id
         : [...faithful].sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0].id;
     } else {
-      investigate(run, bot, rng, visits);
-      runDebate(run);
+      investigate(run, bot, rng, visits, listens);
+      for (const speech of runDebate(run)) replica(run, speech);
       const score = (id: string) => (bot === 'detective' ? deduce(run, id) : run.suspicionOf(id));
       vote = bot === 'random' ? rng.pick(run.aliveNPCs).id
         : [...run.aliveNPCs].sort((a, b) => score(b.id) - score(a.id))[0].id;
     }
-    if (bot !== 'random') accuse(run, vote);
-    const result = computeVotes(run, vote);
+    const table = new Table(run);
+    if (bot !== 'random') {
+      const proofs = evidenceAgainst(run, vote).sort((a, b) => b.weight - a.weight).slice(0, PROOFS);
+      if (proofs.reduce((sum, p) => sum + p.weight, 0) < 10) accuse(run, vote);
+      else {
+        proofs.forEach((proof, i) => presentProof(run, vote, proof, i));
+        takeSides(run, vote);
+      }
+    }
+    const result = computeVotes(run, vote, table);
     settleVote(run, vote, result.eliminatedId);
     if (result.eliminatedId === 'player') return end(false);
     run.removeNPC(result.eliminatedId);

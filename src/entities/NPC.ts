@@ -42,6 +42,8 @@ export class NPC {
   /** Trechos restantes de uma viagem entre salas (retomada se interrompida). */
   private travelQueue: Array<{ x: number; y: number }> = [];
   private travelDone: (() => void) | null = null;
+  /** Parado onde está, ocupado com alguma coisa. */
+  held = false;
 
   constructor(
     scene: Phaser.Scene, x: number, y: number, data: NPCData,
@@ -131,6 +133,7 @@ export class NPC {
     this.wanderTween?.stop();
     this.wanderTween = null;
 
+    this.held = false;
     this.wanderBounds = newBounds;
     this.travelQueue = [...path];
     this.travelDone = onArrive ?? null;
@@ -167,7 +170,27 @@ export class NPC {
     });
   }
 
+  /** Fica no lugar, virado para (dx, dy), até ser liberado. */
+  hold(dx: number, dy: number): void {
+    this.wanderTimer?.destroy();
+    this.wanderTimer = null;
+    this.held = true;
+    this.stopWalkAnim();
+    this.face(dx, dy);
+  }
+
+  release(): void {
+    this.held = false;
+  }
+
+  /** Dá alguns passos pelo cômodo; quem cuida da rotina o traz de volta. */
+  stroll(): void {
+    this.held = false;
+    this.moveToRandomPoint();
+  }
+
   private scheduleNextWander(): void {
+    if (this.held) return;
     this.wanderTimer = this.scene.time.delayedCall(
       1200 + Math.random() * 3000,
       () => this.moveToRandomPoint(),
@@ -272,7 +295,7 @@ export class NPC {
       this.advanceTravel(); // retoma a viagem interrompida pela conversa
       return;
     }
-    if (!this.wanderBounds) return;
+    if (!this.wanderBounds || this.held) return;
     this.scheduleNextWander();
   }
 

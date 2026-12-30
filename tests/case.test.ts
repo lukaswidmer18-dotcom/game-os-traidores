@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLANTED_TELL } from '../src/data/clues';
+import { ALIBI_LINES, GREETINGS, NOTHING_SEEN } from '../src/data/dialogues';
 import { findConflicts } from '../src/systems/CaseFile';
 import { ALLIANCE_TRUST, ask, verifyStory } from '../src/systems/InterrogationSystem';
 import { computeVotes } from '../src/systems/VoteSystem';
@@ -7,7 +8,7 @@ import { nightRisk, resolveNight } from '../src/systems/NightSystem';
 import { RunState } from '../src/systems/RunState';
 import { MEMORIES } from '../src/cinematics/memories';
 import { MOTIVES } from '../src/data/motives';
-import { nameOf } from '../src/data/npcs';
+import { GUEST_POOL, nameOf, NPC_DATA } from '../src/data/npcs';
 import { confessionOf } from '../src/systems/confession';
 import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS } from '../src/data/world';
 import { NavGrid } from '../src/world/nav';
@@ -57,7 +58,8 @@ describe('o interrogatório não entrega o papel', () => {
   it('o álibi usa as mesmas palavras para Fiéis e Traidores', () => {
     const shapes = { faithful: new Set<string>(), traitor: new Set<string>() };
     for (const run of cases()) {
-      const npc = run.npc('davi')!;
+      const npc = run.npc('davi');
+      if (!npc) continue;
       const { text } = ask(run, npc, 'alibi');
       shapes[npc.role].add(run.lastNight.claims.davi.with.length > 0 ? 'com' : text.split('.')[1]);
     }
@@ -126,7 +128,8 @@ describe('confissões', () => {
   it('todo hóspede tem dois motivos, com pintura própria', () => {
     const run = new RunState('investigator', { seed: 1 });
     for (const m of Object.values(MOTIVES)) for (const gr of m.grudges) expect(MEMORIES[gr.art]).toBeTypeOf('function');
-    expect(Object.keys(MOTIVES).sort()).toEqual(run.roster.map((n) => n.id).sort());
+    expect(run.roster).toHaveLength(8);
+    expect(Object.keys(MOTIVES).sort()).toEqual(GUEST_POOL.map((n) => n.id).sort());
   });
 
   it('cita os fatos da partida e nunca o nome do cúmplice livre', () => {
@@ -229,7 +232,8 @@ describe('motivos e passado do jogador', () => {
   it('Fiéis e Traidores respondem ao motivo com o mesmo texto', () => {
     const said: Record<string, Set<string>> = { faithful: new Set(), traitor: new Set() };
     for (const run of cases()) {
-      const npc = run.npc('otto')!;
+      const npc = run.npc('otto');
+      if (!npc) continue;
       said[npc.role].add(ask(run, npc, 'motive').text);
     }
     expect(said.faithful).toEqual(said.traitor);
@@ -240,6 +244,37 @@ describe('motivos e passado do jogador', () => {
     const guilty = cases().filter((run) => run.npc(run.tie.npcId)!.role === 'traitor').length / SEEDS.length;
     expect(guilty).toBeGreaterThan(0.19);
     expect(guilty).toBeLessThan(0.31);
+  });
+});
+
+describe('elenco', () => {
+  it('senta oito dos doze, todos aparecem, e nenhuma cor de cabelo isola alguém', () => {
+    const seen: Record<string, number> = {};
+    for (const run of cases()) {
+      expect(new Set(run.roster.map((n) => n.id)).size).toBe(8);
+      for (const n of run.roster) seen[n.id] = (seen[n.id] ?? 0) + 1;
+      const hair = run.roster.map((n) => run.traits[n.id].hair);
+      for (const h of new Set(hair)) expect(hair.filter((x) => x === h).length).toBeGreaterThan(1);
+      expect(new Set(hair).size).toBe(3);
+    }
+    expect(Object.keys(seen)).toHaveLength(GUEST_POOL.length);
+    for (const count of Object.values(seen)) expect(count / SEEDS.length).toBeGreaterThan(0.5);
+  });
+
+  it('todo convidado possível tem falas, álibis e cinco saudações', () => {
+    for (const { id } of GUEST_POOL) {
+      expect(GREETINGS[id], id).toHaveLength(5);
+      expect(ALIBI_LINES[id], id).toHaveLength(2);
+      expect(NOTHING_SEEN[id], id).toBeTruthy();
+    }
+  });
+
+  it('a campanha usa sempre os oito da história, e saves antigos ainda abrem', () => {
+    const story = startChapter(newCampaign('rosa'), 3);
+    expect(story.roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+    const { cast, ...old } = JSON.parse(JSON.stringify(new RunState('investigator', { seed: 9, cast: NPC_DATA.map((n) => n.id) })));
+    expect(cast).toHaveLength(8);
+    expect(RunState.fromJSON(JSON.stringify(old)).roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
   });
 });
 

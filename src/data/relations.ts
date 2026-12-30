@@ -1,5 +1,5 @@
 import { Rng } from '../core/rng';
-import { g, nameOf, NPCData, NPC_DATA } from './npcs';
+import { g, guest, nameOf, NPCData } from './npcs';
 
 /**
  * Laços entre hóspedes, sorteados por caso e independentes do papel. Eles
@@ -69,7 +69,7 @@ export function partnerIn(relation: Relation, npcId: string): string {
 
 export function bondLabel(relation: Relation, npcId: string): string {
   const other = nameOf(partnerIn(relation, npcId));
-  const npc = NPC_DATA.find((n) => n.id === npcId)!;
+  const npc = guest(npcId)!;
   return {
     rivals: `Rixa com ${other}`, friends: `Amizade com ${other}`, lovers: `Romance com ${other}`,
     married: `${g(npc, 'Casado', 'Casada')} com ${other}`, divorced: `${g(npc, 'Separado', 'Separada')} de ${other}`,

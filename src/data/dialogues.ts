@@ -58,6 +58,34 @@ export const GREETINGS: Record<string, string[]> = {
     'O protocolo não previa tantos lugares vagos.',
     'O jantar será servido, haja quantos houver para comê-lo.',
   ],
+  amalia: [
+    'Chegue mais perto. Eu não falo alto, e nesta casa isso é uma vantagem.',
+    'Alguém desafinou esta noite. Uma porta, um passo. Eu ouvi.',
+    'Quem mente respira antes da frase. É assim que se começa uma ária, também.',
+    'O silêncio entre nós ficou comprido demais. Repare em quem o enche.',
+    'Última cena. Ninguém pede bis de uma noite destas.',
+  ],
+  inacio: [
+    'Larguei a batina, não o ouvido. Se quiser falar, eu escuto.',
+    'Rezei pelos mortos. Pelos vivos, prefiro fazer perguntas.',
+    'Confissão sem arrependimento é só relatório. Tenho ouvido muitos relatórios.',
+    'Restam poucos, e quase todos já juraram por Deus. É um mau sinal.',
+    'O perdão pode esperar até amanhã. A verdade, não.',
+  ],
+  vicente: [
+    'Fique aí um segundo. Não, nada. A luz estava boa em você.',
+    'Fotografei a mesa do café. Revelei agora há pouco. Falta uma sombra.',
+    'Todo mundo tem um lado que evita mostrar. Eu sempre peço esse.',
+    'Acabou o filme. Daqui em diante vai ter de ser de memória.',
+    'Se eu sair daqui, a primeira página é minha. Se não sair, também.',
+  ],
+  zilda: [
+    'Você dormiu mal. Todos dormiram. Alguns, por motivos melhores.',
+    'Tomei o pulso da casa inteira esta manhã. Falta um.',
+    'Pulso acelerado não prova culpa. Pulso calmo, hoje, me interessa mais.',
+    'Estou contando quem come e quem finge que come.',
+    'Não há mais tempo para observar. É hora de cortar.',
+  ],
 };
 
 /** [sem companhia, com companhia]. A mesma frase serve à verdade e à mentira. */
@@ -69,6 +97,10 @@ export const ALIBI_LINES: Record<string, [string, string]> = {
   cassia: ['"{onde}. Ninguém pode confirmar, e isso não me preocupa."', '"{onde}. {com} estava lá. Pergunte, se minha palavra não basta."'],
   otto: ['"Estava {onde}, sem ninguém. É a verdade, goste ou não."', '"{onde}, com {com}. Ponho a mão no fogo."'],
   rosa: ['"Fiquei {onde}, só eu e os santos."', '"Estava {onde} mais {com}. Ouvimos a casa gemer a noite inteira."'],
+  amalia: ['"{onde}. Cantando para ninguém, bem baixo. É como eu canto agora."', '"{onde}, com {com}. Ouvi cada palavra, até as que não eram para mim."'],
+  inacio: ['"Estava {onde}, a sós com a minha consciência. Ela não serve de testemunha."', '"Estava {onde} com {com}. Falamos pouco. Bastou."'],
+  vicente: ['"{onde}, esperando uma foto que não aconteceu. Só eu e o tripé."', '"{onde}, com {com}. Pena que não bati a foto, resolvia tudo."'],
+  zilda: ['"{onde}. Sozinha. Próxima pergunta."', '"{onde}. Presentes: {com}. É só isso."'],
   tulio: ['"Encontrava-me {onde}, desacompanhado. Lamento não poder ajudar mais."', '"Encontrava-me {onde}, na presença de {com}."'],
 };
 
@@ -80,6 +112,10 @@ export const NOTHING_SEEN: Record<string, string> = {
   cassia: '"Se eu tivesse visto algo, você já saberia."',
   otto: '"Não vi nada. Queria ter visto."',
   rosa: '"Só o vento. E o vento, dessa vez, não disse nome nenhum."',
+  amalia: '"Um rangido, um suspiro. Nada que eu saiba escrever em pauta."',
+  inacio: '"Nada. E eu costumo ouvir até o que não me contam."',
+  vicente: '"Estava escuro demais. Para mim e para a câmera."',
+  zilda: '"Nada observado. Isso também é um dado."',
   tulio: '"Lamento. Nada digno de registro."',
 };
 

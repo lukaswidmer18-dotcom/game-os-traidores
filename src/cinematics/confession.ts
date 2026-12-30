@@ -1,4 +1,4 @@
-import { nameOf, NPC_DATA } from '../data/npcs';
+import { guest, nameOf } from '../data/npcs';
 import { UI, VIEW } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { Beat } from '../systems/confession';
@@ -63,7 +63,7 @@ export function confession(npcId: string, art: string, beats: Beat[]): Shot {
       const hint = label(scene, VIEW.w - 24, VIEW.h - 12, 'E ou toque: continuar', { size: 13, color: UI.dim }).setOrigin(1, 1).setDepth(6);
       scene.tweens.add({ targets: hint, alpha: 0.4, duration: 800, yoyo: true, repeat: -1 });
 
-      const voice = NPC_DATA.find((n) => n.id === npcId)!.voice;
+      const voice = guest(npcId)!.voice;
       const typewriter = new Typewriter(scene, body);
       let index = -1;
       let remembering = false;

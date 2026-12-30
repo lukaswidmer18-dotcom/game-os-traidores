@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { NPC_DATA } from '../data/npcs';
+import { GUEST_POOL } from '../data/npcs';
 
 /**
  * Retratos 48x60 pintados por código: volumes com luz de vela vinda da
@@ -8,7 +8,7 @@ import { NPC_DATA } from '../data/npcs';
  */
 export type Mood = 'neutral' | 'nervous' | 'angry' | 'sad' | 'smile';
 export type Pose = 'open' | 'blink' | 'talk';
-export type HairStyle = 'updo' | 'slick' | 'messy' | 'combed' | 'bob' | 'crop';
+export type HairStyle = 'updo' | 'slick' | 'messy' | 'combed' | 'bob' | 'crop' | 'waves' | 'curls' | 'afro' | 'bald';
 
 export const PORTRAIT_W = 48;
 export const PORTRAIT_H = 60;
@@ -29,7 +29,7 @@ export interface PortraitConfig {
   /** Altura das pálpebras: 1 semicerrado, 2 normal, 3 arregalado. */
   eye: 1 | 2 | 3;
   brow: number;
-  outfit: 'lace' | 'suit' | 'cardigan' | 'vest' | 'choker' | 'braces' | 'apron' | 'butler';
+  outfit: 'lace' | 'suit' | 'cardigan' | 'vest' | 'choker' | 'braces' | 'apron' | 'butler' | 'gown' | 'cassock' | 'scarf' | 'coat';
   moustache?: 'pencil' | 'grey';
   freckles?: boolean;
   wrinkles?: boolean;
@@ -46,6 +46,10 @@ export const PORTRAIT_CONFIGS: Record<string, PortraitConfig> = {
   otto: { skin: 0xdc9a70, hair: 0x9c5428, cloth: 0xdb6446, hairStyle: 'crop', iris: 0x4a6a80, lips: 0xa85648, face: [12.5, 14, 0.12], eye: 2, brow: 2, outfit: 'braces', beard: true },
   rosa: { skin: 0xc88e68, hair: 0xa09eac, cloth: 0x5fb8a0, hairStyle: 'updo', iris: 0x4a3626, lips: 0xa65a54, face: [12, 13, 0.18], eye: 2, brow: 1, outfit: 'apron', wrinkles: true, earrings: 0xd8b24c },
   tulio: { skin: 0xe4b896, hair: 0xb0b0bd, cloth: 0xa6a6cc, hairStyle: 'slick', iris: 0x64748a, lips: 0xa06a60, face: [10, 15, 0.38], eye: 1, brow: 2, outfit: 'butler', moustache: 'grey', wrinkles: true },
+  amalia: { skin: 0xf2c8a8, hair: 0x7a3a24, cloth: 0xb83248, hairStyle: 'waves', iris: 0x5a7a4a, lips: 0xc02c3c, face: [10.5, 13.5, 0.4], eye: 2, brow: 1, outfit: 'gown', lashes: true, earrings: 0xf3ead8 },
+  inacio: { skin: 0xd8a888, hair: 0xa8a4b0, cloth: 0x4a4660, hairStyle: 'bald', iris: 0x5a6a7a, lips: 0x9a6458, face: [11.5, 14.5, 0.22], eye: 1, brow: 2, outfit: 'cassock', wrinkles: true },
+  vicente: { skin: 0xb8805a, hair: 0x6a3c22, cloth: 0x4a94a4, hairStyle: 'curls', iris: 0x6a4a2a, lips: 0x9a5648, face: [10, 14, 0.36], eye: 3, brow: 2, outfit: 'scarf' },
+  zilda: { skin: 0x8a5638, hair: 0x231a22, cloth: 0xd8d0c4, hairStyle: 'afro', iris: 0x3a2418, lips: 0x8a3c3c, face: [10.5, 14, 0.34], eye: 2, brow: 1, outfit: 'coat', glasses: true, lashes: true, earrings: 0xd8b24c },
 };
 
 export function portraitKey(npcId: string, mood: Mood = 'neutral', pose: Pose = 'open'): string {
@@ -53,7 +57,7 @@ export function portraitKey(npcId: string, mood: Mood = 'neutral', pose: Pose = 
 }
 
 export function ensurePortraits(scene: Phaser.Scene): void {
-  for (const npc of NPC_DATA) {
+  for (const npc of GUEST_POOL) {
     for (const mood of MOODS) {
       for (const pose of POSES) {
         const key = portraitKey(npc.id, mood, pose);
@@ -129,6 +133,14 @@ export function paintPortrait(ctx: CanvasRenderingContext2D, cfg: PortraitConfig
     volume((x, y) => (y < 26 ? grown(3, 3)(x, y) : y < 43 && Math.abs(x - cx) <= rx + 3.4 - (y > 40 ? y - 40 : 0)), cfg.hair, cx, 26, rx + 4, 18, strands);
   } else if (cfg.hairStyle === 'messy') {
     volume((x, y) => (y < 26 ? grown(4, 3)(x, y) : y < 45 && Math.abs(x - cx) <= rx + 4 + Math.sin(y * 0.9) * 1.2 - (y > 40 ? (y - 40) * 0.7 : 0)), cfg.hair, cx, 26, rx + 5, 19, strands);
+  } else if (cfg.hairStyle === 'waves') {
+    volume((x, y) => (y < 26 ? grown(3.6, 3)(x, y) : y < 52 && Math.abs(x - cx - Math.sin(y * 0.55) * 1.4) <= rx + 4.4 - (y > 47 ? (y - 47) * 1.4 : 0)), cfg.hair, cx, 28, rx + 5, 22, strands);
+  } else if (cfg.hairStyle === 'afro') {
+    volume((x, y) => Math.hypot((x - cx) / (rx + 6.5), (y - 19) / 15.5) <= 1 + Math.sin(x * 1.7 + y * 1.3) * 0.025, cfg.hair, cx, 19, rx + 7, 16, (x, y) => ((x * 5 + y * 3) % 7 === 0 ? 0.9 : (x * 3 + y * 7) % 5 === 0 ? -0.7 : 0));
+  } else if (cfg.hairStyle === 'curls') {
+    volume((x, y) => y < 27 && Math.hypot((x - cx) / (rx + 3), (y - 19) / 14) <= 1 + Math.sin(x * 1.3) * 0.05, cfg.hair, cx, 19, rx + 4, 14, (x, y) => ((x * 3 + y * 5) % 6 === 0 ? 0.9 : (x + y * 2) % 5 === 0 ? -0.8 : 0));
+  } else if (cfg.hairStyle === 'bald') {
+    volume((x, y) => y > 18 && y < 30 && grown(1.8, 1.6)(x, y), cfg.hair, cx, 24, rx + 2, 9, strands);
   } else {
     volume((x, y) => y < 25 && grown(1.4, 1.6)(x, y), cfg.hair, cx, 20, rx + 2, 14, strands);
   }
@@ -326,6 +338,23 @@ function paintFringe(
     case 'crop':
       paint(cap((x) => 16.5 + (Math.abs(x - cx) > rx - 2 ? 12 : 0) + ((x * 5) % 3) * 0.5));
       break;
+    case 'waves':
+      paint(cap((x) => (x > 27 ? 20 - (35 - x) * 0.35 : 14.5 + Math.pow((27 - x) / 5, 1.7) * 2) + (Math.abs(x - cx) > rx - 2.2 ? 14 : 0), 3));
+      px(18, 12, 6, 1, hair[4]);
+      px(28, 13, 4, 1, hair[4]);
+      break;
+    case 'curls':
+      paint(cap((x) => 16.5 + Math.abs(Math.sin(x * 0.95)) * 3.4 + (Math.abs(x - cx) > rx - 2 ? 8 : 0), 4));
+      for (let i = 0; i < 5; i++) px(15 + i * 4, 11 + (i % 2) * 2, 2, 1, hair[4]);
+      break;
+    case 'afro':
+      paint(cap((x) => 16 + Math.pow(Math.abs(x - cx) / 6, 2) * 1.6 + (x % 2), 4));
+      break;
+    case 'bald':
+      volume((x, y) => y > 19 && y < 31 && head(x, y) && Math.abs(x - cx) > rx - 1.8, cfg.hair, cx, 25, rx + 2, 8, strands);
+      px(19, 15, 5, 2, ramp(cfg.skin)[4]);
+      px(20, 14, 3, 1, ramp(cfg.skin)[4]);
+      break;
   }
   // Sombra do cabelo na testa
   for (let x = 12; x < 37; x++) {
@@ -409,6 +438,41 @@ function paintOutfit(cfg: PortraitConfig, px: Px, shoulders: Mask, cloth: Rgb[],
         px(33 - (y - 46 >> 1), y, 3, 1, shadeWhite);
       }
       px(18, 45, 13, 1, cloth[4]);
+      break;
+    case 'gown': {
+      const skin = ramp(cfg.skin);
+      for (let y = 46; y < 55; y++) {
+        const w = 15 - Math.floor((y - 46) * 1.7);
+        px(cx - w, y, w, 1, skin[3]);
+        px(cx, y, w, 1, skin[2]);
+      }
+      for (let i = 0; i < 9; i++) px(cx - 8 + i * 2, 45 + Math.round(3.4 - Math.abs(i - 4) * 0.85), 1, 1, i < 5 ? white : shadeWhite);
+      px(cx - 1, 50, 3, 3, [214, 176, 96]);
+      px(cx - 1, 50, 1, 1, white);
+      break;
+    }
+    case 'cassock':
+      px(cx - 5, 44, 11, 3, dark);
+      px(cx - 2, 44, 5, 3, white);
+      px(cx + 1, 44, 2, 3, shadeWhite);
+      for (let y = 49; y < 60; y += 3) px(cx, y, 1, 1, cloth[4]);
+      px(cx - 9, 48, 1, 12, cloth[4]);
+      px(cx + 9, 48, 1, 12, cloth[0]);
+      break;
+    case 'scarf':
+      for (let y = 42; y < 49; y++) {
+        const w = 7 + (y - 42) * 0.8;
+        px(Math.round(cx - w), y, Math.round(w), 1, y % 3 ? [214, 158, 74] : [240, 206, 132]);
+        px(cx, y, Math.round(w), 1, y % 3 ? [158, 104, 56] : [192, 142, 80]);
+      }
+      for (let y = 49; y < 60; y++) px(cx - 7, y, 6, 1, y % 3 ? [214, 158, 74] : [240, 206, 132]);
+      for (let y = 50; y < 60; y++) px(36, y, 1, 1, dark);
+      break;
+    case 'coat':
+      lapels(shadeWhite, white, [96, 120, 128]);
+      for (let y = 46; y < 60; y++) px(cx, y, 1, 1, [58, 78, 88]);
+      px(33, 53, 5, 1, shadeWhite);
+      px(35, 50, 1, 4, [150, 36, 54]);
       break;
     case 'butler':
       for (let y = 45; y < 60; y++) for (let x = 0; x < 48; x++) if (shoulders(x, y) && Math.abs(x - cx) > 9) px(x, y, 1, 1, x < 12 ? [74, 66, 96] : dark);

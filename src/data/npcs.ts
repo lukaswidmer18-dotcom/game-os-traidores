@@ -13,7 +13,7 @@ export interface NPCData {
   voice: number;
 }
 
-/** O papel aqui é só o valor inicial: cada partida sorteia os Traidores. */
+/** Os oito da campanha. O papel aqui é só o valor inicial: cada partida sorteia os Traidores. */
 export const NPC_DATA: NPCData[] = [
   {
     id: 'helena', name: 'Helena', gender: 'f', role: 'faithful',
@@ -57,7 +57,39 @@ export const NPC_DATA: NPCData[] = [
   },
 ];
 
-const NAME_BY_ID = new Map(NPC_DATA.map((n) => [n.id, n.name]));
+/** Quem só aparece nos casos avulsos. */
+const NEWCOMERS: NPCData[] = [
+  {
+    id: 'amalia', name: 'Amália', gender: 'f', role: 'faithful',
+    personality: 'Cantora que perdeu a voz. Fala baixo e escuta como ninguém.',
+    trustLevel: 52, color: 0xc84a5a, startRoom: 'hall', voice: 295,
+  },
+  {
+    id: 'inacio', name: 'Inácio', gender: 'm', role: 'faithful',
+    personality: 'Ex-padre. Ouve confissões por hábito e acredita em poucas.',
+    trustLevel: 56, color: 0x55506e, startRoom: 'chapel', voice: 112,
+  },
+  {
+    id: 'vicente', name: 'Vicente', gender: 'm', role: 'faithful',
+    personality: 'Fotógrafo de jornal. Repara na luz antes de reparar nas pessoas.',
+    trustLevel: 54, color: 0x4a9aa8, startRoom: 'greenhouse', voice: 188,
+  },
+  {
+    id: 'zilda', name: 'Zilda', gender: 'f', role: 'faithful',
+    personality: 'Médica de poucas palavras. Pergunta curto e anota as pausas.',
+    trustLevel: 48, color: 0xe6dccb, startRoom: 'library', voice: 235,
+  },
+];
+
+/** Todos que podem ser convidados. Cada caso avulso senta oito à mesa. */
+export const GUEST_POOL: NPCData[] = [...NPC_DATA, ...NEWCOMERS];
+export const TABLE_SIZE = NPC_DATA.length;
+
+export function guest(id: string): NPCData | undefined {
+  return GUEST_POOL.find((n) => n.id === id);
+}
+
+const NAME_BY_ID = new Map(GUEST_POOL.map((n) => [n.id, n.name]));
 
 export function nameOf(id: string): string {
   return id === 'player' ? 'Você' : (NAME_BY_ID.get(id) ?? id);

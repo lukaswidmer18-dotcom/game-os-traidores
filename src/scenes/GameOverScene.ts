@@ -4,6 +4,8 @@ import { g, joinNames, nameOf } from '../data/npcs';
 import { inRoom } from '../data/rooms';
 import { UI, VIEW } from '../design/constants';
 import { defeatDrizzle, fadeOutTo, spawnDust, victoryRain } from '../design/effects';
+import { openingFilm } from '../cinematics/films';
+import { playFilm } from './CinematicScene';
 import { audio } from '../systems/AudioSystem';
 import { claimText } from '../systems/InterrogationSystem';
 import { getRun, RunState, startNewRun } from '../systems/RunState';
@@ -83,7 +85,7 @@ export class GameOverScene extends Phaser.Scene {
         return;
       }
       startNewRun(run.playerRole, { rules: { difficulty: loadDifficulty() } });
-      fadeOutTo(this, 'GameScene');
+      playFilm(this, openingFilm(getRun()), () => fadeOutTo(this, 'GameScene'));
     };
     button(this, 696, 512, 160, 40, run.chapter === null ? 'Novo caso' : 'A história segue', again, { size: run.chapter === null ? 18 : 16, tone: 'gold' });
     this.input.keyboard!.once('keydown-ENTER', again);

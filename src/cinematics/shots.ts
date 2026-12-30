@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { charKey } from '../assets/characterArt';
-import { NPC_DATA } from '../data/npcs';
+import { NPCData } from '../data/npcs';
 import { VIEW } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { heading, label } from '../ui/kit';
@@ -166,8 +166,9 @@ export const arrival: Shot = {
   },
 };
 
-export const dinner: Shot = {
-  caption: 'Oito hóspedes à mesa. Dois deles já sabiam como a noite terminaria.',
+/** Os oito desta noite, cada um com um cartão de lugar. */
+export const dinner = (guests: NPCData[], caption: string): Shot => ({
+  caption,
   duration: 7600,
   build(scene) {
     const wall = layer(scene, 'cine-dining', (ctx, w, h) => {
@@ -188,7 +189,7 @@ export const dinner: Shot = {
       rect(ctx, 0, 100, w, 3, '#2a1512');
     }, 430);
     const line = scene.add.container(0, 0);
-    NPC_DATA.forEach((npc, i) => {
+    guests.forEach((npc, i) => {
       const x = 130 + i * 142;
       const face = new LivePortrait(scene, x, 306, npc.id, 6).setTint(0xffd9b0, 0x9a7a94, 0xc89a80, 0x5a4060);
       line.add(face);
@@ -212,6 +213,13 @@ export const dinner: Shot = {
       tableTop.add(flame);
       scene.tweens.add({ targets: flame, scaleY: 0.72, scaleX: 1.2, x: x + 1.5, duration: 110 + i * 17, yoyo: true, repeat: -1 });
     }
+    guests.forEach((npc, i) => {
+      const x = 150 + i * 142;
+      tableTop.add([
+        scene.add.rectangle(x, 442, 96, 30, 0xfff8ea).setStrokeStyle(3, 0x8a6878),
+        heading(scene, x, 442, npc.name, 21, '#4a2434').setOrigin(0.5).setShadow(0, 0, '#000000', 0),
+      ]);
+    });
     drift(scene, wall, { x: { from: -60, to: -330 } }, 7800);
     drift(scene, line, { x: { from: 40, to: -470 } }, 7800);
     drift(scene, tableTop, { x: { from: 60, to: -540 } }, 7800);
@@ -219,7 +227,7 @@ export const dinner: Shot = {
     // No clarão, todos olham para o mesmo lado
     after(scene, 4300, () => line.each((face: LivePortrait) => face.setMood('nervous')));
   },
-};
+});
 
 export const safe: Shot = {
   caption: 'À meia-noite, alguém abriu o cofre do anfitrião.',

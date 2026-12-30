@@ -1,10 +1,10 @@
 import { randomSeed, Rng } from '../core/rng';
 import { generateHiddenClues, generateNightClues } from '../data/clues';
-import { NPC_DATA, NPCData } from '../data/npcs';
+import { guest, GUEST_POOL, NPC_DATA, NPCData, TABLE_SIZE } from '../data/npcs';
 import { BOND_BIAS, drawRelations, drawTie, partnerIn, Relation, Tie, TIE_BIAS, TIE_TRUST } from '../data/relations';
 import { Grudge, MOTIVES } from '../data/motives';
 import { SECRETS } from '../data/secrets';
-import { assignTraits, Traits } from '../data/traits';
+import { assignTraits, HAIR_BY_NPC, TRAIT_VALUES, Traits } from '../data/traits';
 import { NightRecord, SecretKeeper, simulateNight } from './CaseFile';
 import { ClueSystem } from './ClueSystem';
 import { Notebook } from './Notebook';
@@ -23,6 +23,21 @@ export interface RunOptions {
   chapter?: number;
   /** Campanha: laços e motivos vêm da história, não do caso, e valem do começo ao fim. */
   story?: { seed: number; exId: string };
+  /** Quem está à mesa. Ausente: a campanha usa os oito da história, o avulso sorteia. */
+  cast?: string[];
+}
+
+/**
+ * Oito convidados entre doze. Cada cor de cabelo aparece em ao menos dois
+ * rostos, para uma pista de cabelo nunca valer por um nome.
+ */
+export function drawCast(seed: number): NPCData[] {
+  const rng = new Rng(seed ^ 0x5f356495);
+  for (;;) {
+    const ids = new Set(rng.shuffle(GUEST_POOL).slice(0, TABLE_SIZE).map((n) => n.id));
+    const cast = GUEST_POOL.filter((n) => ids.has(n.id));
+    if (TRAIT_VALUES.hair.every((hair) => cast.filter((n) => HAIR_BY_NPC[n.id] === hair).length >= 2)) return cast;
+  }
 }
 
 /**
@@ -71,12 +86,13 @@ export class RunState {
 
     this.story = options.story;
     const past = this.story?.seed ?? this.seed;
-    this.relations = drawRelations(NPC_DATA.map((n) => n.id), past, this.story?.exId);
+    const cast = options.cast ? options.cast.map((id) => guest(id)!) : this.story ? NPC_DATA : drawCast(this.seed);
+    this.relations = drawRelations(cast.map((n) => n.id), past, this.story?.exId);
     this.tie = this.story ? { npcId: this.story.exId, kind: 'ex' } : drawTie(this.relations, past);
-    const traitorIds = this.rng.shuffle(NPC_DATA).slice(0, this.rules.traitors).map((n) => n.id);
-    this.roster = NPC_DATA.map((n) => ({ ...n, role: traitorIds.includes(n.id) ? 'traitor' : 'faithful' }));
+    const traitorIds = this.rng.shuffle(cast).slice(0, this.rules.traitors).map((n) => n.id);
+    this.roster = cast.map((n) => ({ ...n, role: traitorIds.includes(n.id) ? 'traitor' : 'faithful' }));
     this.aliveNPCs = [...this.roster];
-    this.traits = assignTraits([...NPC_DATA.map((n) => n.id), 'player'], this.rng);
+    this.traits = assignTraits([...cast.map((n) => n.id), 'player'], this.rng);
 
     const faithful = this.roster.filter((n) => n.role === 'faithful');
     this.keepers = [{ npcId: this.rng.pick(faithful).id, secretId: this.rng.pick(SECRETS).id }];
@@ -128,7 +144,7 @@ export class RunState {
 
   /** O que liga esta pessoa a Velhart neste caso. Existe para todos, Fiéis ou não. */
   grudgeOf(npcId: string): Grudge {
-    const pick = new Rng((this.story?.seed ?? this.seed) ^ 0x1b873593 ^ (NPC_DATA.findIndex((n) => n.id === npcId) * 0x9e3779b1));
+    const pick = new Rng((this.story?.seed ?? this.seed) ^ 0x1b873593 ^ (GUEST_POOL.findIndex((n) => n.id === npcId) * 0x9e3779b1));
     return MOTIVES[npcId].grudges[pick.chance(0.5) ? 0 : 1];
   }
 
@@ -240,7 +256,7 @@ export class RunState {
 
   toJSON(): object {
     return {
-      v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, story: this.story, playerRole: this.playerRole, rng: this.rng.getState(),
+      v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, story: this.story, cast: this.roster.map((n) => n.id), playerRole: this.playerRole, rng: this.rng.getState(),
       alive: this.aliveNPCs.map((n) => n.id), nights: this.nights, day: this.day, playerThreat: this.playerThreat,
       allies: [...this.allies], items: [...this.items], openedDoors: [...this.openedDoors], eventLog: this.eventLog,
       stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook },
@@ -251,7 +267,7 @@ export class RunState {
   static fromJSON(raw: string): RunState {
     const data = JSON.parse(raw);
     if (data.v !== 1) throw new Error('Versão de partida salva desconhecida');
-    const run = new RunState(data.playerRole, { seed: data.seed, daily: data.daily, rules: data.rules, chapter: data.chapter, story: data.story });
+    const run = new RunState(data.playerRole, { seed: data.seed, daily: data.daily, rules: data.rules, chapter: data.chapter, story: data.story, cast: data.cast ?? NPC_DATA.map((n) => n.id) });
     run.allies.clear();
     Object.assign(run, { rng: new Rng(data.rng) });
     run.aliveNPCs = run.roster.filter((n) => data.alive.includes(n.id));

@@ -11,7 +11,7 @@ import { UI, VIEW } from '../design/constants';
 import { fadeOutTo } from '../design/effects';
 import { audio } from '../systems/AudioSystem';
 import { DIFFICULTIES, Difficulty, LEVELS } from '../systems/rules';
-import { PlayerRole, resumeRun, RunOptions, startNewRun } from '../systems/RunState';
+import { getRun, PlayerRole, resumeRun, RunOptions, startNewRun } from '../systems/RunState';
 import { loadCampaign, loadCareer, loadDifficulty, loadRun, saveDifficulty } from '../systems/SaveSystem';
 import { button, heading, label, useLogicalView } from '../ui/kit';
 import { SoundPanel } from '../ui/SoundPanel';
@@ -194,7 +194,7 @@ export class BootScene extends Phaser.Scene {
     this.list(238, [
       ...(saved ? [{ text: 'Continuar', hint: `Caso avulso, dia ${saved.day}, no papel de ${saved.isPlayerTraitor() ? 'Traidor' : 'Investigador'}.`, act: () => this.go(() => resumeRun(saved)) }] : []),
       { text: 'Campanha', hint: `${CAMPAIGN_TITLE}\n${where}`, act: () => this.openCampaign() },
-      { text: 'Caso avulso', hint: 'Um mistério novo a cada partida.', act: () => this.showCase() },
+      { text: 'Caso avulso', hint: 'Oito hóspedes entre doze, um mistério novo a cada partida.', act: () => this.showCase() },
       { text: 'Opções', hint: 'Som e controles.', act: () => this.showOptions() },
     ]);
   }
@@ -305,7 +305,7 @@ export class BootScene extends Phaser.Scene {
     if (this.leaving) return;
     this.leaving = true;
     start();
-    if (film) playFilm(this, openingFilm(), () => fadeOutTo(this, 'GameScene'));
+    if (film) playFilm(this, openingFilm(getRun()), () => fadeOutTo(this, 'GameScene'));
     else fadeOutTo(this, 'GameScene');
   }
 }

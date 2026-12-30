@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { NPC_DATA } from '../data/npcs';
+import { GUEST_POOL } from '../data/npcs';
 import { HairStyle, PORTRAIT_CONFIGS } from './portraits';
 
 /**
@@ -39,7 +39,7 @@ export function charKey(id: string, facing: Facing, frame: number): string {
 export function ensureCharacterArt(scene: Phaser.Scene): void {
   const looks: Array<[string, Look]> = [
     ['player', PLAYER_LOOK],
-    ...NPC_DATA.map((n): [string, Look] => [n.id, { ...PORTRAIT_CONFIGS[n.id], skirt: n.gender === 'f' }]),
+    ...GUEST_POOL.map((n): [string, Look] => [n.id, { ...PORTRAIT_CONFIGS[n.id], skirt: n.gender === 'f' }]),
   ];
   for (const [id, look] of looks) {
     for (const facing of FACINGS) {
@@ -172,6 +172,35 @@ function drawCharacter(ctx: CanvasRenderingContext2D, look: Look, facing: Exclud
       px(3, 6 + y, 1, 5, hair);
       px(4, 9 + y, 1, 4, hairDark);
       if (!side) px(15, 9 + y, 1, 4, hairDark);
+      break;
+    case 'waves':
+      px(4, 2 + y, 11, 2, hair);
+      px(3, 5 + y, 2, 12, hair);
+      px(3, 16 + y, 2, 1, hairDark);
+      if (!side) px(15, 5 + y, 2, 12, hair);
+      if (facing === 'up') px(4, 5 + y, 12, 12, hair);
+      break;
+    case 'curls':
+      px(4, 2 + y, 12, 3, hair);
+      px(5, 1 + y, 2, 1, hair);
+      px(8, 1 + y, 2, 1, hairLight);
+      px(12, 1 + y, 2, 1, hair);
+      break;
+    case 'afro':
+      px(3, 1 + y, 14, 6, hair);
+      px(5, y, 10, 1, hair);
+      px(2, 3 + y, 1, 6, hair);
+      px(17, 3 + y, 1, 6, hair);
+      px(6, 1 + y, 4, 1, hairLight);
+      if (facing === 'up') px(3, 6 + y, 14, 6, hair);
+      break;
+    case 'bald':
+      px(5, 3 + y, 10, 4, skin);
+      px(6, 3 + y, 4, 1, tone(look.skin, 1.18));
+      if (facing === 'up') {
+        px(5, 5 + y, 10, 7, skin);
+        px(4, 8 + y, 12, 4, hair);
+      }
       break;
     case 'slick':
       px(6, 2 + y, 8, 1, hair);

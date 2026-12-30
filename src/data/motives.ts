@@ -180,4 +180,80 @@ export const MOTIVES: Record<string, Motive> = {
       },
     ],
   },
+  amalia: {
+    caught: 'Então é assim que se ouve o fim de uma apresentação. Eu não me lembrava.',
+    triumph: 'Vocês prestaram atenção em quem gritava. Ninguém escutou quem falava baixo.',
+    mood: 'sad',
+    grudges: [
+      {
+        title: 'A estreia cancelada', art: 'stage',
+        hint: 'Velhart pagou pela minha estreia. Pergunte por que ninguém assistiu.',
+        memory: ['Velhart patrocinou a minha estreia. Recusei jantar com ele, e o teatro fechou na mesma noite.', 'Cantei para as cadeiras vazias até perder a voz. A ordem de fechar estava no cofre, assinada na sobremesa.'],
+        farewell: 'Hoje eu alcancei a nota. Só vocês ouviram.',
+      },
+      {
+        title: 'Os discos quebrados', art: 'contract',
+        hint: 'Gravei um disco, uma vez. Velhart comprou todas as cópias. Todas.',
+        memory: ['Vendi a ele os direitos da minha voz. O papel dizia para sempre, em letra miúda.', 'Ele mandava quebrar uma matriz por ano, no meu aniversário. Os recibos estavam no cofre.'],
+        farewell: 'Sobrou um disco. Está arranhado. É a coisa mais bonita que eu tenho.',
+      },
+    ],
+  },
+  inacio: {
+    caught: 'Eu me acuso. Conheço bem a fórmula. É estranho estar deste lado.',
+    triumph: 'Vocês me contaram tudo, um por um. É difícil largar certos hábitos.',
+    mood: 'neutral',
+    grudges: [
+      {
+        title: 'O segredo do confessionário', art: 'booth',
+        hint: 'Velhart se confessou comigo, uma vez. É tudo o que posso dizer. Era, pelo menos.',
+        memory: ['Velhart se confessou comigo. A fábrica, os fuzis, tudo. Contou rindo, porque sabia que eu não podia falar.', 'Larguei a batina para poder. Ninguém acreditou num padre sem batina. A minha denúncia estava no cofre, fechada.'],
+        farewell: 'Não peço absolvição. Só queria que alguém, enfim, soubesse.',
+      },
+      {
+        title: 'O recibo das flores', art: 'grave',
+        hint: 'Enterrei gente por culpa desta casa. Mandaram flores. Eram bonitas.',
+        memory: ['Enterrei onze dos que caíram com a ponte. Velhart pagou as flores e pediu recibo.', 'O recibo estava no cofre, ao lado da nota da obra. As flores tinham custado mais que os parafusos.'],
+        farewell: 'Li onze nomes em voz alta. Faltava dizer o dele.',
+      },
+    ],
+  },
+  vicente: {
+    caught: 'Boa foto. Me pegaram de frente, com a luz na cara.',
+    triumph: 'Eu avisei que todo mundo tem um lado que evita mostrar. Ninguém pediu o meu.',
+    mood: 'nervous',
+    grudges: [
+      {
+        title: 'A foto que não saiu', art: 'darkroom',
+        hint: 'Tirei um retrato de Velhart que ele não gostou. Foi há muitos anos, numa noite clara demais.',
+        memory: ['Fotografei Velhart na noite do incêndio, diante da fábrica, com a chave do portão na mão.', 'O jornal era dele. A foto sumiu, e o meu emprego também. O negativo estava no cofre.'],
+        farewell: 'Guardem a câmera. O último filme ainda está dentro.',
+      },
+      {
+        title: 'A mala da irmã', art: 'train',
+        hint: 'Minha irmã trabalhou nesta casa. Parou de escrever numa terça-feira.',
+        memory: ['Minha irmã veio trabalhar aqui e parou de escrever. Disseram que ela tinha pegado o trem.', 'Perguntei em todas as estações da linha. Ninguém a viu. A mala dela estava atrás do cofre.'],
+        farewell: 'Trouxe um retrato dela. Alguém pendure, por favor. Num lugar com luz.',
+      },
+    ],
+  },
+  zilda: {
+    caught: 'Diagnóstico correto. Demorou, mas correto.',
+    triumph: 'Os sintomas estavam todos à vista. Vocês trataram a pessoa errada.',
+    mood: 'neutral',
+    grudges: [
+      {
+        title: 'O inverno do hospital', art: 'ward',
+        hint: 'O hospital da vila era mantido por Velhart. Até um certo inverno.',
+        memory: ['Velhart mantinha o hospital da vila. Cortou o carvão em julho, para fechar as contas.', 'Perdi seis pacientes numa semana, de frio. O memorando estava no cofre. Tinha duas linhas.'],
+        farewell: 'Anotei a hora de cada um. Hoje anotei mais uma e guardei o caderno.',
+      },
+      {
+        title: 'A fórmula engavetada', art: 'contract',
+        hint: 'Entreguei uma pesquisa ao laboratório dele. Ainda espero resposta.',
+        memory: ['Encontrei um remédio para a febre dos mineiros. Assinei com o laboratório de Velhart.', 'Ele engavetou a fórmula, porque o xarope vendia mais. Estava no cofre, com o meu nome riscado.'],
+        farewell: 'A fórmula está no meu bolso. Entreguem a qualquer farmácia. De graça.',
+      },
+    ],
+  },
 };

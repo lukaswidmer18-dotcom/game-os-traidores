@@ -318,7 +318,108 @@ const contract = (ctx: Ctx): void => {
   rect(ctx, 80, 48, 3, 26, W);
 };
 
+/** Plateia vazia vista do palco. */
+const stage = (ctx: Ctx): void => {
+  dither(ctx, 0, 0, 112, 98, ['#2a1712', '#4a2a1e', '#6b3f28']);
+  for (let r = 0; r < 5; r++) for (let i = 0; i < 12 - r; i++) {
+    const x = 4 + r * 4 + i * (9 - r * 0.2);
+    disc(ctx, x + 3, 66 - r * 8, 3, r % 2 ? '#7a4a30' : '#8a5836');
+    rect(ctx, x, 66 - r * 8, 7, 6, r % 2 ? '#5a3424' : '#6b3f28');
+  }
+  rect(ctx, 0, 76, 112, 22, D);
+  rect(ctx, 0, 76, 112, 1, L);
+  for (const s of [0, 1]) for (let x = 0; x < 20; x++) {
+    const h = 78 - Math.abs(Math.sin(x * 0.7)) * 5;
+    rect(ctx, s ? 111 - x : x, 0, 1, h, x % 5 < 2 ? '#8a2c20' : '#5e1c18');
+  }
+  for (let y = 0; y < 84; y++) for (let x = 56 - y * 0.28; x < 56 + y * 0.28; x++) if ((x + y) % 3 < 1) rect(ctx, x, y, 1, 1, P);
+  for (let x = 38; x < 75; x++) rect(ctx, x, 84 - Math.sqrt(1 - ((x - 56) / 19) ** 2) * 3, 1, Math.sqrt(1 - ((x - 56) / 19) ** 2) * 6, W);
+  figure(ctx, 56, 88, 42, D, true);
+  rect(ctx, 46, 66, 7, 2, D);
+  rect(ctx, 60, 66, 7, 2, D);
+};
+
+/** Confessionário: a grade e um perfil do outro lado. */
+const booth = (ctx: Ctx): void => {
+  dither(ctx, 0, 0, 112, 98, ['#3a2018', '#5a3424', '#2a1712']);
+  for (let x = 0; x < 112; x += 14) rect(ctx, x, 0, 1, 98, D);
+  rect(ctx, 26, 10, 60, 66, D);
+  dither(ctx, 29, 13, 54, 60, ['#e6bd7c', '#c89258', '#8a5836']);
+  // Velhart de perfil, sorrindo
+  disc(ctx, 60, 38, 13, D);
+  rect(ctx, 71, 36, 5, 4, D);
+  rect(ctx, 70, 46, 5, 1, '#e6bd7c');
+  rect(ctx, 71, 45, 4, 1, '#e6bd7c');
+  for (let y = 50; y < 73; y++) rect(ctx, 56 - (y - 48) * 0.9, y, 14 + (y - 48) * 1.3, 1, D);
+  ctx.save();
+  for (let i = -6; i < 14; i++) for (let y = 13; y < 73; y++) for (const d of [1, -1]) {
+    const x = 29 + i * 8 + (d > 0 ? y - 13 : 73 - y) * 0.9;
+    if (x >= 29 && x < 83) rect(ctx, x, y, 1, 1, '#4a2c20');
+  }
+  ctx.restore();
+  rect(ctx, 22, 76, 68, 5, L);
+  rect(ctx, 22, 76, 68, 1, P);
+  rect(ctx, 53, 1, 5, 8, L);
+  rect(ctx, 50, 3, 11, 2, L);
+  for (let i = 0; i < 9; i++) disc(ctx, 40 + i * 4, 85 + Math.round(Math.sin(i / 1.3) * 2), 1, P);
+};
+
+/** Quarto escuro: fotos no varal e a única que importa. */
+const darkroom = (ctx: Ctx): void => {
+  dither(ctx, 0, 0, 112, 98, ['#3a1410', '#5e1c18', '#2a0f0c']);
+  glow(ctx, 92, 12, 40, '#c8402c', 0.9);
+  rect(ctx, 87, 4, 10, 7, '#e8705a');
+  for (let x = 0; x < 112; x++) rect(ctx, x, 20 + Math.sin(x / 112 * Math.PI) * 5, 1, 1, L);
+  for (const [x, y, w, h] of [[6, 26, 20, 26], [80, 28, 20, 26]]) {
+    rect(ctx, x, y, w, h, P);
+    dither(ctx, x + 2, y + 2, w - 4, h - 6, ['#8a5836', '#4a2a1e']);
+    rect(ctx, x + w / 2 - 1, y - 4, 2, 6, W);
+  }
+  // Velhart, a fábrica em chamas e a chave
+  rect(ctx, 32, 27, 42, 50, W);
+  dither(ctx, 35, 30, 36, 40, ['#4a2a1e', '#c89258', '#fff0c4']);
+  rect(ctx, 36, 50, 34, 20, D);
+  for (let i = 0; i < 5; i++) for (let y = 0; y < 12 - (i % 2) * 4; y++) rect(ctx, 39 + i * 7 + y * 0.2, 50 - y, 4 - y * 0.3, 1, '#fff0c4');
+  figure(ctx, 53, 70, 30, '#1c0f0c');
+  rect(ctx, 60, 55, 5, 2, W);
+  disc(ctx, 66, 56, 2, W);
+  rect(ctx, 52, 21, 2, 7, W);
+  rect(ctx, 0, 84, 112, 14, D);
+  rect(ctx, 12, 80, 34, 6, L);
+  rect(ctx, 14, 81, 30, 3, '#8a2c20');
+};
+
+/** Enfermaria no inverno: seis leitos e uma lamparina. */
+const ward = (ctx: Ctx): void => {
+  dither(ctx, 0, 0, 112, 98, ['#4a3a30', '#6b5442', '#3a2a22']);
+  for (const x of [10, 44, 78]) {
+    rect(ctx, x, 10, 24, 32, D);
+    dither(ctx, x + 2, 12, 20, 28, ['#8a7a6a', '#c8b89a']);
+    rect(ctx, x + 11, 12, 2, 28, D);
+    rect(ctx, x + 2, 25, 20, 2, D);
+    for (let i = 0; i < 10; i++) rect(ctx, x + 2 + (i * 7) % 20, 13 + (i * 11) % 26, 1, 1, W);
+    for (let i = 0; i < 20; i++) rect(ctx, x + 2 + i, 39 - Math.abs(Math.sin(i / 3)) * 3, 1, 3, W);
+  }
+  rect(ctx, 0, 72, 112, 26, '#2a1c16');
+  for (let i = 0; i < 6; i++) {
+    const x = 2 + i * 19;
+    const y = 58 + (i % 2) * 8;
+    rect(ctx, x, y - 7, 2, 24, D);
+    rect(ctx, x + 14, y - 3, 2, 20, D);
+    rect(ctx, x + 2, y, 13, 7, W);
+    rect(ctx, x + 2, y + 5, 13, 3, '#c8a87c');
+    if (i === 4) {
+      disc(ctx, x + 5, y - 1, 2, L);
+      continue;
+    }
+    rect(ctx, x + 2, y, 13, 1, '#fffaf0');
+  }
+  figure(ctx, 88, 92, 40, D, true);
+  glow(ctx, 76, 74, 16, '#ffd890', 0.9);
+  rect(ctx, 74, 71, 5, 7, W);
+};
+
 export const MEMORIES: Record<string, (ctx: Ctx) => void> = {
   helena: attic, bento: cards, marina: factory, davi: cell, cassia: gate, otto: field, rosa: sickbed, tulio: watch,
-  wedding, grave, train, contract,
+  wedding, grave, train, contract, stage, booth, darkroom, ward,
 };

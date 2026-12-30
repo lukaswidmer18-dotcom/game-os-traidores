@@ -273,7 +273,7 @@ export class CampaignScene extends Phaser.Scene {
     const card = titleCard(ROMAN[this.state.chapter], title, epigraph);
     const film = this.state.chapter > 0 ? [card, narration(pages, story)] : [
       card, narration(pages.slice(0, 2), story), arrival, narration(pages.slice(2), story),
-      { ...dinner, caption: 'Oito hóspedes à mesa. Um deles já sabia como a noite terminaria.' }, safe,
+      dinner(NPC_DATA, 'Oito hóspedes à mesa. Um deles já sabia como a noite terminaria.'), safe,
     ];
     playFilm(this, film, () => fadeOutTo(this, 'GameScene'));
   }

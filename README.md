@@ -1,6 +1,6 @@
 # Entre Fiéis e Traidores
 
-Jogo 2D single-player de dedução social. Você chega à Mansão Velhart com **8 hóspedes — 2 são Traidores, sorteados a cada partida**. Cada noite acontece de verdade: todos estavam em algum cômodo, os culpados mentem sobre isso, e as mentiras colidem com a memória de quem estava lá.
+Jogo 2D single-player de dedução social. Você chega à Mansão Velhart com **8 hóspedes, sorteados entre 12; 2 são Traidores**. Cada noite acontece de verdade: todos estavam em algum cômodo, os culpados mentem sobre isso, e as mentiras colidem com a memória de quem estava lá.
 
 ## Stack
 
@@ -49,6 +49,10 @@ Descubra que cômodo ficou vazio, recolha seus rastros e minta no Conselho. Se u
 ### Casos
 
 Cada partida tem um número. O mesmo número gera o mesmo mistério: abra `?caso=1234` para desafiar alguém, ou jogue o **Caso do Dia**. A partida é salva no início de cada dia.
+
+### Elenco
+
+São doze convidados possíveis e oito cadeiras. Cada caso avulso sorteia quem vem; a campanha usa sempre os oito da história. Hóspede novo: ficha em `data/npcs.ts`, cabelo em `traits.ts`, falas em `dialogues.ts`, dois motivos em `motives.ts`, rosto em `assets/portraits.ts`. Os testes acusam o que faltar.
 
 ### Dificuldade
 
@@ -107,11 +111,11 @@ Duas regras que os testes protegem:
 
 | Robô | Investigador | Traidor |
 |---|---|---|
-| ao acaso | 10,5% | 13,9% |
-| segue boatos | 12,3% | 28,0% |
-| deduz / cuida do álibi | 72,5% | 74,7% |
+| ao acaso | 10,3% | 14,3% |
+| segue boatos | 12,6% | 27,8% |
+| deduz / cuida do álibi | 73,3% | 75,1% |
 
-O robô que deduz vence 81% no Fácil e 65% no Difícil.
+O robô que deduz vence 82% no Fácil e 66% no Difícil.
 
 Os números que controlam isso estão em `CaseFile.ts`, `CouncilSystem.ts` e `NightSystem.ts`. Mudou algum, rode `npm test`.
 

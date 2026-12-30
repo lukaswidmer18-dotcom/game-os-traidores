@@ -5,9 +5,10 @@ import { firstTime } from '../systems/SaveSystem';
 import { confession } from './confession';
 import { arrival, dawn, dinner, exile, fall, murder, safe, Shot } from './shots';
 
-/** A abertura completa toca uma vez; depois, só o crime que abre o caso. */
-export function openingFilm(): Shot[] {
-  return firstTime('abertura') ? [arrival, dinner, safe] : [safe];
+/** A chegada toca uma vez. O jantar, sempre: o elenco muda a cada caso. */
+export function openingFilm(run: RunState): Shot[] {
+  const table = dinner(run.roster, run.isPlayerTraitor() ? 'Oito hóspedes à mesa. Um deles é seu cúmplice.' : 'Oito hóspedes à mesa. Dois deles já sabiam como a noite terminaria.');
+  return [...(firstTime('abertura') ? [arrival] : []), table, safe];
 }
 
 export function nightFilm(saved: boolean): Shot[] {

@@ -38,6 +38,10 @@ export const HAIR_BY_NPC: Record<string, string> = {
   otto: 'castanho',
   rosa: 'grisalho',
   tulio: 'grisalho',
+  amalia: 'castanho',
+  inacio: 'grisalho',
+  vicente: 'castanho',
+  zilda: 'escuro',
   player: 'castanho',
 };
 

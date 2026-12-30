@@ -8,12 +8,17 @@ import { burst, candleFlicker, fadeOutTo, spawnDust } from '../design/effects';
 import { endingFilm, exileFilm } from '../cinematics/films';
 import { playFilm } from './CinematicScene';
 import { audio } from '../systems/AudioSystem';
-import { accuse, alibiOptions, declareAlibi, defend, evidenceAgainst, exposeLooseEvidence, runDebate, settleVote, Speech } from '../systems/CouncilSystem';
+import {
+  accuse, alibiOptions, answerDefense, answerNoProof, declareAlibi, defend, Evidence, evidenceAgainst, exposeLooseEvidence, interrupt, interruptions, INTERRUPTIONS,
+  lastWord, presentProof, PROOFS, replica, Reply, runDebate, settleVote, Speech, takeSides,
+} from '../systems/CouncilSystem';
 import { councilNote } from '../systems/Guide';
 import { notesFor } from '../systems/SaveSystem';
 import { NoteSlip } from '../ui/NoteSlip';
+import { portraitKey } from '../assets/portraits';
+import { NODS, SWITCHES } from '../data/council';
 import { getRun, RunState } from '../systems/RunState';
-import { computeVotes, VoteResult } from '../systems/VoteSystem';
+import { Table, VoteResult } from '../systems/VoteSystem';
 import { Journal } from '../ui/Journal';
 import { showClash } from '../ui/clash';
 import { LivePortrait } from '../ui/LivePortrait';
@@ -49,6 +54,14 @@ export class CouncilScene extends Phaser.Scene {
   private speaker = '';
   private spoke = false;
   private voting = false;
+  private table!: Table;
+  /** Em quem cada um pensava em votar na última olhada. */
+  private minds: Record<string, string | null> = {};
+  private tokens = new Map<string, Phaser.GameObjects.Container>();
+  private words = INTERRUPTIONS;
+  /** Acusação em curso: contra quem, e quais provas já foram à mesa. */
+  private case: { id: string; shown: string[] } | null = null;
+  private picks: Array<() => void> = [];
   private slip: NoteSlip | null = null;
 
   constructor() {
@@ -63,6 +76,11 @@ export class CouncilScene extends Phaser.Scene {
     this.selected = null;
     this.spoke = false;
     this.voting = false;
+    this.minds = {};
+    this.tokens.clear();
+    this.words = INTERRUPTIONS;
+    this.case = null;
+    this.picks = [];
     ensurePortraits(this);
     useLogicalView(this.cameras.main);
     audio.startAmbient('council');
@@ -82,6 +100,7 @@ export class CouncilScene extends Phaser.Scene {
     keys.on('keydown-ESC', () => this.journal.close());
     keys.on('keydown-E', () => this.advance());
     keys.on('keydown-SPACE', () => this.advance());
+    ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'].forEach((key, i) => keys.on(`keydown-${key}`, () => !this.journal.isVisible() && this.picks[i]?.()));
 
     this.time.delayedCall(500, () => (this.run.isPlayerTraitor() ? this.askForAlibi() : this.debate()));
   }
@@ -178,6 +197,7 @@ export class CouncilScene extends Phaser.Scene {
     this.typewriter = null;
     this.dock.removeAll(true);
     this.next = null;
+    this.picks = [];
   }
 
   private put<T extends Phaser.GameObjects.GameObject>(object: T): T {
@@ -186,7 +206,7 @@ export class CouncilScene extends Phaser.Scene {
   }
 
   /** Fala em destaque; E, espaço ou toque avança. */
-  private say(who: string, text: string, voice: number | undefined, then: () => void, color: string = UI.gold): void {
+  private say(who: string, text: string, voice: number | undefined, then: () => void, color: string = UI.gold, extra?: { label: string; act: () => void }): void {
     this.clearDock();
     this.put(heading(this, DOCK.x + 20, DOCK.y + 10, who, 22, color));
     const body = this.put(label(this, DOCK.x + 20, DOCK.y + 44, '', { size: 18, wrap: DOCK.w - 190 }));
@@ -195,6 +215,10 @@ export class CouncilScene extends Phaser.Scene {
     face?.setTalking(true);
     this.typewriter.play(text, voice, () => face?.active && face.setTalking(false));
     this.put(button(this, DOCK.x + DOCK.w - 84, DOCK.y + DOCK.h - 30, 136, 32, 'Continuar [E]', () => this.advance(), { size: 15 }).root);
+    if (extra) {
+      this.put(button(this, DOCK.x + DOCK.w - 84, DOCK.y + 28, 136, 32, extra.label, extra.act, { size: 15, tone: 'gold' }).root);
+      this.picks = [extra.act];
+    }
     this.next = then;
   }
 
@@ -232,12 +256,12 @@ export class CouncilScene extends Phaser.Scene {
   // --- Ato 2: debate ---
 
   private debate(): void {
+    this.table = new Table(this.run);
+    this.readTheRoom();
     const speeches = runDebate(this.run);
+    this.readTheRoom();
     const play = (i: number) => {
-      this.lines.clear();
-      this.styleSeats();
-      this.speaker = '';
-      for (const seat of this.seats.values()) seat.face?.setMood('neutral');
+      this.calm();
       if (i >= speeches.length) {
         this.playerTurn();
         return;
@@ -248,7 +272,8 @@ export class CouncilScene extends Phaser.Scene {
       this.speaker = speech.speakerId;
       this.seats.get(speech.speakerId)?.face?.setMood(speech.testimony ? 'angry' : 'neutral');
       this.seats.get(speech.targetId)?.face?.setMood(speech.defense ? 'smile' : 'nervous');
-      const speak = () => this.say(speech.testimony ? `${speaker.name} (depoimento)` : speaker.name, `"${speech.text}"`, speaker.voice, () => play(i + 1));
+      const speak = () => this.say(speech.testimony ? `${speaker.name} (depoimento)` : speaker.name, `"${speech.text}"`, speaker.voice, () => this.answerBack(speech, () => play(i + 1)), UI.gold,
+        this.words > 0 && !speech.defense ? { label: `Interromper (${this.words})`, act: () => this.cutIn(speech, () => play(i + 1)) } : undefined);
       if (!speech.testimony) {
         speak();
         return;
@@ -260,6 +285,95 @@ export class CouncilScene extends Phaser.Scene {
       this.time.delayedCall(conflict ? 2050 : 0, speak);
     };
     play(0);
+  }
+
+  private calm(): void {
+    this.lines.clear();
+    this.styleSeats();
+    this.speaker = '';
+    for (const seat of this.seats.values()) seat.face?.setMood('neutral');
+  }
+
+  /** Quem foi citado responde na hora. */
+  private answerBack(speech: Speech, then: () => void): void {
+    const reply = replica(this.run, speech);
+    if (reply) this.hear(reply, then);
+    else then();
+  }
+
+  /** O jogador corta o debate. São poucas vezes por Conselho. */
+  private cutIn(speech: Speech, then: () => void): void {
+    const options = interruptions(this.run, speech);
+    this.clearDock();
+    this.seats.get(speech.speakerId)?.face?.setTalking(false);
+    audio.knock(2);
+    this.cameras.main.shake(110, 0.0025);
+    this.put(heading(this, DOCK.x + 20, DOCK.y + 8, 'Você interrompe', 21));
+    this.put(label(this, DOCK.x + 190, DOCK.y + 14, this.words > 1 ? 'Você ainda pode interromper mais uma vez depois desta.' : 'É a sua última interrupção de hoje.', { size: 14, color: UI.dim }));
+    this.picks = options.map(({ id }) => () => {
+      this.words--;
+      this.hear(interrupt(this.run, speech, id), then);
+    });
+    options.forEach((option, i) => this.put(button(this, CX, DOCK.y + 50 + i * 30, DOCK.w - 40, 26, `${i + 1}  ${option.label}`, () => this.picks[i]?.(), { size: 16, align: 'left' }).root));
+  }
+
+  /** Mostra uma resposta da mesa, com quem fala, para quem aponta e quem mudou de opinião. */
+  private hear(reply: Reply, then: () => void, nodFor?: string): void {
+    this.calm();
+    const npc = this.run.npc(reply.speakerId);
+    this.speaker = reply.speakerId;
+    if (reply.targetId) this.pointAt({ speakerId: reply.speakerId, targetId: reply.targetId, text: '', testimony: false });
+    else this.styleSeats(reply.speakerId);
+    this.seats.get(reply.speakerId)?.face?.setMood(reply.mood);
+    this.say(npc?.name ?? 'Você', `"${reply.text}"`, npc?.voice, then);
+    if (reply.note) this.put(label(this, DOCK.x + 20, DOCK.y + DOCK.h - 32, reply.note, { size: 15, color: UI.gold, fontStyle: 'bold', wrap: DOCK.w - 200 }));
+    this.readTheRoom(nodFor);
+  }
+
+  /**
+   * O retrato pequeno ao lado de cada cadeira: em quem a pessoa pensa em votar
+   * agora. Muda na hora em que uma fala pesa, e quem mudou diz.
+   */
+  private readTheRoom(nodFor?: string): void {
+    const now = this.table.leanings();
+    const changed: string[] = [];
+    for (const [id, target] of Object.entries(now)) {
+      if (this.minds[id] === target && this.tokens.has(id)) continue;
+      if (this.tokens.has(id)) changed.push(id);
+      this.setToken(id, target);
+    }
+    this.minds = now;
+    if (changed.length > 0) {
+      audio.page();
+      changed.slice(0, 2).forEach((id, i) => this.time.delayedCall(380 + i * 650, () => this.bubble(id, Phaser.Utils.Array.GetRandom(SWITCHES))));
+    } else if (nodFor) {
+      const ally = Phaser.Utils.Array.GetRandom(Object.keys(now).filter((id) => now[id] === nodFor));
+      if (ally) this.time.delayedCall(420, () => this.bubble(ally, Phaser.Utils.Array.GetRandom(NODS)));
+    }
+  }
+
+  private setToken(id: string, target: string | null): void {
+    const seat = this.seats.get(id);
+    if (!seat) return;
+    const old = this.tokens.get(id);
+    if (old) this.tweens.add({ targets: old, scaleX: 0, duration: 130, onComplete: () => old.destroy(true) });
+    if (!target) return;
+    const parts: Phaser.GameObjects.GameObject[] = [this.add.rectangle(0, 0, 25, 30, 0x0f0914).setStrokeStyle(1.5, 0xd8483c)];
+    if (target === 'player') parts.push(label(this, 0, 0, 'Você', { size: 11, fontStyle: 'bold', color: UI.gold }).setOrigin(0.5));
+    else parts.push(this.add.image(0, 0, portraitKey(target)).setScale(0.46));
+    const side = seat.x < CX ? 1 : -1;
+    const token = this.add.container(seat.x + side * 44, seat.y - 20, parts).setDepth(2.5).setScale(0, 1);
+    this.tokens.set(id, token);
+    this.tweens.add({ targets: token, scaleX: 1, delay: old ? 140 : 0, duration: 190, ease: 'Back.easeOut' });
+  }
+
+  private bubble(id: string, text: string): void {
+    const seat = this.seats.get(id);
+    if (!seat || this.voting) return;
+    const b = label(this, seat.x, seat.y - 40, text, { size: 14, color: '#1a1020', backgroundColor: '#efe0c0', fontStyle: 'bold', padding: { x: 7, y: 3 } }).setOrigin(0.5, 1).setDepth(7).setAlpha(0);
+    b.x = Phaser.Math.Clamp(b.x, b.width / 2 + 6 - sideMargin(), VIEW.w + sideMargin() - b.width / 2 - 6);
+    this.tweens.add({ targets: b, alpha: 1, y: b.y - 5, duration: 170 });
+    this.tweens.add({ targets: b, alpha: 0, delay: 1700, duration: 240, onComplete: () => b.destroy() });
   }
 
   private pointAt(speech: Speech): void {
@@ -295,37 +409,78 @@ export class CouncilScene extends Phaser.Scene {
     this.slip?.show(councilNote(this.run, Boolean(this.selected)));
     if (!this.selected) {
       this.put(heading(this, DOCK.x + 20, DOCK.y + 10, this.run.isPlayerTraitor() ? 'Quem vai cair no seu lugar?' : 'A mesa espera por você', 22));
-      this.put(label(this, DOCK.x + 20, DOCK.y + 46, 'Escolha uma pessoa à mesa para ver o que o seu Livro sustenta contra ela. Você pode acusar ou defender alguém uma vez. Depois, vote.', { size: 17, wrap: DOCK.w - 40 }));
+      this.put(label(this, DOCK.x + 20, DOCK.y + 46, 'Escolha uma pessoa para ver as provas que você tem contra ela. O retrato pequeno ao lado de cada cadeira mostra em quem aquela pessoa pensa em votar agora, e uma boa prova muda isso.', { size: 17, wrap: DOCK.w - 40 }));
       return;
     }
     const id = this.selected;
     const npc = this.run.npc(id)!;
-    const evidence = evidenceAgainst(this.run, id);
     this.put(heading(this, DOCK.x + 20, DOCK.y + 8, npc.name, 22));
     this.put(label(this, DOCK.x + 130, DOCK.y + 15, `Suspeita do grupo: ${this.describeSuspicion(id)}`, { size: 15, color: UI.dim }));
-    const text = message
-      ?? (evidence.length > 0 ? evidence.slice(0, 5).map((e) => `•  ${e.text}`).join('\n') : 'Seu Livro não tem nada contra esta pessoa.');
-    this.put(label(this, DOCK.x + 20, DOCK.y + 38, text, { size: 15, wrap: DOCK.w - 230, lineSpacing: 0, color: message ? UI.gold : UI.text }));
-
     const x = DOCK.x + DOCK.w - 104;
-    const speak = (act: () => string) => {
-      this.spoke = true;
-      this.seats.get(id)?.face?.setMood('angry');
-      const line = act();
-      audio.knock(2);
-      this.cameras.main.shake(90, 0.002);
-      this.renderTurn(line);
+    const evidence = evidenceAgainst(this.run, id).sort((a, b) => b.weight - a.weight).slice(0, 4);
+    const mine = this.case?.id === id;
+    const open = !this.spoke && (!this.case || mine);
+    const left = PROOFS - (this.case?.shown.length ?? 0);
+
+    if (evidence.length === 0 || !open) {
+      const text = message ?? (this.case && !mine ? `Hoje a sua palavra foi contra ${nameOf(this.case.id)}. Ainda dá para votar em quem quiser.` : this.spoke ? 'Você já usou a sua palavra. Agora, vote.' : 'Seu Livro não tem nada contra esta pessoa.');
+      this.put(label(this, DOCK.x + 20, DOCK.y + 42, text, { size: 16, wrap: DOCK.w - 240, color: message ? UI.gold : UI.text }));
+    } else {
+      this.put(label(this, DOCK.x + 20, DOCK.y + 34, message ?? (mine ? `Mostre mais ${left === 1 ? 'uma prova' : `até ${left} provas`}, ou vote.` : `Mostre até ${PROOFS} provas, uma de cada vez.`), { size: 14, color: message ? UI.gold : UI.dim, wrap: DOCK.w - 240 }));
+      this.picks = evidence.map((proof) => () => this.show(id, proof));
+      evidence.forEach((proof, i) => {
+        const used = this.case?.shown.includes(proof.text) ?? false;
+        const row = button(this, DOCK.x + 20 + 264, DOCK.y + 60 + i * 19.5, 528, 18, `${i + 1}  ${proof.text}`, () => this.show(id, proof), { size: 14, align: 'left' });
+        row.setEnabled(!used);
+        this.put(row.root);
+      });
+    }
+    if (open && !this.case) {
+      if (evidence.length === 0) this.put(button(this, x, DOCK.y + 26, 176, 30, 'Acusar sem provas', () => this.speakOut(() => accuse(this.run, id).text, () => answerNoProof(this.run, id)), { size: 15 }).root);
+      this.put(button(this, x, DOCK.y + 62, 176, 30, 'Defender', () => this.speakOut(() => defend(this.run, id), () => answerDefense(this.run, id)), { size: 15 }).root);
+    }
+    this.put(button(this, x, DOCK.y + 103, 176, 38, `Votar em ${npc.name}`, () => this.callVote(id), { size: 17, tone: 'red' }).root);
+  }
+
+  /** Uma prova por vez: a mesa ouve, o acusado responde, e as opiniões se mexem. */
+  private show(id: string, proof: Evidence): void {
+    if (this.spoke || this.case?.shown.includes(proof.text) || (this.case && this.case.id !== id)) return;
+    this.case ??= { id, shown: [] };
+    const { shown } = this.case;
+    const reply = presentProof(this.run, id, proof, shown.length);
+    shown.push(proof.text);
+    if (shown.length >= PROOFS) this.spoke = true;
+    audio.knock(2 + shown.length);
+    this.cameras.main.shake(90 + shown.length * 40, 0.002 + shown.length * 0.001);
+    const side = shown.length === 1 ? takeSides(this.run, id) : null;
+    const back = () => {
+      this.calm();
+      this.renderTurn(this.spoke ? 'Você mostrou o que tinha. Agora, vote.' : undefined);
     };
-    const accuseBtn = button(this, x, DOCK.y + 26, 176, 30, 'Acusar', () => speak(() => accuse(this.run, id).text), { size: 15 });
-    const defendBtn = button(this, x, DOCK.y + 62, 176, 30, 'Defender', () => {
-      speak(() => defend(this.run, id));
-      this.seats.get(id)?.face?.setMood('smile');
-    }, { size: 15 });
-    accuseBtn.setEnabled(!this.spoke);
-    defendBtn.setEnabled(!this.spoke);
-    this.put(accuseBtn.root);
-    this.put(defendBtn.root);
-    this.put(button(this, x, DOCK.y + 103, 176, 38, `Votar em ${npc.name}`, () => this.castVote(id), { size: 17, tone: 'red' }).root);
+    this.hear(reply, () => (side ? this.hear(side, back) : back()), id);
+  }
+
+  private speakOut(act: () => string, answer: () => Reply): void {
+    this.spoke = true;
+    const line = act();
+    audio.knock(2);
+    this.cameras.main.shake(90, 0.002);
+    this.hear(answer(), () => {
+      this.calm();
+      this.renderTurn(line);
+    });
+  }
+
+  /** Antes das cédulas, o nome mais citado tem a última palavra. */
+  private callVote(id: string): void {
+    if (this.voting) return;
+    const counts: Record<string, number> = { [id]: 1 };
+    for (const target of Object.values(this.table.leanings())) if (target) counts[target] = (counts[target] ?? 0) + 1;
+    const leader = Object.keys(counts).reduce((a, b) => (counts[b] > counts[a] ? b : a));
+    this.slip?.show(null);
+    const plea = lastWord(this.run, leader);
+    if (plea) this.hear(plea, () => this.castVote(id));
+    else this.castVote(id);
   }
 
   private describeSuspicion(id: string): string {
@@ -340,7 +495,8 @@ export class CouncilScene extends Phaser.Scene {
     this.voting = true;
     this.slip?.show(null);
     this.clearDock();
-    const result = computeVotes(this.run, targetId);
+    this.calm();
+    const result = this.table.vote(targetId);
     const title = this.put(heading(this, DOCK.x + 20, DOCK.y + 12, 'Os votos são abertos', 22));
     const tally = this.put(label(this, DOCK.x + 20, DOCK.y + 50, '', { size: 19 }));
 
@@ -372,7 +528,8 @@ export class CouncilScene extends Phaser.Scene {
         audio.setTension(0.4 + (i / result.ballots.length) * 0.6);
         tally.setText(ballot.voterId === 'player'
           ? `Você votou em ${nameOf(ballot.targetId)}.`
-          : `${nameOf(ballot.voterId)} votou em ${ballot.targetId === 'player' ? 'você' : nameOf(ballot.targetId)}.`);
+          : `${ballot.said ? `${nameOf(ballot.voterId)} dizia ${ballot.said === 'player' ? 'você' : nameOf(ballot.said)}. Votou` : `${nameOf(ballot.voterId)} votou`} em ${ballot.targetId === 'player' ? 'você' : nameOf(ballot.targetId)}.`);
+        if (ballot.said) this.setToken(ballot.voterId, ballot.targetId);
         const slot = seat.votes++;
         const chip = this.add.circle(from.x, from.y, 7, 0xc8382f).setStrokeStyle(2, 0xffd9b0).setDepth(6);
         this.tweens.add({ targets: chip, x: seat.x - 24 + (slot % 5) * 12, y: seat.y + 26 - Math.floor(slot / 5) * 13, duration: 330, ease: 'Cubic.easeIn' });

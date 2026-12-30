@@ -6,6 +6,8 @@ export type Mark = 'none' | 'suspect' | 'clear';
 export interface Ballot {
   voterId: string;
   targetId: string;
+  /** Nome que a pessoa anunciava antes de votar em outro. */
+  said?: string;
 }
 
 /**

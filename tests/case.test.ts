@@ -4,7 +4,7 @@ import { ALIBI_LINES, GREETINGS, NOTHING_SEEN } from '../src/data/dialogues';
 import { CRIME_ORDER, CRIMES } from '../src/data/crimes';
 import { findConflicts } from '../src/systems/CaseFile';
 import { ALLIANCE_TRUST, ask, pendingConfidence, replyTo, verifyStory } from '../src/systems/InterrogationSystem';
-import { computeVotes } from '../src/systems/VoteSystem';
+import { computeVotes, Table } from '../src/systems/VoteSystem';
 import { nightRisk, resolveNight } from '../src/systems/NightSystem';
 import { RunState } from '../src/systems/RunState';
 import { MEMORIES } from '../src/cinematics/memories';
@@ -13,7 +13,7 @@ import { GUEST_POOL, nameOf, NPC_DATA } from '../src/data/npcs';
 import { confessionOf } from '../src/systems/confession';
 import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, WINGS } from '../src/data/world';
 import { NavGrid } from '../src/world/nav';
-import { evidenceAgainst } from '../src/systems/CouncilSystem';
+import { evidenceAgainst, interrupt, interruptions, lastWord, presentProof, PROOFS, replica, runDebate, takeSides } from '../src/systems/CouncilSystem';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
 import { LAYOUT } from '../src/data/layout';
 import { ROUTINES } from '../src/data/routines';
@@ -295,6 +295,64 @@ describe('elenco', () => {
     const { cast, ...old } = JSON.parse(JSON.stringify(new RunState('investigator', { seed: 9, cast: NPC_DATA.map((n) => n.id) })));
     expect(cast).toHaveLength(8);
     expect(RunState.fromJSON(JSON.stringify(old)).roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+  });
+});
+
+describe('Conselho vivo', () => {
+  it('as opiniões só mudam quando algo pesa, e uma prova forte muda a mesa', () => {
+    let moved = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const run = new RunState('investigator', { seed });
+      const table = new Table(run);
+      const before = table.leanings();
+      expect(table.leanings()).toEqual(before);
+      const target = run.aliveNPCs[seed % 8].id;
+      presentProof(run, target, { text: 'x', weight: 34, kind: 'exposed' }, 0);
+      const count = (all: Record<string, string | null>) => Object.values(all).filter((t) => t === target).length;
+      if (count(table.leanings()) > count(before)) moved++;
+      // Traidores não se deixam levar pelo público contra si mesmos; ninguém deixa de suspeitar por causa de uma prova
+      expect(count(table.leanings())).toBeGreaterThanOrEqual(count(before) - 1);
+    }
+    expect(moved).toBeGreaterThan(120);
+  });
+
+  it('dizer um nome e votar em outro é indício, não prova', () => {
+    const broke = { faithful: 0, traitor: 0 };
+    for (let seed = 1; seed <= 1200; seed++) {
+      const run = new RunState('investigator', { seed });
+      for (const b of computeVotes(run, run.aliveNPCs[0].id).ballots) if (b.said) broke[run.npc(b.voterId)!.role]++;
+    }
+    const share = broke.traitor / (broke.traitor + broke.faithful);
+    expect(share).toBeGreaterThan(0.25);
+    expect(share).toBeLessThan(0.7);
+  });
+
+  it('toda fala da mesa sai inteira, e quem cede deixa um cômodo para verificar', () => {
+    let cracked = 0;
+    for (const role of ['investigator', 'traitor'] as const) for (let seed = 1; seed <= 500; seed++) {
+      const run = new RunState(role, { seed });
+      run.playerThreat = Math.max(run.playerThreat, 30);
+      for (const n of run.aliveNPCs) run.notebook.addClaim(run.lastNight.claims[n.id]);
+      const replies = [];
+      for (const speech of runDebate(run)) {
+        const options = interruptions(run, speech);
+        replies.push(seed % 2 ? replica(run, speech) : interrupt(run, speech, options[seed % 3].id));
+        options.forEach((o) => expect(o.label).not.toMatch(/[{}]|undefined/));
+      }
+      const accused = run.aliveNPCs[seed % 8].id;
+      evidenceAgainst(run, accused).slice(0, PROOFS).forEach((proof, i) => {
+        const before = run.notebook.verifications.length;
+        const reply = presentProof(run, accused, proof, i);
+        replies.push(reply);
+        if (run.notebook.verifications.length > before) {
+          cracked++;
+          expect(reply.note).toContain('verifique');
+        }
+      });
+      replies.push(takeSides(run, accused), lastWord(run, accused));
+      for (const r of replies) if (r) expect(`${r.text} ${r.note ?? ''}`).not.toMatch(/[{}]|undefined/);
+    }
+    expect(cracked).toBeGreaterThan(20);
   });
 });
 

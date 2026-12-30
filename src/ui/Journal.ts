@@ -225,7 +225,7 @@ export class Journal {
     const votes = run.notebook.councils.map((c) => ({
       day: c.day,
       title: `Dia ${c.day}, Conselho: saiu ${nameOf(c.eliminatedId)}`,
-      text: c.ballots.map((b) => `${nameOf(b.voterId)} → ${nameOf(b.targetId)}`).join('   '),
+      text: c.ballots.map((b) => `${nameOf(b.voterId)} → ${nameOf(b.targetId)}${b.said ? ` (dizia ${b.said === 'player' ? 'você' : nameOf(b.said)})` : ''}`).join('   '),
       color: UI.gold as string,
     }));
     const events = run.eventLog.map((e) => ({ day: e.day, title: `Dia ${e.day}`, text: e.text, color: UI.dim as string }));

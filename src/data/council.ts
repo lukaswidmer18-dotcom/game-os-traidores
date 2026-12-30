@@ -1,0 +1,51 @@
+/**
+ * Falas do Conselho. Servem a Fiéis e Traidores: nenhuma muda com o papel de
+ * quem fala, só com a prova que está na mesa.
+ */
+export type ProofKind = 'exposed' | 'conflict' | 'self' | 'revised' | 'motive' | 'trait' | 'pact' | 'hushed' | 'stumble';
+
+export const PROOF_REPLIES: Record<ProofKind, string[]> = {
+  exposed: ['Você revirou um cômodo e achou poeira. Parabéns.', 'Se eu mentisse, mentiria melhor do que isso.'],
+  conflict: ['É a palavra de {outro} contra a minha.', '{outro} se enganou. Estava escuro para todo mundo.'],
+  self: ['Eu me expressei mal. Quem aqui dormiu esta semana?', 'Uma palavra trocada, e você já vê sangue.'],
+  revised: ['Eu menti por vergonha. Vergonha não mata ninguém.', 'Contei a verdade depois. Alguém mais fez isso?'],
+  motive: ['E quem nesta mesa não tinha motivo? Levante a mão.', 'Eu odiava Velhart. E daí?'],
+  trait: ['Olhe em volta. Metade da mesa é assim.', 'Vai prender todo mundo que se parece comigo?'],
+  pact: ['Qualquer pessoa escreve um nome num papel.', 'Se o meu nome está lá, pergunte quem o escreveu.'],
+  hushed: ['Você estava escutando atrás da porta?', 'Eu pedi segredo. Repare em quem não soube guardar.'],
+  stumble: ['Eu tremia de medo. Você não?', 'Você me apertou até eu errar. Queria o quê?'],
+};
+
+export const CRACK = 'Chega! Está bem. Eu menti sobre aquela noite. {confissao}';
+export const NO_PROOF_REPLY = ['É só isso? Um pressentimento?', 'Vocês ouviram alguma prova? Eu não ouvi.'];
+export const DEFENDED = ['Eu já contava os votos contra mim.', 'Pelo menos uma pessoa aqui sabe escutar.'];
+
+/** Réplica de quem acaba de ser citado no debate. */
+export const REPLICA = {
+  deny: ['Eu? Diga logo a prova, ou diga outro nome.', 'Falar é fácil. Alguém viu alguma coisa?', 'Se é para chutar nomes, eu também sei.'],
+  counter: ['Engraçado ouvir isso de {quem}.', 'E {quem}, que fala tanto, onde estava?', '{quem} aponta o dedo antes que apontem de volta.'],
+  alibi: ['Eu estava {onde}, {com}. Está dito diante de todos.', 'Anotem: {onde}, {com}. Não vou repetir.'],
+};
+
+export const SIDE = {
+  rival: ['Finalmente alguém disse.', 'Eu avisei. Ninguém me ouve.'],
+  friend: ['Isso é pouco. É muito pouco.', 'Conheço essa pessoa. Não foi.'],
+};
+
+export const NODS = ['Faz sentido.', 'Eu também reparei.', 'Continue.', 'Hum.'];
+export const SWITCHES = ['Mudei de ideia.', 'Então meu voto é outro.', 'Isso muda tudo.', 'Está bem. Me convenceu.'];
+
+export const LAST_WORD = [
+  'Se for eu, amanhã vocês vão contar os pratos de novo.',
+  'Olhem para mim quando votarem. Só peço isso.',
+  'Vocês vão se lembrar desta noite. Eu garanto.',
+  'Quem ganha com o meu nome naquele papel? Pensem.',
+];
+
+export const INTERRUPT = {
+  proof: 'Com que prova você diz isso?',
+  agree: 'Concordo. Também notei alguma coisa.',
+  shield: 'Deixem {nome} falar.',
+  deflect: 'Antes de mim, olhem para {nome}.',
+  calm: 'Pode perguntar. Eu não tenho pressa.',
+};

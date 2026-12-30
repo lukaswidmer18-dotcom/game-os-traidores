@@ -62,6 +62,7 @@ export function conflictNote(run: RunState, npc: NPCData, before: number): strin
   if (conflicts.length <= before) return undefined;
   run.stats.contradictions += conflicts.length - before;
   const other = conflicts[conflicts.length - 1];
+  if (other.a === other.b) return 'Contradição: esta versão não bate com a anterior.';
   return `Contradição: esta versão não bate com a de ${nameOf(other.a === npc.id ? other.b : other.a)}.`;
 }
 
@@ -104,7 +105,7 @@ function askOpinion(run: RunState, npc: NPCData): Answer {
 /** De quem esta pessoa desconfia em voz alta. */
 export function suspectOf(run: RunState, npc: NPCData): string {
   const conflicts = npc.role === 'faithful'
-    ? run.notebook.conflictsOf(npc.id).map((c) => (c.a === npc.id ? c.b : c.a)).filter((id) => run.isAlive(id))
+    ? run.notebook.conflictsOf(npc.id).map((c) => (c.a === npc.id ? c.b : c.a)).filter((id) => id !== npc.id && run.isAlive(id))
     : [];
   if (conflicts.length > 0) return conflicts[0];
   const pool = run.aliveNPCs
@@ -175,12 +176,12 @@ function confront(run: RunState, npc: NPCData): Answer {
     if (npc.role === 'traitor') run.changeThreat(12);
     return {
       mood: 'angry',
-      text: `"Eu sei onde estava. Se ${other} conta outra história, pergunte a ${other} por quê." ${npc.name} sustenta o seu olhar.`,
-      note: 'Manteve a versão. Uma das duas pessoas está mentindo.',
+      text: otherId === npc.id ? `"Você ouviu mal. Eu nunca disse isso." ${npc.name} sustenta o seu olhar.` : `"Eu sei onde estava. Se ${other} conta outra história, pergunte a ${other} por quê." ${npc.name} sustenta o seu olhar.`,
+      note: otherId === npc.id ? 'Negou o que você ouviu. Isso continua pesando no Conselho.' : 'Manteve a versão. Uma das duas pessoas está mentindo.',
     };
   }
 
-  const { claim: revised, verification } = reviseStory(run.rng, record, npc, run.keepers);
+  const { claim: revised, verification } = reviseStory(run.rng, record, npc, run.keepers, otherId === npc.id ? conflict.room : undefined);
   run.notebook.addClaim(revised);
   run.notebook.verifications.push(verification);
   if (npc.role === 'traitor') run.changeThreat(14);

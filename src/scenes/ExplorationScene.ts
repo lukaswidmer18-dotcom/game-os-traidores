@@ -27,6 +27,8 @@ import { Player } from '../entities/Player';
 import { audio, Emitter } from '../systems/AudioSystem';
 import { CutscenePlayer, CutsceneStep } from '../systems/CutscenePlayer';
 import { Answer, ask, pendingConfidence, QuestionId, replyTo, verifyStory } from '../systems/InterrogationSystem';
+import { DaySoFar, drawVisit, hearVisit, replyToVisit, Visit, visitDue } from '../systems/Visits';
+import { HAIL } from '../data/visits';
 import { getRun, RunState } from '../systems/RunState';
 import { saveRun, unlockArchive } from '../systems/SaveSystem';
 import { DialogueBox } from '../ui/DialogueBox';
@@ -46,6 +48,8 @@ import { MansionMap } from '../world/MansionMap';
 /** Zoom do mundo em pixels de tela: cada pixel de arte vira 4x4 no canvas de alta resolução. */
 const WORLD_ZOOM = 2 * VIEW.scale;
 const TALK_RANGE = 40;
+/** Quanto tempo alguém segue o jogador antes de desistir e esperar. */
+const PATIENCE = 22_000;
 
 /** Algo no chão que se examina com E. */
 interface Spot {
@@ -94,6 +98,10 @@ export class ExplorationScene extends Phaser.Scene {
   private eventsFired = 0;
   private dayProgress = 0;
   private finale = false;
+  /** Quem quer falar com o jogador agora, e o que veio dizer. */
+  private visitor: { npc: NPC; visit: Visit; since: number; goal?: { x: number; y: number }; bubble: Phaser.GameObjects.Text } | null = null;
+  private today: DaySoFar = { made: 0, visitors: [] };
+  private talkOpenedAt = 0;
   private scenery: Phaser.GameObjects.Image[] = [];
   private culledAt: Phaser.Math.Vector2 | null = null;
 
@@ -116,6 +124,8 @@ export class ExplorationScene extends Phaser.Scene {
     this.traveling = false;
     this.eventsFired = 0;
     this.dayProgress = 0;
+    this.visitor = null;
+    this.today = { made: 0, visitors: [] };
     saveRun(this.run);
 
     ensureRuntimeTextures(this);
@@ -156,6 +166,8 @@ export class ExplorationScene extends Phaser.Scene {
     this.journal = new Journal(this, this.run, claimUI);
     this.conversation = new InterrogationPanel(this, this.run, {
       ask: (npc, question) => this.handleAsk(npc, question),
+      hearVisit: (visit) => this.withClash(visit.npcId, () => hearVisit(this.run, visit)),
+      replyToVisit: (visit, reply) => this.withClash(visit.npcId, () => replyToVisit(this.run, visit, reply)),
       canAct: () => this.actionsUsed < this.run.actionsPerDay,
       reply: (npc, reply) => {
         const answer = replyTo(this.run, npc, reply);
@@ -179,6 +191,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.atlas = new MapPanel(this, this.run, {
       people: () => (this.run.rules.dark ? [] : this.npcs.map((n) => ({ id: n.data.id, roomId: roomAt(n.x, n.y)?.id ?? n.roomId }))),
       here: () => roomAt(this.player.x, this.player.y)?.id ?? '',
+      waiting: () => this.visitor?.visit.npcId ?? null,
       travel: (roomId) => this.travel(roomId),
     }, claimUI);
 
@@ -285,6 +298,7 @@ export class ExplorationScene extends Phaser.Scene {
   private scheduleHouseLife(): void {
     this.time.addEvent({ delay: 7000, loop: true, callback: () => this.moveSomeone() });
     this.time.addEvent({ delay: 16000, loop: true, callback: () => this.showChat() });
+    this.time.addEvent({ delay: 600, loop: true, callback: () => this.guideVisitor() });
     this.time.addEvent({
       delay: 26000, repeat: 2,
       callback: () => {
@@ -323,8 +337,86 @@ export class ExplorationScene extends Phaser.Scene {
     return true;
   }
 
+  /** Alguém tem um motivo para procurar o jogador: atravessa a casa até ele. */
+  private guideVisitor(): void {
+    if (this.busy()) return;
+    if (!this.visitor) {
+      if (!visitDue(this.run, this.today.made, this.actionsUsed)) return;
+      const visit = drawVisit(this.run, this.today);
+      this.today.made++;
+      this.today.clash = undefined;
+      this.today.clue = false;
+      const npc = visit && this.npcs.find((n) => n.data.id === visit.npcId);
+      if (!visit || !npc) return;
+      this.today.visitors.push(visit.npcId);
+      const bubble = this.claimWorld(label(this, npc.x, npc.y - 32, HAIL[visit.npcId] ?? 'Ei!', {
+        size: 13, color: '#1a1020', fontStyle: 'bold', backgroundColor: '#ffe7ac', padding: { x: 5, y: 1 },
+      }).setOrigin(0.5, 1).setDepth(9));
+      this.visitor = { npc, visit, since: this.time.now, bubble };
+      npc.pace = 84;
+      audio.knock(1);
+      this.refreshDay();
+    }
+    const { npc, goal, since } = this.visitor;
+    if (npc === this.nearNPC) {
+      this.meetVisitor();
+      return;
+    }
+    // Desistiu de seguir: fica à espera, com o aviso no mapa
+    if (this.time.now - since > PATIENCE) {
+      npc.pace = 34;
+      return;
+    }
+    if (goal && npc.traveling && Phaser.Math.Distance.BetweenPoints(goal, this.player) < 30) return;
+    let path = this.nav.path(npc, this.player);
+    if (path.length === 0) return;
+    path = this.shortcut(npc, path);
+    const room = roomAt(this.player.x, this.player.y) ?? ROOMS.find((r) => r.id === npc.roomId)!;
+    npc.roomId = room.id;
+    this.visitor.goal = { x: this.player.x, y: this.player.y };
+    npc.travelAlong(path, room);
+  }
+
+  /** Ninguém precisa esperar a pessoa atravessar a mansão: o trecho fora da tela é cortado. */
+  private shortcut(npc: NPC, path: Array<{ x: number; y: number }>): Array<{ x: number; y: number }> {
+    const view = Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(this.cameras.main.worldView), 36, 44);
+    if (view.contains(npc.x, npc.y)) return path;
+    const points = [{ x: npc.x, y: npc.y }, ...path];
+    for (let i = points.length - 1; i > 0; i--) {
+      const [near, far] = [points[i], points[i - 1]];
+      const steps = Math.max(1, Math.ceil(Phaser.Math.Distance.BetweenPoints(near, far) / 12));
+      for (let s = 0; s <= steps; s++) {
+        const x = Phaser.Math.Linear(near.x, far.x, s / steps);
+        const y = Phaser.Math.Linear(near.y, far.y, s / steps);
+        if (view.contains(x, y)) continue;
+        npc.placeAt(x, y);
+        return points.slice(i);
+      }
+    }
+    return path;
+  }
+
+  private meetVisitor(): void {
+    const { npc, visit, bubble } = this.visitor!;
+    this.visitor = null;
+    npc.pace = 34;
+    bubble.destroy();
+    this.talkTo(npc, visit);
+  }
+
+  private talkTo(npc: NPC, visit?: Visit): void {
+    npc.face(this.player.x - npc.x, this.player.y - npc.y);
+    this.today.last = npc.data.id;
+    this.talkOpenedAt = this.time.now;
+    this.player.freeze();
+    this.hud.setHint('');
+    npc.setLit(false);
+    this.conversation.open(npc.data, visit);
+    this.frameTalk(true);
+  }
+
   private moveSomeone(): void {
-    const free = this.npcs.filter((n) => !n.traveling && n !== this.nearNPC);
+    const free = this.npcs.filter((n) => n !== this.visitor?.npc && !n.traveling && n !== this.nearNPC);
     if (free.length === 0 || Math.random() > 0.6) return;
     const npc = Phaser.Utils.Array.GetRandom(free);
     const edges = this.roomGraph.get(npc.roomId) ?? [];
@@ -403,6 +495,7 @@ export class ExplorationScene extends Phaser.Scene {
       this.addSpot(clue.id, pos.x, pos.y, TEXTURE_KEYS[icon], 0xffd257, destroy ? '[E] recolher o rastro' : '[E] examinar', () => {
         if (!this.spendAction()) return;
         this.run.clueSystem.collect(clue.id);
+        this.today.clue = true;
         this.removeSpot(clue.id, PALETTE.particle.cluePickup);
         audio.chime();
         this.cameras.main.shake(80, 0.003);
@@ -656,7 +749,8 @@ export class ExplorationScene extends Phaser.Scene {
       return;
     }
     if (this.conversation.isVisible()) {
-      this.conversation.close();
+      // Quem vem até você pode chegar no instante em que se aperta E
+      if (this.time.now - this.talkOpenedAt > 700) this.conversation.close();
       return;
     }
     if (this.nearSpot) {
@@ -664,9 +758,8 @@ export class ExplorationScene extends Phaser.Scene {
       return;
     }
     if (this.nearNPC) {
-      this.nearNPC.face(this.player.x - this.nearNPC.x, this.player.y - this.nearNPC.y);
-      this.conversation.open(this.nearNPC.data);
-      this.frameTalk(true);
+      if (this.nearNPC === this.visitor?.npc) this.meetVisitor();
+      else this.talkTo(this.nearNPC);
       return;
     }
     const near = this.nearbyDoor();
@@ -709,6 +802,7 @@ export class ExplorationScene extends Phaser.Scene {
       if (this.player.running && time - this.lastPuff > 130) this.puff(time);
     }
     this.lookAround();
+    this.visitor?.bubble.setPosition(this.visitor.npc.x, this.visitor.npc.y - 32);
     this.hud.drawDots(this.player, this.run.rules.dark ? [] : this.npcs.map((n) => ({ x: n.x, y: n.y, color: n.data.color })));
   }
 
@@ -799,20 +893,30 @@ export class ExplorationScene extends Phaser.Scene {
   private handleAsk(npc: NPCData, question: QuestionId): Answer {
     if (this.actionsUsed >= this.run.actionsPerDay) return { text: `"Agora não. Já estão chamando para o Conselho."`, free: true };
     const pending = this.run.notebook.verifications.length;
-    const conflicts = this.run.notebook.conflicts().length;
-    const answer = ask(this.run, npc, question);
+    const answer = this.withClash(npc.id, () => ask(this.run, npc, question));
     if (!answer.free) {
       this.spendAction();
       if (question !== 'confront') this.asked.add(`${npc.id}:${question}`);
     }
-    if (this.run.notebook.conflicts().length > conflicts) {
-      audio.contradiction();
-      const all = this.run.notebook.conflicts();
-      const mine = all.filter((c) => c.a === npc.id || c.b === npc.id);
-      showClash(this, mine[mine.length - 1] ?? all[all.length - 1], (objs) => this.claimUI(objs));
-    }
     const fresh = this.run.notebook.verifications[pending];
     if (fresh) this.spawnVerification(fresh.id);
+    this.refreshDay();
+    return answer;
+  }
+
+  /** Se a conversa abriu uma contradição nova, a tela parte ao meio. */
+  private withClash(npcId: string, talk: () => Answer): Answer {
+    const { notebook } = this.run;
+    const before = notebook.conflicts().length;
+    const answer = talk();
+    const all = notebook.conflicts();
+    if (all.length > before) {
+      audio.contradiction();
+      const mine = all.filter((c) => c.a === npcId || c.b === npcId);
+      const clash = mine[mine.length - 1] ?? all[all.length - 1];
+      this.today.clash = clash;
+      showClash(this, clash, (objs) => this.claimUI(objs));
+    }
     this.refreshDay();
     return answer;
   }
@@ -842,6 +946,7 @@ export class ExplorationScene extends Phaser.Scene {
   private goal(left: number): string {
     const book = this.run.notebook;
     if (left <= 0) return 'O dia acabou. Vá ao Conselho.';
+    if (this.visitor) return `${nameOf(this.visitor.visit.npcId)} quer falar com você.`;
     if (this.run.isPlayerTraitor()) {
       const known = book.claims.filter((c) => c.night === this.run.lastNight.night).length;
       if (known < 3) return 'Pergunte onde as pessoas estavam. Seu álibi precisa ser um cômodo vazio.';

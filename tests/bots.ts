@@ -6,6 +6,7 @@ import { advanceDay, nightRisk, resolveNight } from '../src/systems/NightSystem'
 import { newCampaign, startChapter } from '../src/systems/Campaign';
 import { Difficulty } from '../src/systems/rules';
 import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
+import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
 import { computeVotes } from '../src/systems/VoteSystem';
 
 export type Bot = 'random' | 'gossip' | 'detective';
@@ -18,6 +19,7 @@ export function deduce(run: RunState, id: string): number {
   let score = 0;
   score += Math.min(2, book.conflictsOf(id).length) * 1.6;
   if (book.claims.some((c) => c.npcId === id && c.revised)) score += 1.5;
+  if (book.stumbles.some((s) => s.npcId === id)) score += 1.2;
   const traits = run.traits[id];
   for (const clue of run.clueSystem.getCollected()) {
     if (clue.planted) continue; // a descrição denuncia
@@ -31,7 +33,19 @@ export function deduce(run: RunState, id: string): number {
   return score;
 }
 
-function investigate(run: RunState, bot: Bot, rng: Rng): void {
+/** Recebe quem o procura: aperta sempre, e aponta só o que de fato não bate. */
+export function receive(run: RunState, made: number, clue = false): Visit | null {
+  const visit = drawVisit(run, { made, visitors: [], clue, clash: run.notebook.conflicts().find((c) => c.night === run.lastNight.night) });
+  if (!visit) return null;
+  hearVisit(run, visit);
+  if (visit.again) {
+    replyToVisit(run, visit, 'press');
+    replyToVisit(run, visit, visit.flawed ? 'point' : 'accept');
+  } else replyToVisit(run, visit, visit.kind === 'motive' ? 'thank' : 'blame');
+  return visit;
+}
+
+function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean): void {
   const npcs = rng.shuffle(run.aliveNPCs);
   let left = run.actionsPerDay;
   if (bot === 'random') return;
@@ -44,10 +58,14 @@ function investigate(run: RunState, bot: Bot, rng: Rng): void {
     run.clueSystem.collect(clue.id);
     left--;
   }
+  if (visits) receive(run, 0, true);
   for (const n of npcs) {
     if (left <= 0) break;
-    ask(run, n, 'alibi');
-    left--;
+    if (visits && left === 2) receive(run, 1);
+    if (!run.notebook.claimOf(n.id, run.lastNight.night)) {
+      ask(run, n, 'alibi');
+      left--;
+    }
     const conflict = run.notebook.conflictsOf(n.id)[0];
     if (!conflict) continue;
     for (const id of [conflict.a, conflict.b]) {
@@ -64,7 +82,7 @@ function investigate(run: RunState, bot: Bot, rng: Rng): void {
   }
 }
 
-export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed })): { won: boolean; day: number; run: RunState } {
+export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed }), visits = true): { won: boolean; day: number; run: RunState } {
   const rng = new Rng(seed ^ 0x5bd1e995);
   const end = (won: boolean) => ({ won, day: run.day, run });
 
@@ -84,7 +102,7 @@ export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', 
       vote = bot === 'random' ? rng.pick(faithful).id
         : [...faithful].sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0].id;
     } else {
-      investigate(run, bot, rng);
+      investigate(run, bot, rng, visits);
       runDebate(run);
       const score = (id: string) => (bot === 'detective' ? deduce(run, id) : run.suspicionOf(id));
       vote = bot === 'random' ? rng.pick(run.aliveNPCs).id

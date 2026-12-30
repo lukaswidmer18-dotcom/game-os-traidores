@@ -13,6 +13,8 @@ import { GUEST_POOL, nameOf, NPC_DATA } from '../src/data/npcs';
 import { confessionOf } from '../src/systems/confession';
 import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, WINGS } from '../src/data/world';
 import { NavGrid } from '../src/world/nav';
+import { evidenceAgainst } from '../src/systems/CouncilSystem';
+import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
 import { CONFIDENCES, ECHOES } from '../src/data/confidences';
 import { CHAPTERS, ENDINGS, endingTitle } from '../src/data/campaign';
 import { aftermathPages, chooseEnding, finishChapter, FINALE, newCampaign, rescue, startChapter, storyOf, takeBoon } from '../src/systems/Campaign';
@@ -277,6 +279,75 @@ describe('elenco', () => {
     const { cast, ...old } = JSON.parse(JSON.stringify(new RunState('investigator', { seed: 9, cast: NPC_DATA.map((n) => n.id) })));
     expect(cast).toHaveLength(8);
     expect(RunState.fromJSON(JSON.stringify(old)).roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+  });
+});
+
+describe('visitas', () => {
+  const visits = (games: number, difficulty: 'easy' | 'normal' | 'hard' = 'normal') => Array.from({ length: games }, (_, i) => {
+    const run = new RunState('investigator', { seed: i + 1, rules: { difficulty } });
+    return { run, visit: drawVisit(run, { made: 0, visitors: [], clue: i % 2 === 0 }) };
+  }).filter((v): v is { run: RunState; visit: Visit } => v.visit !== null);
+
+  it('Fiéis só contam o que é verdade; o que se ouve nunca tem buraco e cabe no painel', () => {
+    for (const { run, visit } of visits(800)) {
+      expect(`${visit.text} ${visit.again ?? ''}`).not.toMatch(/undefined|\{|\}/);
+      expect(visit.text.length).toBeLessThan(205);
+      if (run.npc(visit.npcId)!.role === 'traitor') continue;
+      const { truth, culpritId } = run.lastNight;
+      if (visit.testimony) expect(visit.testimony.room).toBe(truth[visit.testimony.about]);
+      if (visit.sighting) expect(run.traits[culpritId][visit.sighting.trait.kind]).toBe(visit.sighting.trait.value);
+      if (visit.slip) expect(visit.slip).toBe(truth[visit.npcId]);
+    }
+  });
+
+  it('tropeçar pesa contra alguém, mas não prova nada: inocentes também tropeçam', () => {
+    const flawed = visits(3000).filter(({ visit }) => visit.flawed && visit.kind !== 'defense');
+    const traitors = flawed.filter(({ run, visit }) => run.npc(visit.npcId)!.role === 'traitor').length / flawed.length;
+    expect(traitors).toBeGreaterThan(0.45); // ao acaso seria 0,25
+    expect(traitors).toBeLessThan(0.85);
+  });
+
+  it('os dois papéis trazem os mesmos tipos de conversa', () => {
+    const kinds = { faithful: new Set<string>(), traitor: new Set<string>() };
+    for (const { run, visit } of visits(1500)) kinds[run.npc(visit.npcId)!.role].add(visit.kind);
+    expect([...kinds.traitor].sort()).toEqual([...kinds.faithful].sort());
+  });
+
+  it('apontar o deslize abre um confronto com a própria pessoa, e a nova versão parte dele', () => {
+    let seen = 0;
+    for (const { run, visit } of visits(4000)) {
+      if (visit.kind !== 'defense' || !visit.flawed) continue;
+      hearVisit(run, visit);
+      expect(run.notebook.confrontable(visit.npcId)?.room ?? null).toBeNull();
+      replyToVisit(run, visit, 'press');
+      replyToVisit(run, visit, 'point');
+      expect(run.notebook.confrontable(visit.npcId)).toMatchObject({ a: visit.npcId, b: visit.npcId, room: visit.slip });
+      expect(evidenceAgainst(run, visit.npcId)[0].text).toContain('própria história');
+      ask(run, run.npc(visit.npcId)!, 'confront');
+      const check = run.notebook.verifications[0];
+      if (check) expect(check.room).toBe(visit.slip);
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(10);
+  });
+
+  it('relato derrubado deixa de valer contra os outros, e tudo sobrevive ao salvamento', () => {
+    const { run, visit } = visits(2000).find(({ visit: v }) => v.kind === 'report' && v.flawed)!;
+    hearVisit(run, visit);
+    run.notebook.addClaim(run.lastNight.claims[visit.testimony!.about]);
+    replyToVisit(run, visit, 'point');
+    expect(run.notebook.conflicts()).toHaveLength(0);
+    const back = RunState.fromJSON(JSON.stringify(run));
+    expect(back.notebook.testimonies[0].struck).toBe(true);
+    expect(back.notebook.stumbles).toHaveLength(1);
+  });
+
+  it('com o jogador Traidor, o cúmplice nunca vem se explicar', () => {
+    for (let seed = 1; seed < 300; seed++) {
+      const run = new RunState('traitor', { seed });
+      const visit = drawVisit(run, { made: 0, visitors: [] });
+      if (visit) expect(run.npc(visit.npcId)!.role).toBe('faithful');
+    }
   });
 });
 

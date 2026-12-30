@@ -29,6 +29,7 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Mobília: a planta fica em `data/layout.ts`. Mudou algo, rode `npm test`: ele garante que tudo continua alcançável.
 - A narração da campanha usa `Story` e `{acoes}`: nunca escreva quantos Traidores há, quem caiu ou quem está vivo sem consultar o estado.
 - As perguntas do ex (`data/confidences.ts`) só dizem o que o jogador já sabe naquele capítulo, e nunca dependem do papel. O que elas somam é `closeness`, lido por `Story`.
+- Visitas (`systems/Visits.ts`): Fiéis só contam o que é verdade, as falas são as mesmas para os dois papéis, e o jogo nunca avisa que a segunda versão mudou. Elas têm sorteio próprio, para não alterar o caso.
 - Laços e motivos independem do papel e, na campanha, vêm da semente da história.
 - Cada página da campanha aponta uma direção de cena (`'clock.rewind'`): cenário e ato em `cinematics/stages.ts`. O que aparece tem de combinar com o texto (cadeira vazia é vazia).
 - `NPC_DATA` são os oito da campanha; `GUEST_POOL`, os doze possíveis. Em partida, use sempre `run.roster`.

@@ -67,6 +67,14 @@ Cinco aberturas possíveis (`src/data/crimes.ts`): cofre arrombado, veneno, inc�
 
 A história de fundo dos casos avulsos (`src/data/archive.ts`). Cada caso esconde um documento em algum cômodo desconhecido, e o mapa diz em que ala. São doze, lidos de novo pelo menu. O último leva à Campanha.
 
+### Quem procura você
+
+Uma ou duas vezes por dia, alguém atravessa a casa para falar com você: teve votos no Conselho, soube de uma contradição, viu você achar uma pista. Ouvir não gasta ação. A pessoa pode se defender, contar quem viu e onde, relatar um traço, confessar um motivo. Pode ser verdade, mentira ou medo.
+
+Apertar faz a pessoa contar de novo. Quem mente costuma trocar um detalhe, mas o jogo não avisa: cabe a você notar e apontar. Apontar errado custa confiança, e um inocente nervoso também tropeça. Com você de Traidor, as visitas são de quem desconfia de você.
+
+As regras estão em `src/systems/Visits.ts`, e as falas, em `src/data/visits.ts`.
+
 ### Dificuldade
 
 Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por dia, peso das provas no Conselho, risco à noite e firmeza de quem mente. No Difícil, o Livro não pinta as contradições. O Caso do Dia é sempre Normal.

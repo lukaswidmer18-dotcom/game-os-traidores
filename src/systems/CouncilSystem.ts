@@ -103,12 +103,14 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
   if (!book.isCleared(npcId)) {
     for (const c of book.conflictsOf(npcId).slice(0, 2)) {
       const other = nameOf(c.a === npcId ? c.b : c.a);
-      out.push({ text: `Versão contradita por ${other} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 11 });
+      if (c.a === c.b) out.push({ text: `Contradisse a própria história (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 15 });
+      else out.push({ text: `Versão contradita por ${other} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 11 });
     }
     if (!book.isExposed(npcId) && book.claims.some((c) => c.npcId === npcId && c.revised)) {
       out.push({ text: 'Mudou a própria história', weight: 10 });
     }
   }
+  if (book.stumbles.some((s) => s.npcId === npcId)) out.push({ text: 'Um relato seu não resistiu à segunda pergunta', weight: 12 });
   if (out.length > 0 && book.motives.includes(npcId)) out.push({ text: `Tinha motivo: ${run.grudgeOf(npcId).title.toLowerCase()}`, weight: 6 });
   const traits = run.traits[npcId];
   let physical = 0;

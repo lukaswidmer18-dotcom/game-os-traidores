@@ -3,7 +3,7 @@ import { portraitKey } from '../assets/portraits';
 import { clueOrigin } from '../data/clues';
 import { g, nameOf } from '../data/npcs';
 import { bondLabel, tieLabel } from '../data/relations';
-import { roomShort } from '../data/rooms';
+import { inRoom, roomShort } from '../data/rooms';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
@@ -158,7 +158,7 @@ export class Journal {
           size: 15, fontStyle: 'bold', color: check?.done ? (check.holds ? UI.good : UI.danger) : UI.text,
         }));
         const detail = clashes.length > 0 && run.level.guidance
-          ? `${claim.with.length > 0 ? `com ${claim.with.map(nameOf).join(', ')} ` : ''}≠ ${[...new Set(clashes.map((c) => nameOf(c.a === npc.id ? c.b : c.a)))].join(', ')}`
+          ? `${claim.with.length > 0 ? `com ${claim.with.map(nameOf).join(', ')} ` : ''}≠ ${[...new Set(clashes.map((c) => (c.a === c.b ? 'si' : nameOf(c.a === npc.id ? c.b : c.a))))].join(', ')}`
           : claim.with.length > 0 ? `com ${claim.with.map(nameOf).join(', ')}` : 'sem companhia';
         this.put(label(scene, colX(i), y + 20, detail, { size: detail.length > 22 ? 11 : 13, color: clashes.length > 0 && run.level.guidance ? '#ffc3b8' : UI.dim }));
       });
@@ -208,6 +208,12 @@ export class Journal {
         title: `${s.npcId === 'player' ? 'Você viu' : `Relato de ${nameOf(s.npcId)}`}, ${s.night === 0 ? 'véspera' : `noite ${s.night}`}`,
         text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
         color: UI.text as string,
+      })),
+      ...run.notebook.testimonies.map((t) => ({
+        title: `${t.struck ? 'Relato derrubado de' : t.by === t.about ? 'Deslize de' : 'Relato de'} ${nameOf(t.by)}, ${t.night === 0 ? 'véspera' : `noite ${t.night}`}`,
+        text: t.by === t.about ? `Ao repetir a história, disse que estava ${inRoom(t.room)}.`
+          : `Diz ter visto ${nameOf(t.about)} ${inRoom(t.room)}.${t.struck ? ' Atrapalhou-se ao repetir.' : ' É a palavra de quem contou.'}`,
+        color: (t.struck ? UI.dim : UI.text) as string,
       })),
     ].reverse();
     this.paged(entries, 'Nenhuma pista ainda. Procure os pontos dourados pela casa e pergunte o que as pessoas viram.');

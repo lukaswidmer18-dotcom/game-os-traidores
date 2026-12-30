@@ -11,6 +11,7 @@ import { LivePortrait } from './LivePortrait';
  * de propósito: a cena diz QUE há mentira, nunca de quem.
  */
 export function showClash(scene: Phaser.Scene, conflict: Conflict, claimUI: (objs: Phaser.GameObjects.GameObject[]) => void = () => {}): void {
+  const own = conflict.a === conflict.b;
   const { w, h } = VIEW;
   const top = 120;
   const bottom = 400;
@@ -37,7 +38,7 @@ export function showClash(scene: Phaser.Scene, conflict: Conflict, claimUI: (obj
   for (let i = 1; i <= 8; i++) crack.lineTo(cx + 36 - i * 9 + (i % 2 ? 15 : -11), top - 8 + i * 37);
   crack.strokePath();
   const title = heading(scene, cx, 346, 'Contradição', 74).setOrigin(0.5).setAlpha(0).setScale(2.4).setStroke('#1a0810', 14);
-  const detail = label(scene, cx, bottom + 14, `As duas versões não cabem ${inRoom(conflict.room)}.`, { size: 20, fontStyle: 'bold', stroke: '#0a0510', strokeThickness: 5 })
+  const detail = label(scene, cx, bottom + 14, own ? `Agora foi ${inRoom(conflict.room)}. Antes não era.` : `As duas versões não cabem ${inRoom(conflict.room)}.`, { size: 20, fontStyle: 'bold', stroke: '#0a0510', strokeThickness: 5 })
     .setOrigin(0.5, 0).setAlpha(0);
   const root = scene.add.container(0, 0, [shade, left, right, crack, title, detail]).setDepth(60);
   claimUI([root]);

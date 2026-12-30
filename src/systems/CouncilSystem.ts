@@ -120,6 +120,8 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
   }
   if (book.stumbles.some((s) => s.npcId === npcId)) out.push({ text: 'Um relato seu não resistiu à segunda pergunta', weight: 12, kind: 'stumble' });
   if (book.hushed.some((h) => h.npcId === npcId) && !book.isCleared(npcId)) out.push({ text: 'Pediu segredo sobre a própria noite', weight: 11, kind: 'hushed' });
+  const hidden = book.hidden.find((h) => h.npcId === npcId);
+  if (hidden && !book.isCleared(npcId)) out.push({ text: `Escondia na mala ${hidden.item}`, weight: 13, kind: 'hidden' });
   if (out.length > 0 && book.motives.includes(npcId)) out.push({ text: `Tinha motivo: ${run.grudgeOf(npcId).title.toLowerCase()}`, weight: 6, kind: 'motive' });
   const traits = run.traits[npcId];
   let physical = 0;

@@ -19,6 +19,8 @@ export interface Sighting {
   npcId: string;
   night: number;
   trait: TraitFact;
+  /** Conclusão do jogador diante de uma pista: pode estar errada. */
+  deduced?: boolean;
 }
 
 /** O que de fato aconteceu numa noite, mais as versões que cada um contará. */

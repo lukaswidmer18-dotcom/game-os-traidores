@@ -1,5 +1,5 @@
 /** O que os hóspedes guardam do que o jogador fez. As falas servem aos dois papéis. */
-export type Deed = 'saved' | 'defended' | 'accused' | 'voted' | 'cornered' | 'condemned';
+export type Deed = 'saved' | 'defended' | 'accused' | 'voted' | 'cornered' | 'condemned' | 'searched';
 
 export const REMEMBERED: Record<Deed, { greeting: string[]; book: string }> = {
   saved: { greeting: ['Eu estou aqui por sua causa. Não vou me esquecer disso.', 'Dormi com a luz acesa. Mas dormi. Graças a você.'], book: 'Deve a vida a você' },
@@ -7,6 +7,7 @@ export const REMEMBERED: Record<Deed, { greeting: string[]; book: string }> = {
   accused: { greeting: ['Veio pedir mais uma prova contra mim?', 'Ontem você me pôs contra a parede. Hoje quer conversar.'], book: 'Guarda mágoa: você o acusou' },
   voted: { greeting: ['Eu vi o seu voto. Tinha o meu nome.', 'Bom dia. Eu ainda estou aqui, apesar do seu voto.'], book: 'Guarda mágoa: você votou contra' },
   cornered: { greeting: ['Escolha bem as palavras. Da outra vez você inventou as minhas.', 'Vai distorcer isto também?'], book: 'Guarda mágoa: você o apertou à toa' },
+  searched: { greeting: ['Minha mala estava virada para o outro lado hoje.', 'Achou o que procurava entre as minhas coisas?'], book: 'Guarda mágoa: você mexeu na mala' },
   condemned: { greeting: ['{nome} jurou inocência olhando para você. Lembra?', 'O lugar de {nome} está vazio por sua causa.'], book: 'Culpa você pela saída de {nome}' },
 };
 

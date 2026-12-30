@@ -13,6 +13,9 @@ import { GUEST_POOL, nameOf, NPC_DATA } from '../src/data/npcs';
 import { confessionOf } from '../src/systems/confession';
 import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, WINGS } from '../src/data/world';
 import { NavGrid } from '../src/world/nav';
+import { TRAIT_KINDS, TRAIT_VALUES } from '../src/data/traits';
+import { OBSERVATIONS } from '../src/data/evidence';
+import { bedOf, canExamine, conclude, sceneFinds, searchLuggage } from '../src/systems/Search';
 import { feels, makeAmends, memoryGreeting, memoryLine, owesTalk, remember, rememberCouncil } from '../src/systems/Memory';
 import { evidenceAgainst, interrupt, interruptions, lastWord, presentProof, PROOFS, replica, runDebate, takeSides } from '../src/systems/CouncilSystem';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
@@ -296,6 +299,48 @@ describe('elenco', () => {
     const { cast, ...old } = JSON.parse(JSON.stringify(new RunState('investigator', { seed: 9, cast: NPC_DATA.map((n) => n.id) })));
     expect(cast).toHaveLength(8);
     expect(RunState.fromJSON(JSON.stringify(old)).roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+  });
+});
+
+describe('investigação de perto', () => {
+  it('cada observação tem uma leitura só, e o erro do jogador fica no Livro', () => {
+    for (const kind of TRAIT_KINDS) {
+      expect(Object.keys(OBSERVATIONS[kind].signs).sort()).toEqual([...TRAIT_VALUES[kind]].sort());
+      const all = Object.values(OBSERVATIONS[kind].signs).flat();
+      expect(new Set(all).size).toBe(all.length);
+    }
+    const run = new RunState('investigator', { seed: 8 });
+    const [find] = sceneFinds(run);
+    const real = run.traits[run.lastNight.culpritId][find.kind];
+    expect(OBSERVATIONS[find.kind].signs[real]).toContain(find.text);
+    const wrong = TRAIT_VALUES[find.kind].find((v) => v !== real)!;
+    conclude(run, find.kind, wrong);
+    expect(run.notebook.sightings[0]).toMatchObject({ npcId: 'player', deduced: true, trait: { value: wrong } });
+    expect(canExamine(RunState.fromJSON(JSON.stringify(run)))).toBe(false);
+  });
+
+  it('só quem mentiu esconde algo na mala, e nem sempre é culpa', () => {
+    const hid = { faithful: 0, traitor: 0 };
+    for (let seed = 1; seed <= 600; seed++) {
+      const run = new RunState('investigator', { seed });
+      for (const npc of run.aliveNPCs) {
+        expect(searchLuggage(run, npc.id, false).text).not.toMatch(/[{}]|undefined/);
+        if (!run.notebook.hidden.some((h) => h.npcId === npc.id)) continue;
+        expect(run.lastNight.truth[npc.id]).not.toBe(run.lastNight.claims[npc.id].room);
+        hid[npc.role]++;
+      }
+    }
+    expect(hid.faithful).toBeGreaterThan(hid.traitor * 0.4);
+  });
+
+  it('há uma cama por hóspede, e o diário de quem morreu diz a verdade', () => {
+    const run = new RunState('investigator', { seed: 21 });
+    expect(new Set(run.roster.map((n) => JSON.stringify(bedOf(run, n.id)))).size).toBe(8);
+    const plan = planNight(run);
+    finishNight(run, plan, { foiled: false, caught: 'no', marks: 0, seen: [], noticedBy: [] });
+    searchLuggage(run, plan.victimId, true);
+    const [note] = run.notebook.testimonies;
+    expect(note.room).toBe(run.lastNight.truth[note.about]);
   });
 });
 

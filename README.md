@@ -113,6 +113,13 @@ Regras em `src/systems/NightSystem.ts` (`planNight`, `finishNight`), cena em `sr
 
 Quem você salvou ou defendeu fica devendo, e volta com uma informação. Quem você acusou, encurralou ou ajudou a condenar guarda mágoa: não acompanha o seu voto, desfaz a aliança e fala contra você no Conselho, até ouvir "Errei com você." Está tudo em `src/systems/Memory.ts` e aparece na aba de laços do Livro.
 
+### Investigação de perto
+
+- **A cena do crime.** Uma vez por dia, uma ação: três coisas para olhar, tempo para uma. O texto descreve, e a conclusão é sua. Se você ler errado, o erro vai para o Livro.
+- **Malas.** Cada hóspede tem uma cama e uma mala, no Corredor ou na Ala dos Criados. Abrir gasta uma ação e magoa o dono se houver alguém olhando. Quem mentiu às vezes esconde algo, por culpa ou por vergonha. A mala da última vítima guarda o que ela não teve tempo de contar. Como Traidor, você planta uma prova na mala de outra pessoa.
+
+Regras em `src/systems/Search.ts`, textos em `src/data/evidence.ts`.
+
 ### Dificuldade
 
 Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por dia, peso das provas no Conselho, risco à noite e firmeza de quem mente. No Difícil, o Livro não pinta as contradições. O Caso do Dia é sempre Normal.

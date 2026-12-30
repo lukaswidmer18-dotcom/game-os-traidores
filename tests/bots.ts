@@ -8,6 +8,7 @@ import { Difficulty } from '../src/systems/rules';
 import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
 import { Chat, drawChat, overhear } from '../src/systems/Household';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
+import { canExamine, conclude, sceneFinds } from '../src/systems/Search';
 import { rememberCouncil } from '../src/systems/Memory';
 import { computeVotes, Table } from '../src/systems/VoteSystem';
 
@@ -21,6 +22,7 @@ export function deduce(run: RunState, id: string): number {
   let score = 0;
   score += Math.min(2, book.conflictsOf(id).length) * 1.6;
   if (book.claims.some((c) => c.npcId === id && c.revised)) score += 1.5;
+  if (book.hidden.some((h) => h.npcId === id)) score += 1.3;
   if (book.hushed.some((h) => h.npcId === id)) score += 1.3;
   if (book.stumbles.some((s) => s.npcId === id)) score += 1.2;
   const traits = run.traits[id];
@@ -55,6 +57,12 @@ export function eavesdrop(run: RunState, made: number): Chat | null {
   return chat;
 }
 
+/** Lê a cena direito, e abre uma mala por dia quando sobra tempo. */
+function search(run: RunState): void {
+  const [find] = sceneFinds(run);
+  if (canExamine(run)) conclude(run, find.kind, run.traits[run.lastNight.culpritId][find.kind]);
+}
+
 function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens: boolean): void {
   const npcs = rng.shuffle(run.aliveNPCs);
   let left = run.actionsPerDay;
@@ -64,8 +72,12 @@ function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens
     return;
   }
   // Humano atento: metade do dia em pistas e confrontos, metade em álibis
-  for (const clue of run.clueSystem.getAvailable(run.day).slice(0, 3)) {
+  for (const clue of run.clueSystem.getAvailable(run.day).slice(0, listens ? 2 : 3)) {
     run.clueSystem.collect(clue.id);
+    left--;
+  }
+  if (listens) {
+    search(run);
     left--;
   }
   if (visits) receive(run, 0, true);

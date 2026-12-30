@@ -206,10 +206,11 @@ export class Journal {
     const entries = [
       ...clues.map((c) => ({ title: `Pista, ${clueOrigin(c)}`, text: c.description, color: UI.gold as string })),
       ...run.notebook.sightings.map((s) => ({
-        title: `${s.npcId === 'player' ? 'Você viu' : `Relato de ${nameOf(s.npcId)}`}, ${s.night === 0 ? 'véspera' : `noite ${s.night}`}`,
-        text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
+        title: `${s.deduced ? 'Sua conclusão' : s.npcId === 'player' ? 'Você viu' : `Relato de ${nameOf(s.npcId)}`}, ${s.night === 0 ? 'véspera' : `noite ${s.night}`}`,
+        text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.deduced ? '. Foi o que você leu na cena do crime.' : s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
         color: UI.text as string,
       })),
+      ...run.notebook.hidden.map((h) => ({ title: `Na mala de ${nameOf(h.npcId)}`, text: `Escondia ${h.item}.`, color: UI.text as string })),
       ...run.notebook.overheard.map((o) => ({ title: `Ouvido às escondidas, dia ${o.day}`, text: o.text, color: UI.text as string })),
       ...run.notebook.testimonies.map((t) => ({
         title: t.by === 'player' ? `Você viu, noite ${t.night}` : `${t.struck ? 'Relato derrubado de' : t.by === t.about ? 'Deslize de' : 'Relato de'} ${nameOf(t.by)}, ${t.night === 0 ? 'véspera' : `noite ${t.night}`}`,

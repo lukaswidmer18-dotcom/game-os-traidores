@@ -18,7 +18,7 @@ export interface Memory {
   paid?: boolean;
 }
 
-const WEIGHT: Record<Deed, number> = { saved: 4, defended: 2, accused: -2, voted: -1, cornered: -2, condemned: -3 };
+const WEIGHT: Record<Deed, number> = { saved: 4, defended: 2, accused: -2, voted: -1, cornered: -2, condemned: -3, searched: -2 };
 
 export function remember(run: RunState, npcId: string, deed: Deed, aboutId?: string): void {
   if (npcId === 'player' || run.isTaken(npcId) || !run.isAlive(npcId)) return;

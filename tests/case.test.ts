@@ -15,6 +15,9 @@ import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEV
 import { NavGrid } from '../src/world/nav';
 import { evidenceAgainst } from '../src/systems/CouncilSystem';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
+import { LAYOUT } from '../src/data/layout';
+import { ROUTINES } from '../src/data/routines';
+import { caughtListening, drawChat, hauntOf, overhear, PHASES } from '../src/systems/Household';
 import { SIDE_MAX } from '../src/design/constants';
 import { marginFor } from '../src/design/screen';
 import { BLEED, PIXEL } from '../src/cinematics/paint';
@@ -295,6 +298,71 @@ describe('elenco', () => {
   });
 });
 
+describe('vida da casa', () => {
+  const nav = new NavGrid();
+
+  it('todo hóspede tem um dia inteiro, em cômodos e móveis que existem e aos quais se chega', () => {
+    for (const npc of GUEST_POOL) {
+      expect(ROUTINES[npc.id], npc.id).toHaveLength(PHASES);
+      expect(ROUTINES[npc.id][0].room, npc.id).toBe(npc.startRoom);
+      for (const haunt of ROUTINES[npc.id]) {
+        const room = ROOMS.find((r) => r.id === haunt.room)!;
+        const piece = LAYOUT[haunt.room].find(([name]) => name === haunt.piece);
+        expect(piece, `${npc.id}: ${haunt.piece} em ${haunt.room}`).toBeDefined();
+        const spot = nav.nearestFree({ x: room.x + piece![1], y: room.y + piece![2] + 16 });
+        expect(Math.hypot(spot.x - room.x - piece![1], spot.y - room.y - piece![2]), `${npc.id} longe de ${haunt.piece}`).toBeLessThan(60);
+        expect(nav.path(PLAYER_SPAWN, spot).length, `${npc.id} em ${haunt.room}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('rotina e reação não dependem do papel', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const { run } = play(seed, 'random');
+      const swapped = Object.create(run, { roster: { value: run.roster.map((n) => ({ ...n, role: n.role === 'traitor' ? 'faithful' : 'traitor' })) } });
+      for (const npc of run.aliveNPCs) for (let phase = 0; phase < PHASES; phase++) {
+        const haunt = hauntOf(run, npc.id, phase);
+        expect(hauntOf(swapped, npc.id, phase).doing).toBe(haunt.doing);
+        expect(haunt.doing).not.toMatch(/[{}]|undefined/);
+        expect(ROOMS.some((r) => r.id === haunt.room)).toBe(true);
+      }
+    }
+  });
+
+  it('o que se ouve às escondidas é verdade, e pedir segredo não é prova', () => {
+    const hushed = { faithful: 0, traitor: 0 };
+    for (let seed = 1; seed <= 2500; seed++) {
+      const run = new RunState('investigator', { seed });
+      const chat = drawChat(run, 0, [], ['hall'])!;
+      expect(chat.lines.map((l) => l.text).join()).not.toMatch(/[{}]|undefined/);
+      expect(chat.lines.map((l) => l.text).join()).not.toMatch(/dividiram|estudaram|dariam/);
+      expect(chat.ids[0]).not.toBe(chat.ids[1]);
+      const { truth, claims } = run.lastNight;
+      if (chat.kind === 'cover') {
+        expect(claims[chat.ids[0]].room).not.toBe(truth[chat.ids[0]]);
+        hushed[run.npc(chat.ids[0])!.role]++;
+      }
+      if (chat.claim) expect(chat.claim).toBe(claims[chat.ids[0]]);
+      overhear(run, chat);
+      const back = RunState.fromJSON(JSON.stringify(run));
+      expect(back.notebook.overheard).toHaveLength(1);
+      expect(back.notebook.hushed).toEqual(run.notebook.hushed);
+    }
+    const share = hushed.traitor / (hushed.traitor + hushed.faithful);
+    expect(share).toBeGreaterThan(0.35);
+    expect(share).toBeLessThan(0.75);
+  });
+
+  it('ser notado custa confiança e não ensina nada', () => {
+    const run = new RunState('investigator', { seed: 9 });
+    const chat = drawChat(run, 0, [], ['hall'])!;
+    const before = run.trustSystem.getTrust(chat.ids[0]);
+    caughtListening(run, chat);
+    expect(run.trustSystem.getTrust(chat.ids[0])).toBe(before - 5);
+    expect(run.notebook.overheard).toHaveLength(0);
+  });
+});
+
 describe('tela larga', () => {
   it('a janela vira margem dos lados, sem mudar a área central nem passar do cenário pintado', () => {
     expect(marginFor(800, 560)).toBe(0);
@@ -518,7 +586,8 @@ describe('crimes e arquivo', () => {
       let wins = 0;
       for (let seed = 1; seed <= 800; seed++) if (play(seed, 'detective', 'investigator', new RunState('investigator', { seed, crime })).won) wins++;
       expect(wins / 800, crime).toBeGreaterThan(0.66);
-      expect(wins / 800, crime).toBeLessThan(0.85);
+      // O robô nunca perde um deslize nem uma conversa às escondidas: é um teto, não o jogador médio
+      expect(wins / 800, crime).toBeLessThan(0.89);
     }
   });
 

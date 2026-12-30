@@ -85,6 +85,14 @@ Apertar faz a pessoa contar de novo. Quem mente costuma trocar um detalhe, mas o
 
 As regras estão em `src/systems/Visits.ts`, e as falas, em `src/data/visits.ts`.
 
+### A vida da casa
+
+Cada hóspede tem manhã, tarde e fim do dia: Rosa prova a sopa, Davi aponta o telescópio, Otto escova um cavalo que não é dele. O que aconteceu muda isso: quem perdeu alguém vai ao Cemitério, os curiosos vão à cena do crime, e quem quase saiu no Conselho evita os outros. Nada disso depende do papel.
+
+À tarde, dois hóspedes podem se juntar para falar baixo. Ouça de longe, sem correr: chegando perto demais, eles se calam e confiam menos em você. Dá para descobrir um laço, um álibi, em quem alguém pensa em votar, ou quem pediu segredo sobre a própria noite. Não gasta ação.
+
+Rotinas e falas em `src/data/routines.ts`, regras em `src/systems/Household.ts`, encenação em `src/world/HouseLife.ts`.
+
 ### Dificuldade
 
 Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por dia, peso das provas no Conselho, risco à noite e firmeza de quem mente. No Difícil, o Livro não pinta as contradições. O Caso do Dia é sempre Normal.

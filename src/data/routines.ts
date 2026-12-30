@@ -98,3 +98,24 @@ export const CHATS: Record<ChatKind, Array<[0 | 1, string]>> = {
   cover: [[0, 'Se perguntarem de mim, você não sabe de nada.'], [1, 'E onde você estava, afinal?'], [0, 'Não importa. Só não diga nada.'], [1, 'Está bem. Mas é a última vez.']],
   vote: [[0, 'Em quem você está pensando?'], [1, '{Alvo}. Não consigo explicar.'], [0, 'Fale baixo. Ainda não decidi o meu.']],
 };
+
+/** Outras conversas dos mesmos tipos, para a casa não repetir a cena. */
+export const CHATS_MORE: Record<ChatKind, Array<Array<[0 | 1, string]>>> = {
+  rivals: [[[0, 'Mude de lugar à mesa. Não quero olhar para você.'], [1, 'Por causa disso ainda? {Assunto}.'], [0, 'Principalmente por causa disso.']]],
+  friends: [[[0, 'Lembra? {Assunto}.'], [1, 'Lembro do frio. E de você reclamando.'], [0, 'Fique perto de mim hoje.']]],
+  lovers: [[[0, 'Você me evitou no café.'], [1, 'Para não olhar demais. {Assunto}, lembra?'], [0, 'Eu não penso em outra coisa.']]],
+  married: [[[0, 'Não vá dormir com isso na cabeça.'], [1, '{Assunto}. Eu nem me lembrava mais.'], [0, 'Lembrava, sim. Mas venha aqui.']]],
+  divorced: [[[0, 'Você ainda usa o mesmo casaco.'], [1, 'E você ainda pensa nisso: {assunto}.'], [0, 'Só quando chove.']]],
+  alibi: [
+    [[0, 'Vou repetir para ver se soa bem: eu estava {onde}, {com}.'], [1, 'Soa bem. Soa ensaiado.'], [0, 'É porque eu não paro de pensar nisso.']],
+    [[1, 'Onde você se meteu aquela noite?'], [0, '{Onde}, {com}. Por quê?'], [1, 'Por nada. Todo mundo está perguntando.']],
+  ],
+  cover: [
+    [[0, 'Você vai manter o que combinamos?'], [1, 'Vou. Mas ninguém me explicou o motivo.'], [0, 'É melhor para você não saber.']],
+    [[0, 'Eu não estava onde disse que estava.'], [1, 'Por que está me contando?'], [0, 'Porque alguém precisa saber, se me acontecer alguma coisa.'], [1, 'Não me conte mais nada.']],
+  ],
+  vote: [
+    [[0, 'Se a mesa fosse agora, quem saía?'], [1, 'Por mim? {Alvo}.'], [0, 'Você disse isso rápido demais.']],
+    [[1, 'Vou dizer um nome, e você não vai gostar. {Alvo}.'], [0, 'Tem certeza?'], [1, 'Aqui ninguém tem certeza de nada.']],
+  ],
+};

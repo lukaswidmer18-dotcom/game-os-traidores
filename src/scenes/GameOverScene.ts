@@ -12,7 +12,7 @@ import { claimText } from '../systems/InterrogationSystem';
 import { getRun, RunState, startNewRun } from '../systems/RunState';
 import { chapterOf } from '../data/sagas';
 import { finishChapter, newCampaign } from '../systems/Campaign';
-import { clearSavedRun, loadCampaign, freshCase, loadCareer, loadDifficulty, recordResult, saveCampaign, saveNotes } from '../systems/SaveSystem';
+import { clearSavedRun, loadCampaign, freshCase, loadCareer, loadDifficulty, recordResult, saveCampaign, saveNotes, slotOf } from '../systems/SaveSystem';
 import { LivePortrait } from '../ui/LivePortrait';
 import { button, heading, label, panel, useLogicalView, vignette } from '../ui/kit';
 
@@ -52,7 +52,7 @@ export class GameOverScene extends Phaser.Scene {
     const run = getRun();
     ensurePortraits(this);
     useLogicalView(this.cameras.main);
-    clearSavedRun();
+    clearSavedRun(slotOf(run));
     // A campanha tem o próprio placar
     const career = run.chapter === null ? recordResult(run.playerRole, this.won) : loadCareer(run.playerRole);
     if (run.chapter === 0 && run.story?.saga !== 'theater') saveNotes(false);

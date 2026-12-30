@@ -13,7 +13,9 @@ import {
   keepSilent, lastWord, presentProof, PROOFS, replica, Reply, runDebate, settleVote, Speech, takeMemory, takeSides,
 } from '../systems/CouncilSystem';
 import { councilNote } from '../systems/Guide';
-import { notesFor } from '../systems/SaveSystem';
+import { notesFor, saveRun } from '../systems/SaveSystem';
+import type { CouncilMark } from '../systems/Bookmark';
+import { PausePanel } from '../ui/PausePanel';
 import { NoteSlip } from '../ui/NoteSlip';
 import { portraitKey } from '../assets/portraits';
 import { NODS, SWITCHES } from '../data/council';
@@ -49,6 +51,7 @@ export class CouncilScene extends Phaser.Scene {
   private dock!: Phaser.GameObjects.Container;
   private lines!: Phaser.GameObjects.Graphics;
   private journal!: Journal;
+  private pause!: PausePanel;
   private next: (() => void) | null = null;
   private typewriter: Typewriter | null = null;
   private selected: string | null = null;
@@ -99,19 +102,42 @@ export class CouncilScene extends Phaser.Scene {
     this.dock = this.add.container(0, 0).setDepth(5);
     this.slip = notesFor(this.run) ? new NoteSlip(this, { x: CX - 136, y: 192, w: 272, depth: 4 }) : null;
     this.journal = new Journal(this, this.run);
+    this.pause = new PausePanel(this, () => 'A partida continua deste Conselho.', undefined, () => { this.voting = true; });
+    button(this, 60, 24, 92, 26, 'Menu', () => this.pause.toggle(), { size: 14 });
 
     const keys = this.input.keyboard!;
     keys.on('keydown-J', () => this.toggleBook());
-    keys.on('keydown-ESC', () => this.journal.close());
+    keys.on('keydown-ESC', () => (this.journal.isVisible() ? this.journal.close() : this.pause.toggle()));
     keys.on('keydown-E', () => this.advance());
     keys.on('keydown-SPACE', () => this.advance());
     ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'].forEach((key, i) => keys.on(`keydown-${key}`, () => !this.journal.isVisible() && this.picks[i]?.()));
 
-    this.time.delayedCall(500, () => (this.run.isPlayerTraitor() ? this.askForAlibi() : this.debate()));
+    const mark = this.run.bookmark?.scene === 'council' ? this.run.bookmark : null;
+    if (!mark) saveRun(this.run, { scene: 'council' });
+    this.time.delayedCall(500, () => (mark?.table || mark?.over ? this.comeBack(mark) : this.run.isPlayerTraitor() ? this.askForAlibi() : this.debate()));
+  }
+
+  /** Guarda a mesa como está. Vale a cada volta da vez do jogador e quando o voto é dado. */
+  private keep(more: Partial<CouncilMark> = {}): void {
+    saveRun(this.run, {
+      scene: 'council', table: this.table.state(), spoke: this.spoke, silent: this.silent, case: this.case, defended: this.defended, blamed: this.blamed, words: this.words, ...more,
+    });
+  }
+
+  private comeBack(mark: CouncilMark): void {
+    if (mark.over) {
+      this.leave();
+      return;
+    }
+    this.table = new Table(this.run, mark.table);
+    Object.assign(this, { spoke: mark.spoke ?? false, silent: mark.silent ?? false, case: mark.case ?? null, defended: mark.defended, blamed: mark.blamed, words: mark.words ?? INTERRUPTIONS });
+    this.readTheRoom();
+    if (mark.vote) this.castVote(mark.vote.id);
+    else this.playerTurn();
   }
 
   private toggleBook(): void {
-    if (this.voting) return;
+    if (this.voting || this.pause.isVisible()) return;
     if (this.journal.isVisible()) this.journal.close();
     else this.journal.open('board');
   }
@@ -188,7 +214,7 @@ export class CouncilScene extends Phaser.Scene {
   }
 
   private canPick(): boolean {
-    return this.selected !== null && this.next === null && !this.voting && !this.journal.isVisible();
+    return this.selected !== null && this.next === null && !this.voting && !this.journal.isVisible() && !this.pause.isVisible();
   }
 
   private styleSeats(speaker?: string, target?: string): void {
@@ -231,7 +257,7 @@ export class CouncilScene extends Phaser.Scene {
   }
 
   private advance(): void {
-    if (this.journal.isVisible() || this.typewriter?.skip()) return;
+    if (this.journal.isVisible() || this.pause.isVisible() || this.typewriter?.skip()) return;
     const go = this.next;
     this.next = null;
     go?.();
@@ -412,6 +438,7 @@ export class CouncilScene extends Phaser.Scene {
   }
 
   private renderTurn(message?: string): void {
+    this.keep();
     this.clearDock();
     this.styleSeats();
     this.slip?.show(councilNote(this.run, Boolean(this.selected)));
@@ -549,6 +576,7 @@ export class CouncilScene extends Phaser.Scene {
   private castVote(targetId: string | null): void {
     if (this.voting) return;
     this.voting = true;
+    this.keep({ vote: { id: targetId } });
     this.slip?.show(null);
     this.clearDock();
     this.calm();
@@ -628,6 +656,7 @@ export class CouncilScene extends Phaser.Scene {
       this.run.removeNPC(id);
       rememberCouncil(this.run, { accusedId: this.case?.id ?? this.blamed, defendedId: this.defended, votedId: playerVote, outId: id });
       this.run.logEvent(`O Conselho eliminou ${npc.name}: era ${traitor ? 'Traidor' : 'Fiel'}.`);
+      saveRun(this.run, this.run.outcome() ? { scene: 'council', over: true } : { scene: 'night' });
       this.cameras.main.flash(260, traitor ? 60 : 130, traitor ? 120 : 10, 30);
       this.cameras.main.shake(240, 0.006);
       audio.stinger(traitor ? 'victory' : 'death');

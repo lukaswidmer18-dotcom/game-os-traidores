@@ -1,3 +1,5 @@
+import type Phaser from 'phaser';
+import type { Bookmark } from './Bookmark';
 import type { SagaId } from '../data/sagas';
 import type { CampaignState } from './Campaign';
 import { Difficulty, LEVELS } from './rules';
@@ -6,7 +8,11 @@ import { ARCHIVE } from '../data/archive';
 import { CRIME_ORDER, crimeOf } from '../data/crimes';
 import { PlayerRole, RunOptions, RunState } from './RunState';
 
-/** Salva no início de cada dia. O navegador pode negar o armazenamento; o jogo segue sem ele. */
+/**
+ * Salva a cada passo importante e ao fechar a aba, com o lugar exato. Caso
+ * avulso e cada campanha têm a própria gaveta. O navegador pode negar o
+ * armazenamento; o jogo segue sem ele.
+ */
 const RUN_KEY = 'traidores.partida';
 const STATS_KEY = 'traidores.historico';
 const CAMPAIGN_KEY = 'traidores.campanha';
@@ -88,23 +94,76 @@ export function notesFor(run: RunState): boolean {
   return run.chapter === 0 && run.story?.saga !== 'theater' && loadNotes();
 }
 
-export function saveRun(run: RunState): void {
-  write(RUN_KEY, JSON.stringify(run));
+export type Slot = 'case' | SagaId;
+const SLOTS: Slot[] = ['case', 'midnights', 'theater'];
+const slotKey = (slot: Slot): string => (slot === 'case' ? RUN_KEY : `${RUN_KEY}.${slot}`);
+
+export function slotOf(run: { chapter: number | null; story?: { saga?: SagaId } }): Slot {
+  return run.chapter === null ? 'case' : run.story?.saga ?? 'midnights';
 }
 
-export function clearSavedRun(): void {
-  write(RUN_KEY, null);
+/** Guarda a partida e o lugar. Sem lugar, ela continua do começo do dia. */
+export function saveRun(run: RunState, bookmark: Bookmark | null = null): void {
+  run.bookmark = bookmark;
+  write(slotKey(slotOf(run)), JSON.stringify({ ...run.toJSON(), savedAt: Date.now() }));
 }
 
-export function loadRun(): RunState | null {
-  const raw = read(RUN_KEY);
+export function clearSavedRun(slot: Slot): void {
+  write(slotKey(slot), null);
+}
+
+/** Antes havia uma gaveta só: a noite de campanha guardada nela vai para a sua. */
+function sortOldDrawer(): void {
+  try {
+    const raw = read(RUN_KEY);
+    const old = raw && JSON.parse(raw);
+    if (!old || old.chapter === undefined || old.chapter === null) return;
+    const slot = slotOf(old);
+    if (!read(slotKey(slot))) write(slotKey(slot), raw);
+    write(RUN_KEY, null);
+  } catch {
+    // Ilegível: `loadRun` cuida disso
+  }
+}
+
+export function loadRun(slot: Slot): RunState | null {
+  sortOldDrawer();
+  const raw = read(slotKey(slot));
   if (!raw) return null;
   try {
     return RunState.fromJSON(raw);
   } catch {
-    clearSavedRun();
+    clearSavedRun(slot);
     return null;
   }
+}
+
+/** A partida em que se jogou por último, seja qual for. */
+export function lastRun(): { run: RunState; savedAt: number } | null {
+  sortOldDrawer();
+  const saved = SLOTS.map((slot) => {
+    try {
+      return { slot, savedAt: Number(JSON.parse(read(slotKey(slot)) ?? 'null')?.savedAt ?? 0), any: read(slotKey(slot)) !== null };
+    } catch {
+      return { slot, savedAt: 0, any: false };
+    }
+  }).filter((s) => s.any).sort((a, b) => b.savedAt - a.savedAt);
+  for (const { slot, savedAt } of saved) {
+    const run = loadRun(slot);
+    if (run) return { run, savedAt };
+  }
+  return null;
+}
+
+/** Chama ao fechar a aba, trocar de aplicativo ou bloquear a tela, enquanto a cena viver. */
+export function onAway(scene: Phaser.Scene, keep: () => void): void {
+  const hidden = () => document.visibilityState === 'hidden' && keep();
+  window.addEventListener('pagehide', keep);
+  document.addEventListener('visibilitychange', hidden);
+  scene.events.once('shutdown', () => {
+    window.removeEventListener('pagehide', keep);
+    document.removeEventListener('visibilitychange', hidden);
+  });
 }
 
 const campaigns = new Map<SagaId, CampaignState>();

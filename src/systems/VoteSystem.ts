@@ -9,6 +9,12 @@ export interface VoteResult {
   counts: Record<string, number>;
 }
 
+/** O gosto sorteado de cada um, para a mesa continuar a mesma depois de salvar. */
+export interface TableState {
+  order: string[];
+  tempers: Record<string, Temper>;
+}
+
 interface Temper {
   /** Simpatia fixa por cada nome neste Conselho. */
   taste: Record<string, number>;
@@ -34,7 +40,12 @@ export class Table {
   private readonly tempers: Record<string, Temper> = {};
   private readonly order: string[];
 
-  constructor(private readonly run: RunState) {
+  constructor(private readonly run: RunState, saved?: TableState) {
+    if (saved) {
+      this.order = saved.order;
+      Object.assign(this.tempers, saved.tempers);
+      return;
+    }
     const { rng } = run;
     this.order = rng.shuffle(run.aliveNPCs).map((n) => n.id);
     const names = [...run.aliveNPCs.map((n) => n.id), 'player'];
@@ -43,6 +54,10 @@ export class Table {
       for (const name of names) taste[name] = 1 / Math.max(1e-6, -Math.log(1 - rng.next()));
       this.tempers[id] = { taste, follow: rng.next(), betray: rng.next(), mask: rng.chance(0.35), blank: rng.next() };
     }
+  }
+
+  state(): TableState {
+    return { order: this.order, tempers: this.tempers };
   }
 
   /** Em quem a pessoa votaria se o voto fosse agora, sem contar o do jogador. */

@@ -34,7 +34,8 @@ import { ExaminePanel } from '../ui/ExaminePanel';
 import { HAIL } from '../data/visits';
 import { explorationNote, listenNote, Note, VISIT_NOTE } from '../systems/Guide';
 import { getRun, RunState } from '../systems/RunState';
-import { firstTime, notesFor, saveNotes, saveRun, unlockArchive } from '../systems/SaveSystem';
+import { DayMark, recap } from '../systems/Bookmark';
+import { firstTime, notesFor, onAway, saveNotes, saveRun, unlockArchive } from '../systems/SaveSystem';
 import { DialogueBox } from '../ui/DialogueBox';
 import { HUD } from '../ui/HUD';
 import { InterrogationPanel } from '../ui/InterrogationPanel';
@@ -44,7 +45,7 @@ import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
 import { showClash } from '../ui/clash';
 import { NoteSlip } from '../ui/NoteSlip';
 import { MapPanel } from '../ui/MapPanel';
-import { SoundPanel } from '../ui/SoundPanel';
+import { PausePanel } from '../ui/PausePanel';
 import { TouchControls } from '../ui/TouchControls';
 import { DoorLeaves } from '../world/DoorLeaves';
 import { NavGrid } from '../world/nav';
@@ -90,7 +91,7 @@ export class ExplorationScene extends Phaser.Scene {
   private journal!: Journal;
   private conversation!: InterrogationPanel;
   private cutscene!: CutscenePlayer;
-  private soundPanel!: SoundPanel;
+  private pause!: PausePanel;
   private atlas!: MapPanel;
   private traveling = false;
   private uiCamera!: Phaser.Cameras.Scene2D.Camera;
@@ -98,6 +99,10 @@ export class ExplorationScene extends Phaser.Scene {
   private nearNPC: NPC | null = null;
   private nearSpot: Spot | null = null;
   private asked = new Set<string>();
+  /** O lugar guardado de onde este dia continua. */
+  private resumed: DayMark | null = null;
+  /** A abertura do dia já passou: antes disso não há lugar a guardar. */
+  private opened = false;
   private actionsUsed = 0;
   private councilOpen = false;
   private leaving = false;
@@ -134,17 +139,19 @@ export class ExplorationScene extends Phaser.Scene {
     this.doorBlockers.clear();
     this.nearNPC = null;
     this.nearSpot = null;
-    this.asked.clear();
-    this.actionsUsed = 0;
+    this.resumed = this.run.bookmark?.scene === 'day' ? this.run.bookmark : null;
+    this.opened = false;
+    this.asked = new Set(this.resumed?.asked);
+    this.actionsUsed = this.resumed?.used ?? 0;
     this.councilOpen = false;
     this.leaving = false;
     this.traveling = false;
-    this.eventsFired = 0;
-    this.dayProgress = 0;
+    this.eventsFired = this.resumed?.events ?? 0;
+    this.dayProgress = this.actionsUsed / this.run.actionsPerDay;
     this.visitor = null;
     this.notice = null;
-    this.today = { made: 0, visitors: [] };
-    saveRun(this.run);
+    this.today = this.resumed?.today ?? { made: 0, visitors: [] };
+    saveRun(this.run, this.resumed);
 
     ensureRuntimeTextures(this);
     ensureFurniture(this);
@@ -162,7 +169,8 @@ export class ExplorationScene extends Phaser.Scene {
     this.setupGatedDoors();
     this.veils = [];
     this.hideSecretRooms();
-    this.player = new Player(this, PLAYER_SPAWN.x, PLAYER_SPAWN.y);
+    const start = this.resumed ? this.nav.nearestFree(this.resumed.at) : PLAYER_SPAWN;
+    this.player = new Player(this, start.x, start.y);
     this.physics.add.collider(this.player.sprite, this.map.walls);
     this.doors = new DoorLeaves(this, this.run);
     this.weather = new Weather(this);
@@ -179,7 +187,7 @@ export class ExplorationScene extends Phaser.Scene {
 
     this.lighting = new Lighting(this, this.map.lights, this.map.beams, this.run.rules.dark);
     vignette(this).setDepth(-40);
-    this.hud = new HUD(this, () => this.toggleJournal('board'), () => this.toggleMap(), () => !this.leaving && !this.cutscene.active && this.soundPanel.toggle());
+    this.hud = new HUD(this, () => this.toggleJournal('board'), () => this.toggleMap(), () => this.togglePause());
     this.touch = new TouchControls(this, () => this.pressAction());
     this.dialogueBox = new DialogueBox(this, VIEW.w, VIEW.h);
     const claimUI = (objs: Phaser.GameObjects.GameObject[]) => this.claimUI(objs);
@@ -219,7 +227,7 @@ export class ExplorationScene extends Phaser.Scene {
       this.refreshDay();
     }, claimUI);
     this.cutscene = new CutscenePlayer(this, claimUI);
-    this.soundPanel = new SoundPanel(this, claimUI);
+    this.pause = new PausePanel(this, () => (this.keep() ? 'Partida salva neste lugar.' : 'O seu lugar fica guardado sozinho.'), claimUI, () => { this.leaving = true; });
     this.atlas = new MapPanel(this, this.run, {
       people: () => (this.run.rules.dark ? [] : this.npcs.map((n) => ({ id: n.data.id, roomId: roomAt(n.x, n.y)?.id ?? n.roomId }))),
       here: () => roomAt(this.player.x, this.player.y)?.id ?? '',
@@ -256,11 +264,15 @@ export class ExplorationScene extends Phaser.Scene {
       toast: (text) => this.toast(text),
       heard: (chat, note) => this.dialogueBox.show(`Você ouviu ${joinNames(chat.ids)}`, `${note} ${heardUse(chat)} A conversa inteira está no Livro.`),
       changed: () => this.refreshDay(),
+      chatsMade: this.resumed?.chats,
     });
     this.setupInput();
     this.refreshDay();
     this.scheduleHouseLife();
-    this.startDay();
+    onAway(this, () => this.keep());
+    this.time.addEvent({ delay: 4000, loop: true, callback: () => this.keep() });
+    if (this.resumed) this.comeBack(this.resumed);
+    else this.startDay();
   }
 
   // --- Câmeras: uma para o mundo, outra fixa para a interface ---
@@ -287,8 +299,20 @@ export class ExplorationScene extends Phaser.Scene {
 
   // --- Abertura do dia ---
 
+  /** Retoma o dia no meio: sem abertura, com um lembrete do que já se sabe. */
+  private comeBack(mark: DayMark): void {
+    this.opened = true;
+    const npc = mark.visit && this.npcs.find((n) => n.data.id === mark.visit!.npcId);
+    if (npc) this.summon(npc, mark.visit!);
+    this.cameras.main.centerOn(this.player.x, this.player.y);
+    audio.startAmbient('day');
+    this.placeSounds();
+    this.dialogueBox.show('Onde você parou', recap(this.run, mark.used));
+  }
+
   private startDay(): void {
     const begin = () => {
+      this.opened = true;
       const cam = this.cameras.main;
       // Pular a abertura não interrompe sozinho o movimento em curso
       cam.panEffect.reset();
@@ -397,6 +421,19 @@ export class ExplorationScene extends Phaser.Scene {
     return true;
   }
 
+  /** A pessoa larga o que faz e vem. */
+  private summon(npc: NPC, visit: Visit): void {
+    const bubble = this.claimWorld(label(this, npc.x, npc.y - 32, HAIL[visit.npcId] ?? 'Ei!', {
+      size: 13, color: '#1a1020', fontStyle: 'bold', backgroundColor: '#ffe7ac', padding: { x: 5, y: 1 },
+    }).setOrigin(0.5, 1).setDepth(9));
+    this.visitor = { npc, visit, since: this.time.now, bubble };
+    this.life.cancel(npc);
+    npc.release();
+    npc.pace = 84;
+    audio.knock(1);
+    this.refreshDay();
+  }
+
   /** Alguém tem um motivo para procurar o jogador: atravessa a casa até ele. */
   private guideVisitor(): void {
     if (this.busy()) return;
@@ -413,16 +450,9 @@ export class ExplorationScene extends Phaser.Scene {
       const npc = visit && this.npcs.find((n) => n.data.id === visit.npcId);
       if (!visit || !npc) return;
       this.today.visitors.push(visit.npcId);
-      const bubble = this.claimWorld(label(this, npc.x, npc.y - 32, HAIL[visit.npcId] ?? 'Ei!', {
-        size: 13, color: '#1a1020', fontStyle: 'bold', backgroundColor: '#ffe7ac', padding: { x: 5, y: 1 },
-      }).setOrigin(0.5, 1).setDepth(9));
-      this.visitor = { npc, visit, since: this.time.now, bubble };
-      this.life.cancel(npc);
-      npc.release();
-      npc.pace = 84;
-      audio.knock(1);
-      this.refreshDay();
+      this.summon(npc, visit);
     }
+    if (!this.visitor) return;
     const { npc, goal, since } = this.visitor;
     if (npc === this.nearNPC) {
       this.meetVisitor();
@@ -500,9 +530,10 @@ export class ExplorationScene extends Phaser.Scene {
 
   private spawnNPCs(): void {
     for (const data of this.run.aliveNPCs) {
-      const pos = this.nav.nearestFree(getNPCSpawnPosition(data));
+      const saved = this.resumed?.guests[data.id];
+      const pos = this.nav.nearestFree(saved ?? getNPCSpawnPosition(data));
       const npc = new NPC(this, pos.x, pos.y, data, (from, to) => this.nav.path(from, to));
-      const room = ROOMS.find((r) => r.id === data.startRoom)!;
+      const room = ROOMS.find((r) => r.id === (saved?.room ?? data.startRoom))!;
       npc.roomId = room.id;
       if (this.run.isTaken(data.id)) npc.sprite.setTint(0x7c86a8);
       npc.startWander(room);
@@ -727,7 +758,7 @@ export class ExplorationScene extends Phaser.Scene {
   // --- Mapa e viagem ---
 
   private toggleMap(): void {
-    if (this.examine.isVisible() || this.leaving || this.traveling || this.cutscene.active || this.conversation.isVisible() || this.journal.isVisible() || this.soundPanel.isVisible()) return;
+    if (this.examine.isVisible() || this.leaving || this.traveling || this.cutscene.active || this.conversation.isVisible() || this.journal.isVisible() || this.pause.isVisible()) return;
     if (this.dialogueBox.isVisible()) this.dialogueBox.hide();
     this.atlas.toggle();
   }
@@ -822,18 +853,42 @@ export class ExplorationScene extends Phaser.Scene {
     keys.on('keydown-ESC', () => {
       if (this.examine.isVisible()) this.examine.close();
       else if (this.atlas.isVisible()) this.atlas.close();
-      else if (this.soundPanel.isVisible()) this.soundPanel.close();
+      else if (this.pause.isVisible()) this.pause.close();
       else if (this.conversation.isVisible()) this.conversation.close();
       else if (this.journal.isVisible()) this.journal.close();
       else if (this.dialogueBox.isVisible()) this.dialogueBox.hide();
+      else this.togglePause();
     });
     this.input.on('pointerdown', () => {
       if (this.dialogueBox.isVisible() && !this.journal.isVisible() && !this.conversation.isVisible()) this.dialogueBox.hide();
     });
   }
 
+  private togglePause(): void {
+    if (this.leaving || this.traveling || this.cutscene.active) return;
+    if (this.dialogueBox.isVisible()) this.dialogueBox.hide();
+    this.pause.toggle();
+  }
+
+  // --- O lugar guardado ---
+
+  /**
+   * Guarda a partida com o lugar exato. Durante a abertura do dia ou no meio de
+   * uma pergunta que espera resposta, vale o último lugar guardado.
+   */
+  private keep(): boolean {
+    if (!this.opened || this.leaving || this.cutscene.active || this.conversation.isAwaiting()) return false;
+    const { x, y } = this.player;
+    saveRun(this.run, {
+      scene: 'day', at: { x: Math.round(x), y: Math.round(y) }, room: roomAt(x, y)?.id ?? 'hall',
+      used: this.actionsUsed, asked: [...this.asked], events: this.eventsFired, chats: this.life.chatsDone(), today: this.today, visit: this.visitor?.visit,
+      guests: Object.fromEntries(this.npcs.map((n) => [n.data.id, { x: Math.round(n.x), y: Math.round(n.y), room: n.roomId }])),
+    });
+    return true;
+  }
+
   private busy(): boolean {
-    return this.leaving || this.traveling || this.atlas.isVisible() || this.examine.isVisible() || this.cutscene.active || this.dialogueBox.isVisible() || this.journal.isVisible() || this.conversation.isVisible() || this.soundPanel.isVisible();
+    return this.leaving || this.traveling || this.atlas.isVisible() || this.examine.isVisible() || this.cutscene.active || this.dialogueBox.isVisible() || this.journal.isVisible() || this.conversation.isVisible() || this.pause.isVisible();
   }
 
   private toggleJournal(tab: JournalTab): void {
@@ -849,7 +904,7 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private pressAction(): void {
-    if (this.examine.isVisible() || this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.journal.isVisible() || this.soundPanel.isVisible()) return;
+    if (this.examine.isVisible() || this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.journal.isVisible() || this.pause.isVisible()) return;
     if (this.dialogueBox.isVisible()) {
       this.dialogueBox.hide();
       return;

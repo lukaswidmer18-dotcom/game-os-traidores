@@ -5,6 +5,8 @@ import { TRAIT_LABEL } from '../data/traits';
 import {
   CRACK, DEFENDED, INTERRUPT, LAST_WORD, NO_PROOF_REPLY, PROOF_REPLIES, ProofKind, REPLICA, SIDE, SILENCE,
 } from '../data/council';
+import { VOICES } from '../data/voices';
+import { fill, fresh } from './Lines';
 import { findConflicts, reviseStory, secretById } from './CaseFile';
 import { suspectOf } from './InterrogationSystem';
 import { memorySide } from './Memory';
@@ -96,7 +98,7 @@ export function runDebate(run: RunState, count = 3): Speech[] {
     run.addSuspicion(targetId, 6);
     speeches.push({
       speakerId: speaker.id, targetId, testimony: false,
-      text: run.rng.pick(OPINION_SPEECHES).replace('{nome}', targetId === 'player' ? 'quem chegou por último' : nameOf(targetId)),
+      text: fill(fresh(`${speaker.id}:mesa`, [...VOICES[speaker.id].council, ...OPINION_SPEECHES]), { nome: targetId === 'player' ? 'quem chegou por último' : nameOf(targetId) }),
     });
   }
   return speeches;

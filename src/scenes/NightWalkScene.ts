@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { saveRun } from '../systems/SaveSystem';
 import { houseEmitters } from '../world/emitters';
 import { ensureCharacterArt } from '../assets/characterArt';
 import { ensureFurniture } from '../assets/furnitureArt';
@@ -517,6 +518,7 @@ export class NightWalkScene extends Phaser.Scene {
   private leave(): void {
     if (!this.scene.isActive()) return;
     const result = finishNight(this.run, this.plan, this.deeds);
+    saveRun(this.run, { scene: 'night', result });
     fadeOutTo(this, 'NightScene', { result });
   }
 }

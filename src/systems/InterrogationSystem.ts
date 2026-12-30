@@ -1,6 +1,7 @@
 import { g, joinNames, nameOf, NPCData } from '../data/npcs';
 import { ALIBI_LINES, NOTHING_SEEN, OPINION_LINES, SIGHTING_LINES } from '../data/dialogues';
 import { inRoom } from '../data/rooms';
+import type { Mood } from '../assets/portraits';
 import { TraitFact } from '../data/traits';
 import { Claim, reviseStory, secretById } from './CaseFile';
 import { RunState } from './RunState';
@@ -16,6 +17,8 @@ export interface Answer {
   text: string;
   /** Aviso do caderno: contradição nova, história alterada, etc. */
   note?: string;
+  /** Humor no retrato. Depende só do desfecho da conversa, nunca do papel. */
+  mood?: Mood;
   /** Perguntas recusadas ou sem efeito não gastam ação. */
   free?: boolean;
 }
@@ -113,6 +116,7 @@ function confront(run: RunState, npc: NPCData): Answer {
   if (holdsFirm) {
     if (npc.role === 'traitor') run.changeThreat(12);
     return {
+      mood: 'angry',
       text: `"Eu sei onde estava. Se ${other} conta outra história, pergunte a ${other} por quê." ${npc.name} sustenta o seu olhar.`,
       note: 'Manteve a versão. Uma das duas pessoas está mentindo.',
     };
@@ -123,6 +127,7 @@ function confront(run: RunState, npc: NPCData): Answer {
   run.notebook.verifications.push(verification);
   if (npc.role === 'traitor') run.changeThreat(14);
   return {
+    mood: 'nervous',
     text: `${npc.name} olha para o chão. "Está bem. Eu menti. ${secretById(verification.secretId).confession}"`,
     note: `Mudou a história. Vá verificar: ${inRoom(verification.room)}.`,
   };
@@ -141,6 +146,7 @@ function proposeAlliance(run: RunState, npc: NPCData): Answer {
   if (npc.role === 'traitor') run.changeThreat(10);
   run.logEvent(`${npc.name} aceitou uma aliança com você.`);
   return {
+    mood: 'smile',
     text: `"Combinado. Hoje eu voto com você." ${npc.name} aperta a sua mão.`,
     note: `${g(npc, 'Aliado', 'Aliada')}. Se for Fiel, seguirá seu voto. Se não for...`,
   };
@@ -151,7 +157,7 @@ function isClosed(run: RunState, npc: NPCData): boolean {
 }
 
 function closedAnswer(npc: NPCData): Answer {
-  return { text: `"Com você eu só falo o necessário." ${npc.name} vira o rosto.`, note: 'Confiança baixa demais.', free: true };
+  return { mood: 'angry', text: `"Com você eu só falo o necessário." ${npc.name} vira o rosto.`, note: 'Confiança baixa demais.', free: true };
 }
 
 /** Examina o cômodo citado numa história alterada. */

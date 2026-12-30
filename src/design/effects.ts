@@ -1,23 +1,14 @@
 import Phaser from 'phaser';
+import type { TransitionScene } from '../scenes/TransitionScene';
 import { PALETTE, TIMING, SPECTACLE } from './constants';
-
-export function fadeIn(scene: Phaser.Scene): void {
-  scene.cameras.main.fadeIn(TIMING.fadeIn, 0, 0, 0);
-}
 
 export function flash(scene: Phaser.Scene): void {
   scene.cameras.main.flash(TIMING.flash, 255, 255, 255, false);
 }
 
-export function fadeOutTo(
-  scene: Phaser.Scene,
-  nextKey: string,
-  data?: object,
-): void {
-  scene.cameras.main.fadeOut(TIMING.fadeOut, 0, 0, 0);
-  scene.cameras.main.once('camerafadeoutcomplete', () => {
-    scene.scene.start(nextKey, data);
-  });
+/** Fecha a íris, troca de cena e abre na próxima. */
+export function fadeOutTo(scene: Phaser.Scene, nextKey: string, data?: object): void {
+  (scene.scene.get('TransitionScene') as TransitionScene).swap(() => scene.scene.start(nextKey, data));
 }
 
 /** Retorna as partículas criadas — cenas com câmera dupla precisam registrá-las. */

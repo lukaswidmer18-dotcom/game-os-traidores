@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { NPC_DATA } from '../data/npcs';
-import { PORTRAIT_CONFIGS, PortraitConfig } from './portraits';
+import { HairStyle, PORTRAIT_CONFIGS } from './portraits';
 
 /**
  * Personagens do mapa desenhados a partir da MESMA configuração dos retratos:
@@ -16,13 +16,19 @@ const H = 30;
 const OUTLINE = '#150d1c';
 const FACINGS: Facing[] = ['down', 'up', 'left', 'right'];
 
-interface Look extends PortraitConfig {
+interface Look {
+  skin: number;
+  hair: number;
+  cloth: number;
+  hairStyle: HairStyle;
+  glasses?: boolean;
+  beard?: boolean;
   skirt: boolean;
   hat?: number;
 }
 
 const PLAYER_LOOK: Look = {
-  skin: 0xe2ac86, hair: 0x7a4a2c, cloth: 0x3f4f78, hairStyle: 'crop', eyes: 'neutral', mouth: 'neutral',
+  skin: 0xe2ac86, hair: 0x7a4a2c, cloth: 0x3f4f78, hairStyle: 'crop',
   skirt: false, hat: 0x5b4636,
 };
 

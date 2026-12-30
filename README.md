@@ -60,10 +60,13 @@ src/
              CaseFile (simula a noite, álibis, contradições), Notebook (o que o jogador sabe),
              InterrogationSystem, CouncilSystem, VoteSystem, NightSystem, RunState, SaveSystem
              e os que usam o navegador: AudioSystem, CutscenePlayer
-  world/     MansionMap: pisos, paredes, mobília, pontos de luz
+  world/     MansionMap (pisos, paredes, mobília, luz), DoorLeaves (portas), Weather (chuva)
   design/    paleta, efeitos, Lighting (mapa de luz por cômodo)
-  ui/        kit (texto, painel, botão), HUD, Livro, interrogatório, toque
-  scenes/    Boot, Exploration, Council, Night, GameOver
+  cinematics/ paint (pintura em pixel), shots (planos), films (quais planos tocam quando)
+  ui/        kit (texto, painel, botão), HUD, Livro, interrogatório, toque,
+             LivePortrait (pisca, fala, muda de humor), clash (tela da contradição)
+  scenes/    Boot, Exploration, Council, Night, GameOver, Cinematic (toca filmes por cima),
+             Transition (íris entre cenas)
 tests/       regras do caso + robôs que jogam milhares de partidas
 ```
 
@@ -82,4 +85,6 @@ Os números que controlam isso estão em `CaseFile.ts`, `CouncilSystem.ts` e `Ni
 
 ## Créditos
 
-Tilesets [Kenney](https://kenney.nl) (CC0). Fontes IM Fell English SC e Alegreya Sans (OFL). Personagens, retratos, pisos, música e efeitos são gerados por código.
+Tilesets [Kenney](https://kenney.nl) (CC0). Fontes IM Fell English SC e Alegreya Sans (OFL). Personagens, retratos, cenas ilustradas, pisos, música e efeitos são gerados por código.
+
+Quem ativa "reduzir movimento" no sistema joga sem tremores de câmera nem clarões de tela.

@@ -1,15 +1,18 @@
 import Phaser from 'phaser';
 import { charKey, ensureCharacterArt } from '../assets/characterArt';
-import { ensurePortraits, portraitKey } from '../assets/portraits';
+import { ensurePortraits } from '../assets/portraits';
 import { ensureRuntimeTextures } from '../assets/runtimeTextures';
 import { preloadTileArt } from '../assets/tileArt';
 import { dailySeed } from '../core/rng';
 import { NPC_DATA } from '../data/npcs';
 import { UI, VIEW } from '../design/constants';
-import { fadeIn, fadeOutTo } from '../design/effects';
+import { fadeOutTo } from '../design/effects';
 import { audio } from '../systems/AudioSystem';
+import { playFilm } from './CinematicScene';
+import { openingFilm } from '../cinematics/films';
 import { PlayerRole, resumeRun, RunOptions, startNewRun } from '../systems/RunState';
 import { loadCareer, loadRun } from '../systems/SaveSystem';
+import { LivePortrait } from '../ui/LivePortrait';
 import { button, heading, label, panel, useLogicalView, vignette } from '../ui/kit';
 
 const CX = VIEW.w / 2;
@@ -36,7 +39,6 @@ export class BootScene extends Phaser.Scene {
     ensurePortraits(this);
     ensureCharacterArt(this);
     useLogicalView(this.cameras.main);
-    fadeIn(this);
     audio.startAmbient('night');
 
     this.drawStorm();
@@ -97,9 +99,12 @@ export class BootScene extends Phaser.Scene {
     NPC_DATA.forEach((npc, i) => {
       const x = CX + (i - 3.5) * 84;
       const frame = this.add.rectangle(x, 224, 62, 76, 0x0f0914).setStrokeStyle(2, UI.brass, 0.85);
-      this.add.image(x, 224, portraitKey(npc.id)).setScale(2.5);
+      const face = new LivePortrait(this, x, 224, npc.id, 2.5);
+      frame.setInteractive();
+      frame.on('pointerover', () => face.setMood('nervous'));
+      frame.on('pointerout', () => face.setMood('neutral'));
+      this.tweens.add({ targets: [frame, face], y: { from: 260, to: 224 }, alpha: { from: 0, to: 1 }, delay: 350 + i * 70, duration: 420, ease: 'Back.easeOut' });
       label(this, x, 264, npc.name, { size: 15, stroke: '#0a0510', strokeThickness: 3 }).setOrigin(0.5, 0);
-      frame.setAlpha(0.95);
     });
   }
 
@@ -128,13 +133,13 @@ export class BootScene extends Phaser.Scene {
   }
 
   private drawButtons(): void {
-    const go = (start: () => void) => {
+    const go = (start: () => void, film = false) => {
       if (this.leaving) return;
       this.leaving = true;
       start();
-      fadeOutTo(this, 'GameScene');
+      film ? playFilm(this, openingFilm(), () => fadeOutTo(this, 'GameScene')) : fadeOutTo(this, 'GameScene');
     };
-    const begin = (options?: RunOptions) => go(() => startNewRun(this.role, options));
+    const begin = (options?: RunOptions) => go(() => startNewRun(this.role, options), true);
     const requested = Number(new URLSearchParams(window.location.search).get('caso')) || undefined;
 
     const saved = loadRun();

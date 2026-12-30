@@ -55,8 +55,16 @@ export function button(
   }).setOrigin(align === 'left' ? 0 : 0.5, 0.5);
   const root = scene.add.container(x, y, [bg, text]);
   bg.setInteractive({ useHandCursor: true });
-  bg.on('pointerover', () => enabled && bg.setFillStyle(UI.buttonHover));
-  bg.on('pointerout', () => bg.setFillStyle(UI.button));
+  const pulse = (scale: number) => scene.tweens.add({ targets: root, scale, duration: 90, ease: 'Quad.easeOut' });
+  bg.on('pointerover', () => {
+    if (!enabled) return;
+    bg.setFillStyle(UI.buttonHover);
+    pulse(1.035);
+  });
+  bg.on('pointerout', () => {
+    bg.setFillStyle(UI.button);
+    pulse(1);
+  });
   bg.on('pointerdown', () => {
     if (!enabled) return;
     audio.click();

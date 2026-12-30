@@ -12,7 +12,7 @@ import {
   KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, SecretLever, WALL_THICKNESS, WORLD_HEIGHT, WORLD_WIDTH,
 } from '../data/world';
 import { FONT, PALETTE, SPECTACLE, VIEW } from '../design/constants';
-import { burst, fadeIn, fadeOutTo } from '../design/effects';
+import { burst, fadeOutTo } from '../design/effects';
 import { Lighting, roomAt } from '../design/Lighting';
 import { NPC } from '../entities/NPC';
 import { Player } from '../entities/Player';
@@ -26,7 +26,10 @@ import { HUD } from '../ui/HUD';
 import { InterrogationPanel } from '../ui/InterrogationPanel';
 import { Journal, JournalTab } from '../ui/Journal';
 import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
+import { showClash } from '../ui/clash';
 import { TouchControls } from '../ui/TouchControls';
+import { DoorLeaves } from '../world/DoorLeaves';
+import { Weather } from '../world/Weather';
 import { MansionMap } from '../world/MansionMap';
 
 /** Zoom do mundo em pixels de tela: cada pixel de arte vira 4x4 no canvas de alta resolução. */
@@ -49,6 +52,9 @@ export class ExplorationScene extends Phaser.Scene {
   private map!: MansionMap;
   private lighting!: Lighting;
   private player!: Player;
+  private doors!: DoorLeaves;
+  private weather!: Weather;
+  private lastPuff = 0;
   private npcs: NPC[] = [];
   private spots: Spot[] = [];
   private doorBlockers = new Map<string, Phaser.GameObjects.GameObject[]>();
@@ -94,7 +100,6 @@ export class ExplorationScene extends Phaser.Scene {
     ensureRuntimeTextures(this);
     ensurePortraits(this);
     ensureCharacterArt(this);
-    fadeIn(this);
     this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
     this.map = new MansionMap(this, this.run);
@@ -102,6 +107,9 @@ export class ExplorationScene extends Phaser.Scene {
     this.setupGatedDoors();
     this.player = new Player(this, PLAYER_SPAWN.x, PLAYER_SPAWN.y);
     this.physics.add.collider(this.player.sprite, this.map.walls);
+    this.doors = new DoorLeaves(this, this.run);
+    this.weather = new Weather(this);
+    this.map.onSpawn = (obj) => this.claimWorld(obj);
     this.spawnNPCs();
     this.spawnClues();
     this.spawnKeys();
@@ -109,7 +117,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.drawCrimeScene();
     const world = [...this.children.list];
 
-    this.lighting = new Lighting(this, this.map.lights);
+    this.lighting = new Lighting(this, this.map.lights, this.map.beams);
     vignette(this).setDepth(-40);
     this.hud = new HUD(this, () => this.toggleJournal('board'));
     this.touch = new TouchControls(this, () => this.pressAction());
@@ -120,7 +128,10 @@ export class ExplorationScene extends Phaser.Scene {
       ask: (npc, question) => this.handleAsk(npc, question),
       isAsked: (npcId, question) =>
         (question === 'alliance' && (this.run.allies.has(npcId) || this.isPartner(npcId))) || this.asked.has(`${npcId}:${question}`),
-      onClose: () => this.refreshDay(),
+      onClose: () => {
+        this.frameTalk(false);
+        this.refreshDay();
+      },
     }, claimUI);
     this.cutscene = new CutscenePlayer(this, claimUI);
 
@@ -139,7 +150,7 @@ export class ExplorationScene extends Phaser.Scene {
     cam.startFollow(this.player.sprite, true, 0.12, 0.12);
     const worldSet = new Set(world);
     cam.ignore(this.children.list.filter((obj) => !worldSet.has(obj)));
-    this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
+    this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height, false, 'ui');
     useLogicalView(this.uiCamera);
     this.uiCamera.ignore(world);
   }
@@ -182,8 +193,7 @@ export class ExplorationScene extends Phaser.Scene {
       cam.stopFollow();
       cam.setZoom(WORLD_ZOOM * 0.65).centerOn(656, 224);
       this.cutscene.play([
-        { caption: 'Mansão Velhart. Oito hóspedes, uma tempestade e nenhuma saída.', panTo: { x: 368, y: 300, duration: 2000 }, hold: 900 },
-        { caption: 'Na véspera, alguém arrombou o cofre do anfitrião.', panTo: { ...scene, duration: 2000 }, zoomTo: { zoom: WORLD_ZOOM, duration: 2000 }, hold: 1200 },
+        { caption: 'De manhã, o cofre do Escritório estava vazio. E a estrada, debaixo d\'água.', panTo: { ...scene, duration: 1800 }, zoomTo: { zoom: WORLD_ZOOM, duration: 1800 }, hold: 1500 },
         home,
       ], begin);
       return;
@@ -279,14 +289,17 @@ export class ExplorationScene extends Phaser.Scene {
 
   /** Marcador flutuante com halo. A cor diz o tipo: dourado é pista, azul é verificação. */
   private addSpot(id: string, x: number, y: number, texture: string, color: number, hint: string, use: () => void): void {
-    const marker = this.add.image(x, y, texture).setDepth(3).setTint(texture === TEXTURE_KEYS.clue ? color : 0xffffff);
+    const marker = this.add.image(x, y, texture).setDepth(3);
     const halo = this.add.circle(x, y, 17, color, 0.12).setDepth(2);
     this.tweens.add({ targets: marker, y: y - 5, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: halo, alpha: 0.32, scale: 1.3, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // Brilho que pisca no canto do objeto
+    const glint = this.add.star(x + 6, y - 7, 4, 1, 4, 0xffffff).setDepth(4).setScale(0);
+    this.tweens.add({ targets: glint, scale: 1, angle: 90, duration: 260, yoyo: true, repeat: -1, repeatDelay: 1500 + Math.random() * 900 });
     const light = { x, y, radius: 34, color: 'fire' as const, strength: 0.75, roomId: roomAt(x, y)?.id ?? '' };
     this.map.lights.push(light);
-    this.claimWorld([marker, halo]);
-    this.spots.push({ id, x, y, hint, range: 30, parts: [marker, halo], use });
+    this.claimWorld([marker, halo, glint]);
+    this.spots.push({ id, x, y, hint, range: 30, parts: [marker, halo, glint], use });
   }
 
   private removeSpot(id: string, color: number): void {
@@ -307,7 +320,8 @@ export class ExplorationScene extends Phaser.Scene {
     const destroy = this.run.isPlayerTraitor();
     for (const clue of this.run.clueSystem.getAvailable(this.run.day)) {
       const pos = CLUE_POSITIONS[clue.id] ?? this.spotIn(clue.room, clue.id);
-      this.addSpot(clue.id, pos.x, pos.y, TEXTURE_KEYS.clue, 0xffd257, destroy ? '[E] recolher o rastro' : '[E] examinar', () => {
+      const icon = clue.names ? 'paper' : clue.traits.length > 1 ? 'cloak' : clue.traits[0].kind;
+      this.addSpot(clue.id, pos.x, pos.y, TEXTURE_KEYS[icon], 0xffd257, destroy ? '[E] recolher o rastro' : '[E] examinar', () => {
         if (!this.spendAction()) return;
         this.run.clueSystem.collect(clue.id);
         this.removeSpot(clue.id, PALETTE.particle.cluePickup);
@@ -329,7 +343,7 @@ export class ExplorationScene extends Phaser.Scene {
   private spawnVerification(id: string): void {
     const v = this.run.notebook.verifications.find((x) => x.id === id)!;
     const pos = this.spotIn(v.room, id);
-    this.addSpot(id, pos.x, pos.y, TEXTURE_KEYS.clue, 0x8fc7ff, `[E] verificar a história de ${nameOf(v.npcId)}`, () => {
+    this.addSpot(id, pos.x, pos.y, TEXTURE_KEYS.lens, 0x8fc7ff, `[E] verificar a história de ${nameOf(v.npcId)}`, () => {
       if (!this.spendAction()) return;
       const text = verifyStory(this.run, id);
       this.removeSpot(id, v.holds ? 0xa5dba0 : 0xff6655);
@@ -475,6 +489,7 @@ export class ExplorationScene extends Phaser.Scene {
     if (this.nearNPC) {
       this.nearNPC.face(this.player.x - this.nearNPC.x, this.player.y - this.nearNPC.y);
       this.conversation.open(this.nearNPC.data);
+      this.frameTalk(true);
       return;
     }
     const near = this.nearbyDoor();
@@ -490,15 +505,34 @@ export class ExplorationScene extends Phaser.Scene {
     this.dayProgress += (target - this.dayProgress) * Math.min(1, delta / 1500);
     this.lighting.update(this.cameras.main, this.player, this.dayProgress, time);
 
+    this.doors.update(this.player, this.npcs);
+    this.weather.update(this.cameras.main.worldView);
+
     if (this.busy()) {
       this.player.freeze();
       if (!this.cutscene.active) this.hud.setHint('');
       return;
     }
     this.player.update(delta, this.touch.stick);
-    if (this.player.body.velocity.lengthSq() > 0) audio.footstep();
+    if (this.player.body.velocity.lengthSq() > 0) {
+      audio.footstep();
+      if (this.player.running && time - this.lastPuff > 130) this.puff(time);
+    }
     this.lookAround();
     this.hud.drawDots(this.player, this.npcs.map((n) => ({ x: n.x, y: n.y, color: n.data.color })));
+  }
+
+  private puff(time: number): void {
+    this.lastPuff = time;
+    const dust = this.claimWorld(this.add.ellipse(this.player.x + Math.random() * 6 - 3, this.player.y + 14, 6, 4, 0xd8c8b8, 0.4).setDepth(4));
+    this.tweens.add({ targets: dust, scale: 2, alpha: 0, y: dust.y - 5, duration: 380, onComplete: () => dust.destroy() });
+  }
+
+  /** Aproxima a câmera e deixa os dois visíveis acima da caixa de fala. */
+  private frameTalk(on: boolean): void {
+    const cam = this.cameras.main;
+    cam.zoomTo(on ? WORLD_ZOOM * 1.35 : WORLD_ZOOM, 420, 'Sine.easeInOut', true);
+    cam.setFollowOffset(0, on ? -42 : 0);
   }
 
   private lookAround(): void {
@@ -543,7 +577,9 @@ export class ExplorationScene extends Phaser.Scene {
     }
     if (this.run.notebook.conflicts().length > conflicts) {
       audio.contradiction();
-      this.uiCamera.flash(220, 120, 20, 20);
+      const all = this.run.notebook.conflicts();
+      const mine = all.filter((c) => c.a === npc.id || c.b === npc.id);
+      showClash(this, mine[mine.length - 1] ?? all[all.length - 1], (objs) => this.claimUI(objs));
     }
     const fresh = this.run.notebook.verifications[pending];
     if (fresh) this.spawnVerification(fresh.id);

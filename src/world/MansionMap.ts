@@ -6,7 +6,7 @@ import {
 } from '../data/world';
 import { FONT, PALETTE } from '../design/constants';
 import { candleFlicker, roomGlow, spawnDust } from '../design/effects';
-import { LightSource } from '../design/Lighting';
+import { LightSource, MoonBeam } from '../design/Lighting';
 import { RunState } from '../systems/RunState';
 
 const WALLPAPER: Record<string, number> = {
@@ -18,13 +18,37 @@ const WALLPAPER: Record<string, number> = {
 export class MansionMap {
   walls!: Phaser.Physics.Arcade.StaticGroup;
   readonly lights: LightSource[] = [];
+  readonly beams: MoonBeam[] = [];
+  /** A cena registra aqui o que nasce depois da montagem (duas câmeras). */
+  onSpawn: ((obj: Phaser.GameObjects.GameObject) => void) | null = null;
 
   constructor(private readonly scene: Phaser.Scene, private readonly run: RunState) {}
 
   private candle(x: number, y: number): void {
     candleFlicker(this.scene, x, y);
+    const flame = this.scene.add.ellipse(x, y - 1, 3, 6, 0xffe9a0).setDepth(-4).setBlendMode(Phaser.BlendModes.ADD);
+    this.scene.tweens.add({ targets: flame, scaleY: 0.6, scaleX: 1.3, duration: 90 + ((x * 7) % 60), yoyo: true, repeat: -1 });
     const room = ROOMS.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
     this.lights.push({ x, y, radius: 92, color: 'fire', strength: 0.95, roomId: room?.id ?? '' });
+  }
+
+  /** Brasas que sobem da lareira. */
+  private embers(x: number, y: number): void {
+    this.scene.time.addEvent({
+      delay: 260, loop: true, startAt: 200,
+      callback: () => {
+        const spark = this.scene.add.rectangle(x + Math.random() * 10 - 5, y, 1, 1, 0xffb347).setDepth(-4);
+        this.onSpawn?.(spark);
+        this.scene.tweens.add({ targets: spark, y: y - 14 - Math.random() * 16, x: spark.x + Math.random() * 12 - 6, alpha: 0, duration: 900 + Math.random() * 700, onComplete: () => spark.destroy() });
+      },
+    });
+  }
+
+  /** Janela com luar escorrendo pelo piso. */
+  private window(x: number, y: number, frame: number): void {
+    this.placeBase(x, y, frame);
+    const room = ROOMS.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    if (room) this.beams.push({ x, y: y + 6, roomId: room.id });
   }
 
   /** Passadeira de 3 colunas: borda, miolo, borda. */
@@ -63,8 +87,10 @@ export class MansionMap {
       roomGlow(this.scene, cx, cy, room.glowColor, Math.min(room.w, room.h) * 0.42);
 
       if (room.id === 'library' || room.id === 'council') {
-        this.candle(cx - room.w * 0.38, cy);
-        this.candle(cx + room.w * 0.38, cy);
+        for (const x of [cx - room.w * 0.38, cx + room.w * 0.38]) {
+          this.placeIndoor(x, cy + 4, indoor(17, 7));
+          this.candle(x, cy);
+        }
       }
 
       this.addRoomWalls(room);
@@ -243,7 +269,7 @@ export class MansionMap {
           this.placeBase(x + sx, y + 18, base(col, 12));
           this.placeBase(x + sx, y + 34, base(col, 13));
         }
-        this.placeBase(x + w - 60, y + 12, base(45, 3)); // janela iluminada
+        this.window(x + w - 60, y + 12, base(45, 3)); // janela iluminada
         this.placeIndoor(x + w - 28, y + 14, indoor(19, 12)); // quadro
         this.placeIndoor(cx - 8, cy + 6, indoor(1, 0)); // escrivaninha
         this.placeIndoor(cx + 8, cy + 6, indoor(2, 0));
@@ -295,7 +321,7 @@ export class MansionMap {
           this.placeBase(x + 26 + i * 16, y + 18, base(col, 12));
           this.placeBase(x + 26 + i * 16, y + 34, base(col, 13));
         });
-        this.placeBase(x + w - 52, y + 12, base(46, 3)); // janela com cortina
+        this.window(x + w - 52, y + 12, base(46, 3)); // janela com cortina
         this.placeIndoor(x + w - 24, y + 14, indoor(20, 12)); // quadro
         // Mesa de leitura com cadeiras, candelabro e livro aberto
         this.placeIndoor(cx - 8, y + h - 38, indoor(1, 0));
@@ -313,7 +339,7 @@ export class MansionMap {
         const counterFrames = [indoor(0, 12), indoor(5, 12), indoor(4, 12), indoor(6, 12), indoor(1, 12)];
         counterFrames.forEach((frame, i) => this.placeIndoor(x + 24 + i * 16, y + 18, frame));
         this.placeIndoor(x + 24 + 5 * 16, y + 18, indoor(14, 14)); // fogão
-        this.placeBase(x + 130, y + 12, base(45, 3)); // janela iluminada
+        this.window(x + 130, y + 12, base(45, 3)); // janela iluminada
         this.placeIndoor(x + w - 22, y + 20, indoor(13, 14)); // armário alto
         // Mesa central posta: peru assado e bule
         this.placeIndoor(cx - 8, cy + 8, indoor(1, 0));
@@ -334,8 +360,9 @@ export class MansionMap {
         // Lareira acesa na parede superior + espelho, janela, relógio e piano
         this.placeBase(cx + 62, y + 18, base(54, 8));
         this.candle(cx + 62, y + 24);
+        this.embers(cx + 62, y + 22);
         this.placeBase(x + 28, y + 16, base(29, 3)); // espelho oval
-        this.placeBase(cx - 44, y + 12, base(45, 2)); // janela em arco iluminada
+        this.window(cx - 44, y + 12, base(45, 2)); // janela em arco iluminada
         this.placeBase(x + w - 26, y + 14, base(26, 8)); // relógio de parede
         this.placeIndoor(x + w - 26, y + 34, indoor(24, 8)); // piano (teclas)
         this.placeIndoor(x + w - 26, y + 50, indoor(24, 9)); // piano (corpo)
@@ -401,8 +428,8 @@ export class MansionMap {
         this.placeBase(cx, y + 12, base(50, 0)); // estandarte da mansão
         this.placeIndoor(cx - 52, y + 12, indoor(20, 6), -7); // tochas na parede
         this.placeIndoor(cx + 52, y + 12, indoor(21, 6), -7);
-        this.placeBase(x + 20, y + 12, base(46, 3)); // janelas com cortina
-        this.placeBase(x + w - 20, y + 12, base(46, 3));
+        this.window(x + 20, y + 12, base(46, 3)); // janelas com cortina
+        this.window(x + w - 20, y + 12, base(46, 3));
         break;
       }
 

@@ -1,13 +1,14 @@
 import Phaser from 'phaser';
-import { ensurePortraits, portraitKey } from '../assets/portraits';
+import { ensurePortraits } from '../assets/portraits';
 import { nameOf } from '../data/npcs';
 import { inRoom } from '../data/rooms';
 import { UI, VIEW } from '../design/constants';
-import { defeatDrizzle, fadeIn, fadeOutTo, spawnDust, victoryRain } from '../design/effects';
+import { defeatDrizzle, fadeOutTo, spawnDust, victoryRain } from '../design/effects';
 import { audio } from '../systems/AudioSystem';
 import { claimText } from '../systems/InterrogationSystem';
 import { getRun, RunState, startNewRun } from '../systems/RunState';
 import { clearSavedRun, recordResult } from '../systems/SaveSystem';
+import { LivePortrait } from '../ui/LivePortrait';
 import { button, heading, label, panel, useLogicalView, vignette } from '../ui/kit';
 
 
@@ -48,7 +49,6 @@ export class GameOverScene extends Phaser.Scene {
     useLogicalView(this.cameras.main);
     clearSavedRun();
     const career = recordResult(run.playerRole, this.won);
-    fadeIn(this);
     audio.stopAmbient();
     audio.stinger(this.won ? 'victory' : 'defeat');
 
@@ -88,7 +88,7 @@ export class GameOverScene extends Phaser.Scene {
     traitors.forEach((npc, i) => {
       const y = 206 + i * 134;
       this.add.rectangle(126, y, 74, 92, 0x0c0712).setStrokeStyle(2, 0xd8483c);
-      const face = this.add.image(126, y, portraitKey(npc.id)).setScale(3);
+      const face = new LivePortrait(this, 126, y, npc.id, 3).setMood(this.won === run.isPlayerTraitor() ? 'smile' : 'angry');
       if (!run.isAlive(npc.id)) face.setTint(0x8a7480);
       label(this, 126, y + 48, `${npc.name}${run.isAlive(npc.id) ? '' : ' ✝'}`, { size: 18, fontStyle: 'bold' }).setOrigin(0.5, 0);
     });

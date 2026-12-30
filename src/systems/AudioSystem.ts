@@ -222,6 +222,13 @@ class AudioSystem {
     this.tone({ freq: f, type: 'triangle', start: 0, attack: 0.004, decay: 0.05, level: 0.05, toFreq: f * 0.9 });
   }
 
+  /** Trinco de porta leve. */
+  latch(): void {
+    if (!this.ready) return;
+    this.tone({ freq: 190, type: 'square', start: 0, attack: 0.002, decay: 0.03, level: 0.025, toFreq: 120 });
+    this.tone({ freq: 84, type: 'sine', start: 0.05, attack: 0.004, decay: 0.12, level: 0.08 });
+  }
+
   click(): void {
     if (!this.ready) return;
     this.tone({ freq: 310, type: 'triangle', start: 0, attack: 0.002, decay: 0.05, level: 0.09, toFreq: 210 });

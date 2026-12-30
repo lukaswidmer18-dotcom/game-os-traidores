@@ -5,8 +5,14 @@ import Phaser from 'phaser';
  * tilesets Kenney (tileArt.ts); personagens, de characterArt.ts.
  */
 export const TEXTURE_KEYS = {
-  clue: 'clue-marker',
   key: 'key-marker',
+  hair: 'clue-hair',
+  shoes: 'clue-shoes',
+  hand: 'clue-hand',
+  scent: 'clue-scent',
+  cloak: 'clue-cloak',
+  paper: 'clue-paper',
+  lens: 'clue-lens',
 } as const;
 
 type Floor = 'marble' | 'wood' | 'darkwood' | 'kitchen' | 'grass' | 'stone' | 'carpet';
@@ -85,21 +91,52 @@ function ensureFloors(scene: Phaser.Scene): void {
   }
 }
 
+const ICON_COLORS: Record<string, string> = {
+  o: '#1a0e18', w: '#fff4dc', g: '#ffd257', d: '#a8702c', b: '#7a4a2e', B: '#4c2c20', p: '#efe0c4', q: '#bda98c',
+  r: '#c43c4a', R: '#7c2030', s: '#d5def0', S: '#8792ad', c: '#8fc7ff', k: '#2c2438', K: '#473a58',
+};
+
+/** Ícones 16x16 desenhados à mão: a pista já sugere no chão o que ela é. */
+const ICONS: Record<string, string[]> = {
+  [TEXTURE_KEYS.hair]: [
+    '................', '..........oo....', '........ooggo...', '......oogdoo....', '.....ogdoo.oo...', '....ogdo.ooggo..', '....ogdoogdoo...', '....oggogdo.....',
+    '.....ogggo..oo..', '....ogdogo.oggo.', '...ogdo.ogoogdo.', '..ogdo..oggggdo.', '..ogdo...ogddo..', '...oggo...ooo...', '....oo..........', '................'],
+  [TEXTURE_KEYS.shoes]: [
+    '................', '...oooo.........', '..obbbbo........', '..obbbbo..oooo..', '..obbbbo.obbbbo.', '..obBBbo.obbbbo.', '..obbbbo.obbbbo.', '...obbo..obBBbo.',
+    '...oooo..obbbbo.', '..oBBBo...obbo..', '..obbbo...oooo..', '...ooo...oBBBo..', '.........obbbo..', '..........ooo...', '................', '................'],
+  [TEXTURE_KEYS.hand]: [
+    '................', '.............oo.', '............osso', '...........ossSo', '..........ossSo.', '.........ossSo..', '........ossSo...', '.......ossSo....',
+    '..oo..ossSo.....', '..ogoossSo......', '...oggsSo.......', '....oggo........', '...obogoo.......', '..obBo.oo.......', '..oBo...........', '...o............'],
+  [TEXTURE_KEYS.scent]: [
+    '................', '......oooo......', '....oowwwwoo....', '...owwpppwwpo...', '..owppwwppwppo..', '..owpwppwppqpo..', '.owppwrrwpppqpo.', '.owpwprrpwpqpqo.',
+    '.oppwppppwqppqo.', '..opqwppwpqpqo..', '..oqpqwwqpqpo...', '...oqpqpqpqo....', '....ooqpqqo.....', '......oooo......', '................', '................'],
+  [TEXTURE_KEYS.cloak]: [
+    '................', '......oooo......', '....ooKKKKoo....', '...oKKkkkkKKo...', '...oKkkkkkkKo...', '..oKKkooookKKo..', '..oKkkoggokkKo..', '..oKkkkookkkKo..',
+    '.oKKkkkkkkkkKKo.', '.oKkkKkkkkKkkKo.', '.oKkkKkkkkKkkKo.', '.oKkKKkkkkKKkKo.', '..oooKkkkkKooo..', '.....oooooo.....', '................', '................'],
+  [TEXTURE_KEYS.paper]: [
+    '................', '..oooooooooo....', '.owwwwwwwwwwo...', '.owwpppppppqo...', '..owBBBBBpqo....', '..owpppppqo.....', '..owBBBBBqo.....', '..owpppppqo.....',
+    '..owBBBppqo.....', '..owpppppqoo....', '..owppprrpqo....', '..owpprRRrqo....', '..oqqqqrrqqqo...', '...ooooooooo....', '................', '................'],
+  [TEXTURE_KEYS.lens]: [
+    '................', '.....oooo.......', '...ooggggoo.....', '..oggccccggo....', '..ogcwwcccgo....', '.ogcwwcccccgo...', '.ogcwccccccgo...', '.ogccccccccgo...',
+    '.ogccccccscgo...', '..ogcccsscgo....', '..oggccccggo....', '...ooggggoobo...', '.....oooo.obbo..', '...........obBo.', '............obo.', '.............o..'],
+};
+
+function ensureClueIcons(scene: Phaser.Scene): void {
+  for (const [key, rows] of Object.entries(ICONS)) {
+    if (scene.textures.exists(key)) continue;
+    const canvas = scene.textures.createCanvas(key, 16, 16)!;
+    rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (!ICON_COLORS[ch]) return;
+      canvas.context.fillStyle = ICON_COLORS[ch];
+      canvas.context.fillRect(x, y, 1, 1);
+    }));
+    canvas.refresh();
+  }
+}
+
 export function ensureRuntimeTextures(scene: Phaser.Scene): void {
   ensureFloors(scene);
-  if (!scene.textures.exists(TEXTURE_KEYS.clue)) {
-    const graphics = scene.add.graphics({ x: 0, y: 0 });
-    graphics.setVisible(false);
-    graphics.fillStyle(0x2d2200, 1);
-    graphics.fillRect(3, 3, 12, 12);
-    graphics.fillStyle(0xffee44, 1);
-    graphics.fillRect(4, 4, 10, 10);
-    graphics.fillStyle(0xfff6aa, 1);
-    graphics.fillRect(6, 6, 6, 6);
-    graphics.generateTexture(TEXTURE_KEYS.clue, 18, 18);
-    graphics.destroy();
-  }
-
+  ensureClueIcons(scene);
   if (!scene.textures.exists(TEXTURE_KEYS.key)) {
     // Chave pixelada dourada: argola à esquerda, haste e dentes à direita
     const graphics = scene.add.graphics({ x: 0, y: 0 });

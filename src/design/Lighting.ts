@@ -11,6 +11,13 @@ export interface LightSource {
   roomId: string;
 }
 
+/** Luar que entra por uma janela da parede do fundo. */
+export interface MoonBeam {
+  x: number;
+  y: number;
+  roomId: string;
+}
+
 const W = 200;
 const H = 140;
 const TINT = { fire: [255, 176, 92], room: [214, 180, 170], lantern: [255, 226, 178] } as const;
@@ -28,7 +35,7 @@ export class Lighting {
   private readonly glows: Record<keyof typeof TINT, HTMLCanvasElement>;
   private flash = 0;
 
-  constructor(scene: Phaser.Scene, private readonly lights: LightSource[]) {
+  constructor(scene: Phaser.Scene, private readonly lights: LightSource[], private readonly beams: MoonBeam[] = []) {
     if (scene.textures.exists('lightmap')) scene.textures.remove('lightmap');
     this.texture = scene.textures.createCanvas('lightmap', W, H)!;
     this.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
@@ -82,6 +89,24 @@ export class Lighting {
       const flicker = light.color === 'fire' ? 0.88 + 0.12 * Math.sin(time / 90 + i * 1.7) * Math.sin(time / 217 + i) : 1;
       draw(light, light.strength * flicker * (occupied ? 1 : 0.42), room);
     });
+    for (const beam of this.beams) {
+      const x = (beam.x - view.x) * scale;
+      const y = (beam.y - view.y) * scale;
+      const len = 96 * scale;
+      if (x < -40 || x > W + 40 || y + len < 0 || y > H) continue;
+      const power = (beam.roomId === here?.id ? 0.42 : 0.24) + this.flash * 0.6;
+      const fill = ctx.createLinearGradient(0, y, 0, y + len);
+      fill.addColorStop(0, `rgba(150,176,255,${Math.min(1, power)})`);
+      fill.addColorStop(1, 'rgba(120,146,240,0)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(x - 6 * scale, y);
+      ctx.lineTo(x + 6 * scale, y);
+      ctx.lineTo(x + 40 * scale, y + len);
+      ctx.lineTo(x + 2 * scale, y + len);
+      ctx.fill();
+    }
     const lantern = { ...player, radius: 150, color: 'lantern' as const, strength: 1, roomId: '' };
     if (here) draw(lantern, 0.62, here);
     draw({ ...lantern, radius: 58 }, 0.5);

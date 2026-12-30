@@ -1,14 +1,18 @@
 import Phaser from 'phaser';
-import { ensurePortraits, portraitKey } from '../assets/portraits';
+import { ensurePortraits } from '../assets/portraits';
 import { g, nameOf, NPCData } from '../data/npcs';
 import { inRoom, roomShort } from '../data/rooms';
 import { UI, VIEW } from '../design/constants';
-import { burst, candleFlicker, fadeIn, fadeOutTo, spawnDust } from '../design/effects';
+import { burst, candleFlicker, fadeOutTo, spawnDust } from '../design/effects';
+import { endingFilm, exileFilm } from '../cinematics/films';
+import { playFilm } from './CinematicScene';
 import { audio } from '../systems/AudioSystem';
 import { accuse, alibiOptions, declareAlibi, defend, evidenceAgainst, exposeLooseEvidence, runDebate, settleVote, Speech } from '../systems/CouncilSystem';
 import { getRun, RunState } from '../systems/RunState';
 import { computeVotes, VoteResult } from '../systems/VoteSystem';
 import { Journal } from '../ui/Journal';
+import { showClash } from '../ui/clash';
+import { LivePortrait } from '../ui/LivePortrait';
 import { button, heading, label, panel, Typewriter, useLogicalView, vignette } from '../ui/kit';
 
 const CX = VIEW.w / 2;
@@ -22,6 +26,7 @@ interface Seat {
   parts: Phaser.GameObjects.Components.AlphaSingle[] & Phaser.GameObjects.GameObject[];
   frame: Phaser.GameObjects.Rectangle;
   votes: number;
+  face: LivePortrait | null;
 }
 
 /**
@@ -37,6 +42,7 @@ export class CouncilScene extends Phaser.Scene {
   private next: (() => void) | null = null;
   private typewriter: Typewriter | null = null;
   private selected: string | null = null;
+  private speaker = '';
   private spoke = false;
   private voting = false;
 
@@ -54,7 +60,6 @@ export class CouncilScene extends Phaser.Scene {
     this.voting = false;
     ensurePortraits(this);
     useLogicalView(this.cameras.main);
-    fadeIn(this);
     audio.startAmbient('council');
 
     this.drawChamber();
@@ -126,8 +131,10 @@ export class CouncilScene extends Phaser.Scene {
   private addSeat(id: string, x: number, y: number, npc: NPCData | null): void {
     const frame = this.add.rectangle(x, y, 60, npc ? 74 : 30, 0x0f0914).setStrokeStyle(2, UI.brass, 0.9).setDepth(2);
     const parts: Phaser.GameObjects.GameObject[] = [frame];
+    let face: LivePortrait | null = null;
     if (npc) {
-      parts.push(this.add.image(x, y, portraitKey(npc.id)).setScale(2.4).setDepth(2));
+      face = new LivePortrait(this, x, y, npc.id, 2.4).setDepth(2);
+      parts.push(face);
       parts.push(label(this, x, y + 38, npc.name, { size: 15, fontStyle: 'bold', stroke: '#0a0508', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(2));
       const partner = this.run.isPlayerTraitor() && npc.role === 'traitor';
       const mark = this.run.notebook.markOf(id);
@@ -143,7 +150,7 @@ export class CouncilScene extends Phaser.Scene {
     } else {
       parts.push(label(this, x, y, 'Você', { size: 16, fontStyle: 'bold', color: UI.gold }).setOrigin(0.5).setDepth(2));
     }
-    this.seats.set(id, { id, x, y, frame, parts: parts as Seat['parts'], votes: 0 });
+    this.seats.set(id, { id, x, y, frame, parts: parts as Seat['parts'], votes: 0, face });
   }
 
   private canPick(): boolean {
@@ -160,6 +167,7 @@ export class CouncilScene extends Phaser.Scene {
 
   private clearDock(): void {
     this.typewriter?.stop();
+    for (const seat of this.seats.values()) seat.face?.setTalking(false);
     this.typewriter = null;
     this.dock.removeAll(true);
     this.next = null;
@@ -176,7 +184,9 @@ export class CouncilScene extends Phaser.Scene {
     this.put(heading(this, DOCK.x + 20, DOCK.y + 10, who, 22, color));
     const body = this.put(label(this, DOCK.x + 20, DOCK.y + 44, '', { size: 18, wrap: DOCK.w - 190 }));
     this.typewriter = new Typewriter(this, body);
-    this.typewriter.play(text, voice);
+    const face = this.seats.get(this.speaker)?.face;
+    face?.setTalking(true);
+    this.typewriter.play(text, voice, () => face?.active && face.setTalking(false));
     this.put(button(this, DOCK.x + DOCK.w - 84, DOCK.y + DOCK.h - 30, 136, 32, 'Continuar [E]', () => this.advance(), { size: 15 }).root);
     this.next = then;
   }
@@ -219,6 +229,8 @@ export class CouncilScene extends Phaser.Scene {
     const play = (i: number) => {
       this.lines.clear();
       this.styleSeats();
+      this.speaker = '';
+      for (const seat of this.seats.values()) seat.face?.setMood('neutral');
       if (i >= speeches.length) {
         this.playerTurn();
         return;
@@ -226,8 +238,19 @@ export class CouncilScene extends Phaser.Scene {
       const speech = speeches[i];
       this.pointAt(speech);
       const speaker = this.run.npc(speech.speakerId)!;
-      if (speech.testimony) audio.contradiction();
-      this.say(speech.testimony ? `${speaker.name} (depoimento)` : speaker.name, `"${speech.text}"`, speaker.voice, () => play(i + 1));
+      this.speaker = speech.speakerId;
+      this.seats.get(speech.speakerId)?.face?.setMood(speech.testimony ? 'angry' : 'neutral');
+      this.seats.get(speech.targetId)?.face?.setMood('nervous');
+      const speak = () => this.say(speech.testimony ? `${speaker.name} (depoimento)` : speaker.name, `"${speech.text}"`, speaker.voice, () => play(i + 1));
+      if (!speech.testimony) {
+        speak();
+        return;
+      }
+      this.clearDock();
+      audio.contradiction();
+      const conflict = this.run.notebook.conflicts().find((c) => c.night === this.run.lastNight.night && [c.a, c.b].includes(speech.speakerId) && [c.a, c.b].includes(speech.targetId));
+      if (conflict) showClash(this, conflict);
+      this.time.delayedCall(conflict ? 2050 : 0, speak);
     };
     play(0);
   }
@@ -279,13 +302,17 @@ export class CouncilScene extends Phaser.Scene {
     const x = DOCK.x + DOCK.w - 104;
     const speak = (act: () => string) => {
       this.spoke = true;
+      this.seats.get(id)?.face?.setMood('angry');
       const line = act();
       audio.knock(2);
       this.cameras.main.shake(90, 0.002);
       this.renderTurn(line);
     };
     const accuseBtn = button(this, x, DOCK.y + 26, 176, 30, 'Acusar', () => speak(() => accuse(this.run, id).text), { size: 15 });
-    const defendBtn = button(this, x, DOCK.y + 62, 176, 30, 'Defender', () => speak(() => defend(this.run, id)), { size: 15 });
+    const defendBtn = button(this, x, DOCK.y + 62, 176, 30, 'Defender', () => {
+      speak(() => defend(this.run, id));
+      this.seats.get(id)?.face?.setMood('smile');
+    }, { size: 15 });
     accuseBtn.setEnabled(!this.spoke);
     defendBtn.setEnabled(!this.spoke);
     this.put(accuseBtn.root);
@@ -345,8 +372,8 @@ export class CouncilScene extends Phaser.Scene {
     }
 
     const traitor = npc.role === 'traitor';
-    const portrait = this.add.image(CX, 190, portraitKey(id)).setScale(4).setAlpha(0).setDepth(21);
-    this.tweens.add({ targets: portrait, alpha: 1, scale: 6.4, duration: 2400, ease: 'Sine.easeOut' });
+    const portrait = new LivePortrait(this, CX, 190, id, 4).setAlpha(0).setDepth(21);
+    this.tweens.add({ targets: portrait, alpha: 1, scale: 3.2, duration: 2400, ease: 'Sine.easeOut' });
     heading(this, CX, 320, npc.name, 34, UI.text).setOrigin(0.5).setDepth(22);
     const line = label(this, CX, 362, '', { size: 21, color: UI.dim }).setOrigin(0.5).setDepth(22);
     this.time.delayedCall(700, () => line.setText('"Vocês querem mesmo saber?"'));
@@ -354,6 +381,7 @@ export class CouncilScene extends Phaser.Scene {
     this.time.delayedCall(2900, () => {
       beat.remove();
       line.destroy();
+      portrait.setMood(traitor ? 'smile' : 'sad');
       settleVote(this.run, playerVote, id);
       this.run.removeNPC(id);
       this.run.logEvent(`O Conselho eliminou ${npc.name}: era ${traitor ? 'Traidor' : 'Fiel'}.`);
@@ -365,7 +393,7 @@ export class CouncilScene extends Phaser.Scene {
       label(this, CX, 414, this.verdict(npc, traitor), { size: 18, align: 'center', wrap: 560 }).setOrigin(0.5, 0).setDepth(22);
       const b = button(this, CX, 500, 230, 42, 'Continuar [E]', () => this.advance(), { tone: 'gold', size: 18 });
       b.root.setDepth(22);
-      this.next = () => this.leave();
+      this.next = () => playFilm(this, exileFilm(npc), () => this.leave());
     });
   }
 
@@ -388,6 +416,6 @@ export class CouncilScene extends Phaser.Scene {
     const reason = this.run.isPlayerTraitor()
       ? 'Os Fiéis perderam a maioria. A mansão agora é sua.'
       : won ? 'Os dois Traidores foram desmascarados à mesa do Conselho.' : 'Os Traidores já são tantos quanto os Fiéis. A mansão caiu.';
-    fadeOutTo(this, 'GameOverScene', { won, reason });
+    playFilm(this, endingFilm(won, this.run.isPlayerTraitor(), this.run.aliveNPCs.map((n) => n.id)), () => fadeOutTo(this, 'GameOverScene', { won, reason }));
   }
 }

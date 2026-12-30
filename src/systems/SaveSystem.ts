@@ -28,6 +28,14 @@ function write(key: string, value: string | null): void {
   }
 }
 
+/** Verdadeiro só na primeira vez que algo acontece neste navegador. */
+export function firstTime(what: string): boolean {
+  const key = `traidores.visto.${what}`;
+  if (read(key)) return false;
+  write(key, '1');
+  return true;
+}
+
 export function saveRun(run: RunState): void {
   write(RUN_KEY, JSON.stringify(run));
 }

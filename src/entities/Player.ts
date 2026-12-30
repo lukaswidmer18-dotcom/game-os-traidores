@@ -17,6 +17,8 @@ export class Player {
     right: Phaser.Input.Keyboard.Key;
   };
   private runKey: Phaser.Input.Keyboard.Key;
+  /** Correndo: passos mais rápidos e poeira. */
+  running = false;
   private facing: Facing = 'down';
   private walkFrame = 0;
   private walkElapsed = 0;
@@ -94,6 +96,7 @@ export class Player {
       vy *= RUN_FACTOR;
     }
 
+    this.running = vx * vx + vy * vy > SPEED * SPEED * 1.2;
     this.updateFacing(vx, vy);
     this.body.setVelocity(vx, vy);
     this.updateTexture(delta, vx !== 0 || vy !== 0);
@@ -132,12 +135,12 @@ export class Player {
     }
 
     this.walkElapsed += delta;
-    if (this.walkElapsed >= 150) {
+    if (this.walkElapsed >= (this.running ? 70 : 105)) {
       this.walkElapsed = 0;
-      this.walkFrame = this.walkFrame === 0 ? 1 : 0;
+      this.walkFrame = (this.walkFrame + 1) % 4;
     }
 
-    // Frames 1 e 2 são os passos (pernas alternadas); 0 é parado
-    this.sprite.setTexture(charKey('player', this.facing, this.walkFrame + 1));
+    // Passo, passagem, outro passo, passagem
+    this.sprite.setTexture(charKey('player', this.facing, [1, 0, 2, 0][this.walkFrame]));
   }
 }

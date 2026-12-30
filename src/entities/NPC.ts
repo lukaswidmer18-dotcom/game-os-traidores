@@ -209,11 +209,11 @@ export class NPC {
   private startWalkAnim(): void {
     this.stopWalkAnim();
     this.walkEvent = this.scene.time.addEvent({
-      delay: 160,
+      delay: 130,
       loop: true,
       callback: () => {
-        this.walkStep = this.walkStep === 0 ? 1 : 0;
-        this.sprite.setTexture(charKey(this.data.id, this.facing, 1 + this.walkStep));
+        this.walkStep = (this.walkStep + 1) % 4;
+        this.sprite.setTexture(charKey(this.data.id, this.facing, [1, 0, 2, 0][this.walkStep]));
       },
     });
     this.sprite.setTexture(charKey(this.data.id, this.facing, 1));

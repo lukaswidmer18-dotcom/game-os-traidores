@@ -115,7 +115,7 @@ export class Journal {
       this.put(line);
       const color = { none: 0x5d4a58, suspect: 0xd8483c, clear: 0x6fae6a }[mark];
       const frame = this.put(scene.add.rectangle(X + 34, y + 20, 32, 38, 0x0c0712).setStrokeStyle(mark === 'none' ? 1 : 3, color));
-      const face = this.put(scene.add.image(X + 34, y + 20, portraitKey(npc.id)).setScale(1.15));
+      const face = this.put(scene.add.image(X + 34, y + 20, portraitKey(npc.id)).setScale(0.58));
       if (!alive) face.setTint(0x55505c);
       frame.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
         book.cycleMark(npc.id);

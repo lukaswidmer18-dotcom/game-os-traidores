@@ -1,17 +1,21 @@
 import Phaser from 'phaser';
-import { ensurePortraits, portraitKey } from '../assets/portraits';
+import { ensurePortraits } from '../assets/portraits';
 import { NPCData } from '../data/npcs';
 import { PALETTE, UI, VIEW } from '../design/constants';
-import { drawTwinStars, fadeIn, fadeOutTo, fogRise } from '../design/effects';
+import { drawTwinStars, fadeOutTo, fogRise } from '../design/effects';
+import { endingFilm, nightFilm } from '../cinematics/films';
+import { playFilm } from './CinematicScene';
 import { audio } from '../systems/AudioSystem';
-import { advanceDay, NightAction, nightRisk, resolveNight } from '../systems/NightSystem';
+import { advanceDay, NightAction, nightRisk, NightResult, resolveNight } from '../systems/NightSystem';
 import { getRun, MAX_DAYS, RunState } from '../systems/RunState';
+import { LivePortrait } from '../ui/LivePortrait';
 import { button, heading, label, panel, Typewriter, useLogicalView, vignette } from '../ui/kit';
 
 const CX = VIEW.w / 2;
 
 export class NightScene extends Phaser.Scene {
   private run!: RunState;
+  private leaving = false;
   private stage!: Phaser.GameObjects.Container;
 
   constructor() {
@@ -20,9 +24,9 @@ export class NightScene extends Phaser.Scene {
 
   create(): void {
     this.run = getRun();
+    this.leaving = false;
     ensurePortraits(this);
     useLogicalView(this.cameras.main);
-    fadeIn(this);
     audio.startAmbient('night');
     this.drawNight();
     heading(this, CX, 26, `Noite ${this.run.day}`, 38).setOrigin(0.5, 0);
@@ -103,7 +107,9 @@ export class NightScene extends Phaser.Scene {
       frame.on('pointerout', () => frame.setStrokeStyle(2, UI.brass));
       frame.on('pointerdown', () => choose(npc));
       this.put(frame);
-      this.put(this.add.image(x, 194, portraitKey(npc.id)).setScale(3));
+      const face = this.put(new LivePortrait(this, x, 194, npc.id, 3));
+      frame.on('pointerover', () => face.setMood('nervous'));
+      frame.on('pointerout', () => face.setMood('neutral'));
       this.put(label(this, x, 244, npc.name, { size: 16, fontStyle: 'bold' }).setOrigin(0.5, 0));
     });
     if (!this.run.isPlayerTraitor()) this.put(button(this, CX, 296, 140, 30, 'Voltar', () => this.chooseAction(), { size: 15 }).root);
@@ -114,17 +120,18 @@ export class NightScene extends Phaser.Scene {
   private resolve(action: NightAction): void {
     this.stage.removeAll(true);
     const result = resolveNight(this.run, action);
-    if (result.playerDead) audio.stinger('death');
-    else if (result.saved) audio.stinger('victory');
-    else audio.heartbeat();
+    playFilm(this, nightFilm(result.saved), () => this.showResult(result));
+  }
 
+  private showResult(result: NightResult): void {
+    if (result.saved) audio.stinger('victory');
+    else audio.heartbeat();
     this.put(panel(this, 100, 96, 600, 176));
     const text = this.put(label(this, 126, 118, '', { size: 19, wrap: 548, lineSpacing: 4, color: result.saved ? UI.good : UI.text }));
     const typewriter = new Typewriter(this, text);
     let go: (() => void) | null = null;
     typewriter.play(result.message, undefined, () => {
       if (go) return;
-      if (result.victimId) audio.stinger('death');
       go = () => this.after(result.playerDead);
       this.put(button(this, CX, 306, 230, 40, result.playerDead ? 'A vela se apaga' : 'Amanhecer [E]', go, { tone: 'gold', size: 18 }).root);
     });
@@ -136,7 +143,10 @@ export class NightScene extends Phaser.Scene {
   }
 
   private after(playerDead: boolean): void {
-    const end = (won: boolean, reason: string) => fadeOutTo(this, 'GameOverScene', { won, reason });
+    // Dois toques rápidos não podem virar o dia duas vezes
+    if (this.leaving) return;
+    this.leaving = true;
+    const end = (won: boolean, reason: string) => playFilm(this, endingFilm(won, this.run.isPlayerTraitor(), this.run.aliveNPCs.map((n) => n.id)), () => fadeOutTo(this, 'GameOverScene', { won, reason }));
     if (playerDead) {
       end(false, 'Você fez perguntas demais e saiu do quarto na noite errada.');
       return;

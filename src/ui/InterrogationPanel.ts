@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
-import { portraitKey } from '../assets/portraits';
 import { GREETINGS } from '../data/dialogues';
 import { g, nameOf, NPCData } from '../data/npcs';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW } from '../design/constants';
 import { Answer, QuestionId } from '../systems/InterrogationSystem';
 import { RunState } from '../systems/RunState';
+import { LivePortrait } from './LivePortrait';
 import { Button, button, heading, label, panel, Typewriter } from './kit';
 
 const TOP = 268;
@@ -21,6 +21,7 @@ export interface InterrogationCallbacks {
 export class InterrogationPanel {
   private root: Phaser.GameObjects.Container | null = null;
   private shade: Phaser.GameObjects.Rectangle | null = null;
+  private portrait!: LivePortrait;
   private npc: NPCData | null = null;
   private body!: Phaser.GameObjects.Text;
   private note!: Phaser.GameObjects.Text;
@@ -51,7 +52,7 @@ export class InterrogationPanel {
 
     const frame = panel(scene, 14, TOP, VIEW.w - 28, VIEW.h - TOP - 12, 1);
     const plate = scene.add.rectangle(98, TOP + 34, 124, 154, 0x0c0712).setStrokeStyle(2, UI.brass);
-    const portrait = scene.add.image(98, TOP + 34, portraitKey(npc.id)).setScale(5);
+    this.portrait = new LivePortrait(scene, 98, TOP + 34, npc.id, 5);
     const name = heading(scene, 178, TOP + 10, npc.name, 27);
     this.mood = label(scene, VIEW.w - 32, TOP + 18, '', { size: 14, color: UI.dim }).setOrigin(1, 0);
     const traits = label(scene, 98, TOP + 120,
@@ -71,7 +72,7 @@ export class InterrogationPanel {
       ['confront', '4  Confrontar contradição'],
       ['alliance', '5  Propor aliança'],
     ];
-    const parts: Phaser.GameObjects.GameObject[] = [frame, plate, portrait, name, this.mood, traits, about, this.body, this.note];
+    const parts: Phaser.GameObjects.GameObject[] = [frame, plate, this.portrait, name, this.mood, traits, about, this.body, this.note];
     labels.forEach(([id, text], i) => {
       const x = 180 + (i % 2) * 290 + 140;
       const y = TOP + 176 + Math.floor(i / 2) * 37;
@@ -82,11 +83,12 @@ export class InterrogationPanel {
     });
     parts.push(button(scene, 180 + 290 + 140, TOP + 176 + 74, 280, 31, 'E  Encerrar conversa', () => this.close(), { size: 15, align: 'left' }).root);
 
-    this.root = scene.add.container(0, 24, parts).setDepth(21).setAlpha(0);
-    scene.tweens.add({ targets: this.root, y: 0, alpha: 1, duration: 200, ease: 'Quad.easeOut' });
+    this.root = scene.add.container(0, 70, parts).setDepth(21).setAlpha(0);
+    scene.tweens.add({ targets: this.root, y: 0, alpha: 1, duration: 320, ease: 'Back.easeOut' });
+    scene.tweens.add({ targets: [plate, this.portrait], x: { from: -40, to: 98 }, duration: 420, ease: 'Cubic.easeOut' });
     this.claimUI([this.shade, this.root]);
     this.refresh();
-    this.typewriter.play(`"${GREETINGS[npc.id][this.run.day - 1]}"`, npc.voice);
+    this.speak(`"${GREETINGS[npc.id][this.run.day - 1]}"`);
   }
 
   close(): void {
@@ -100,6 +102,7 @@ export class InterrogationPanel {
     for (const [key, handler] of this.handlers) this.scene.input.keyboard!.off(`keydown-${key}`, handler);
     this.handlers.clear();
     this.buttons.clear();
+    if (this.root) this.scene.tweens.killTweensOf(this.root.list);
     this.root?.destroy(true);
     this.shade?.destroy();
     this.root = this.shade = null;
@@ -115,8 +118,22 @@ export class InterrogationPanel {
     if (!this.npc || !this.available(question)) return;
     const answer = this.callbacks.ask(this.npc, question);
     this.note.setText('');
-    this.typewriter.play(answer.text, this.npc.voice, () => this.note?.active && this.note.setText(answer.note ?? ''));
+    this.portrait.setMood(answer.mood ?? 'neutral');
+    this.speak(answer.text, () => {
+      this.note.setText(answer.note ?? '').setAlpha(0);
+      this.scene.tweens.add({ targets: this.note, alpha: 1, x: { from: 172, to: 180 }, duration: 260, ease: 'Quad.easeOut' });
+    });
     this.refresh();
+  }
+
+  private speak(text: string, then?: () => void): void {
+    const { portrait } = this;
+    portrait.setTalking(true);
+    this.typewriter.play(text, this.npc!.voice, () => {
+      if (!portrait.active) return;
+      portrait.setTalking(false);
+      then?.();
+    });
   }
 
   private available(question: QuestionId): boolean {

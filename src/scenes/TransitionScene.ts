@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
-import { VIEW } from '../design/constants';
+import { VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { useLogicalView } from '../ui/kit';
 
-const FULL = Math.hypot(VIEW.w, VIEW.h) / 2 + 10;
+const FULL = Math.hypot(WIDE.w, VIEW.h) / 2 + 10;
 
 /** Íris preta por cima de tudo: fecha, troca a cena, abre. Fica sempre ativa. */
 export class TransitionScene extends Phaser.Scene {
@@ -57,7 +57,7 @@ export class TransitionScene extends Phaser.Scene {
     const thick = FULL * 2;
     this.iris.clear();
     if (r <= 1) {
-      this.iris.fillStyle(0x05020a, 1).fillRect(0, 0, VIEW.w, VIEW.h);
+      this.iris.fillStyle(0x05020a, 1).fillRect(WIDE.x, 0, WIDE.w, VIEW.h);
       return;
     }
     this.iris.lineStyle(thick, 0x05020a, 1).strokeCircle(VIEW.w / 2, VIEW.h / 2, r + thick / 2);

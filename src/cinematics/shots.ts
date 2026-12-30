@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
 import { charKey } from '../assets/characterArt';
 import { NPCData } from '../data/npcs';
-import { VIEW } from '../design/constants';
+import { VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { heading, label } from '../ui/kit';
 import { LivePortrait } from '../ui/LivePortrait';
-import { dither, disc, gable, glow, hill, layer, mansion, pine, PIXEL, rect, WINDOWS } from './paint';
+import { BLEED, from, dither, disc, gable, glow, hill, layer, mansion, pine, PIXEL, rect, WINDOWS } from './paint';
 
 /** Um plano: monta os objetos e os anima. O tocador cuida de legenda, barras e corte. */
 export interface Shot {
@@ -37,9 +37,9 @@ export function halo(scene: Phaser.Scene, x: number, y: number, radius: number, 
     .setOrigin(0.5).setPosition(x, y).setAlpha(alpha).setBlendMode(Phaser.BlendModes.ADD);
 }
 
-export function rain(scene: Phaser.Scene, color = 0xb4c0ea, alpha = 0.32, count = 110): Phaser.GameObjects.Graphics {
+export function rain(scene: Phaser.Scene, color = 0xb4c0ea, alpha = 0.32, count = 180): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics();
-  const drops = Array.from({ length: count }, () => ({ x: Math.random() * (W + 120), y: Math.random() * H, v: 11 + Math.random() * 9 }));
+  const drops = Array.from({ length: count }, () => ({ x: WIDE.x + Math.random() * (WIDE.w + 120), y: Math.random() * H, v: 11 + Math.random() * 9 }));
   scene.time.addEvent({
     delay: 33, loop: true,
     callback: () => {
@@ -47,7 +47,7 @@ export function rain(scene: Phaser.Scene, color = 0xb4c0ea, alpha = 0.32, count 
       for (const d of drops) {
         d.x -= d.v * 0.35;
         d.y += d.v * 1.7;
-        if (d.y > H) Object.assign(d, { x: Math.random() * (W + 120), y: -20 });
+        if (d.y > H) Object.assign(d, { x: WIDE.x + Math.random() * (WIDE.w + 120), y: -20 });
         g.fillRect(Math.round(d.x / 3) * 3, Math.round(d.y / 3) * 3, 3, d.v);
       }
     },
@@ -57,7 +57,7 @@ export function rain(scene: Phaser.Scene, color = 0xb4c0ea, alpha = 0.32, count 
 
 export function lightning(scene: Phaser.Scene, at: number): void {
   const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-  const flash = scene.add.rectangle(0, 0, W, H, 0xcfd8ff, 0).setOrigin(0);
+  const flash = scene.add.rectangle(WIDE.x, 0, WIDE.w, H, 0xcfd8ff, 0).setOrigin(0);
   after(scene, at, () => {
     scene.tweens.add({ targets: flash, fillAlpha: { from: calm ? 0.12 : 0.7, to: 0 }, duration: 620, ease: 'Expo.easeOut' });
     after(scene, 260, () => audio.thunder());
@@ -79,7 +79,7 @@ export function titleCard(number: string, title: string, epigraph: string): Shot
     duration: 4600,
     build(scene) {
       const [cx, cy] = [W / 2, H / 2];
-      scene.add.rectangle(0, 0, W, H, 0x08040c).setOrigin(0);
+      scene.add.rectangle(WIDE.x, 0, WIDE.w, H, 0x08040c).setOrigin(0);
       const glowing = halo(scene, cx, cy - 10, 330, '#6a2a3a', 0);
       drift(scene, glowing, { alpha: 0.4 }, 1800);
       const ring = scene.add.container(cx, cy - 10);
@@ -139,7 +139,7 @@ export const arrival: Shot = {
       hill(ctx, w, h, ink, (x) => 172 + Math.sin(x / 11) * 3);
     }, 330);
     // Carruagem com lanternas, subindo a estrada
-    const coach = scene.add.container(-90, 426, [
+    const coach = scene.add.container(-280, 426, [
       halo(scene, 84, 24, 78, '#ffb95c', 0.55),
       layer(scene, 'cine-coach', (ctx) => {
         rect(ctx, 6, 4, 20, 12, ink);
@@ -173,8 +173,8 @@ export const dinner = (guests: NPCData[], caption: string): Shot => ({
   build(scene) {
     const wall = layer(scene, 'cine-dining', (ctx, w, h) => {
       dither(ctx, 0, 0, w, h, ['#1a0914', '#3c1322', '#5a1e2a']);
-      for (let x = 0; x < w; x += 12) rect(ctx, x, 0, 5, h, 'rgba(0,0,0,0.14)');
-      for (let i = 0; i < 4; i++) {
+      for (let x = from(12); x < w + BLEED; x += 12) rect(ctx, x, 0, 5, h, 'rgba(0,0,0,0.14)');
+      for (let i = -1; i < 5; i++) {
         const x = 34 + i * 106;
         rect(ctx, x - 3, 18, 34, 72, '#2a1512');
         rect(ctx, x, 21, 28, 66, '#1c1a44');
@@ -236,7 +236,7 @@ export const safe: Shot = {
     const room = scene.add.container(0, 0);
     room.add(layer(scene, 'cine-office', (ctx, w, h) => {
       dither(ctx, 0, 0, w, h, ['#0e0c1e', '#1c1a38', '#141024']);
-      for (let x = 0; x < w; x += 22) rect(ctx, x, 0, 1, h, '#26233f');
+      for (let x = from(22); x < w + BLEED; x += 22) rect(ctx, x, 0, 1, h, '#26233f');
       rect(ctx, 14, 26, 50, 60, '#4a3420');
       dither(ctx, 18, 30, 42, 52, ['#20283a', '#3a2c40']);
       disc(ctx, 39, 50, 9, '#6a5060');
@@ -275,7 +275,7 @@ export const safe: Shot = {
       disc(ctx, 14, 24, 10, '#1a1222');
       for (const [x, y] of [[0, 14], [-1, 20], [0, 26], [3, 32]]) rect(ctx, x, y, 12, 5, '#1a1222');
       rect(ctx, 6, 14, 14, 2, '#4a3040');
-    }, 220, 48).setPosition(840, 190);
+    }, 220, 48).setPosition(1100, 190);
     room.add([light, door, dial, hand]);
     drift(scene, room, { scale: 1.09, x: -36, y: -22 }, 5800);
     drift(scene, hand, { x: 402 }, 1300, 'Cubic.easeOut');
@@ -301,7 +301,7 @@ export function murder(saved: boolean): Shot {
       const hall = scene.add.container(0, 0);
       hall.add(layer(scene, 'cine-hall', (ctx, w, h) => {
         dither(ctx, 0, 0, w, h, ['#140c24', '#2c1c40', '#1a1028']);
-        for (let x = 0; x < w; x += 14) rect(ctx, x, 0, 6, 128, 'rgba(0,0,0,0.16)');
+        for (let x = from(14); x < w + BLEED; x += 14) rect(ctx, x, 0, 6, 128, 'rgba(0,0,0,0.16)');
         rect(ctx, 0, 122, w, 8, '#3c2230');
         rect(ctx, 0, 122, w, 1, '#6a4048');
         dither(ctx, 0, 130, w, h - 130, ['#3a1c2c', '#140a18']);
@@ -332,7 +332,7 @@ export function murder(saved: boolean): Shot {
         disc(ctx, 86, 43, 4, c);
         rect(ctx, 85, 40, 3, 4, c);
         for (let k = 0; k < 19; k++) rect(ctx, 86 - Math.min(2, k * 0.15), 38 - k, Math.max(1, 4 - k * 0.17), 1, c);
-      }, 100, 150).setPosition(-330, 90).setAlpha(0.55);
+      }, 100, 150).setPosition(-600, 90).setAlpha(0.55);
       const candle = scene.add.container(120, 214, [
         halo(scene, 0, 0, 170, '#ff9a40', 0.4), halo(scene, 0, 0, 72, '#ffc878', 0.5),
         scene.add.rectangle(0, 26, 9, 36, 0xf2e6ce), scene.add.rectangle(0, 45, 30, 6, 0xa8803c),
@@ -350,9 +350,9 @@ export function murder(saved: boolean): Shot {
         if (saved) {
           scene.tweens.add({ targets: glowDoor, alpha: 0.75, duration: 700 });
           after(scene, 700, () => audio.stinger('discovery'));
-          scene.tweens.add({ targets: shadow, x: -420, delay: 800, duration: 620, ease: 'Cubic.easeIn' });
+          scene.tweens.add({ targets: shadow, x: -700, delay: 800, duration: 620, ease: 'Cubic.easeIn' });
         } else {
-          const dark = scene.add.rectangle(0, 0, W, H, 0x020106, 0).setOrigin(0);
+          const dark = scene.add.rectangle(WIDE.x, 0, WIDE.w, H, 0x020106, 0).setOrigin(0);
           scene.tweens.add({ targets: candle, alpha: 0, delay: 950, duration: 90, onStart: () => audio.snuff() });
           scene.tweens.add({ targets: dark, fillAlpha: 1, delay: 980, duration: 260, onStart: () => audio.stinger('death') });
         }
@@ -368,9 +368,9 @@ export function exile(npcId: string, caption: string): Shot {
     build(scene) {
       layer(scene, 'cine-porch', (ctx, w, h) => {
         dither(ctx, 0, 0, w, h, ['#160a18', '#341624', '#1c0c18']);
-        for (let x = 0; x < w; x += 14) rect(ctx, x, 0, 6, 130, 'rgba(0,0,0,0.15)');
+        for (let x = from(14); x < w + BLEED; x += 14) rect(ctx, x, 0, 6, 130, 'rgba(0,0,0,0.15)');
         for (let y = 128; y < h; y++) {
-          for (let x = 0; x < w; x++) {
+          for (let x = -BLEED; x < w + BLEED; x++) {
             const depth = 60 / (y - 116);
             const tile = (Math.floor((x - w / 2) * depth / 9 + 50) + Math.floor(depth * 9)) % 2;
             rect(ctx, x, y, 1, 1, tile ? '#4c3a50' : '#271a30');

@@ -1,6 +1,7 @@
+import { sideMargin } from './screen';
 import Phaser from 'phaser';
 import { ROOMS } from '../data/world';
-import { VIEW } from './constants';
+import { SIDE_MAX, VIEW, WIDE } from './constants';
 
 export interface LightSource {
   x: number;
@@ -21,7 +22,8 @@ export interface MoonBeam {
 /** Sem velas, só lareira e fogão ainda dão luz. */
 const HEARTHS = new Set(['hall', 'kitchen']);
 
-const W = 200;
+/** Um ponto de luz a cada 4 unidades, na maior largura possível. */
+const W = 328;
 const H = 140;
 const TINT = { fire: [255, 176, 92], room: [214, 180, 170], lantern: [255, 226, 178] } as const;
 const DUSK = [112, 92, 116];
@@ -43,9 +45,9 @@ export class Lighting {
     this.texture = scene.textures.createCanvas('lightmap', W, H)!;
     this.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.image = scene.add
-      .image(0, 0, 'lightmap')
+      .image(WIDE.x, 0, 'lightmap')
       .setOrigin(0)
-      .setDisplaySize(VIEW.w, VIEW.h)
+      .setDisplaySize(WIDE.w, VIEW.h)
       .setBlendMode(Phaser.BlendModes.MULTIPLY)
       .setDepth(-50);
     this.glows = { fire: makeGlow('fire'), room: makeGlow('room'), lantern: makeGlow('lantern') };
@@ -58,8 +60,10 @@ export class Lighting {
   /** progress 0 = entardecer, 1 = noite fechada. */
   update(cam: Phaser.Cameras.Scene2D.Camera, player: { x: number; y: number }, progress: number, time: number): void {
     const ctx = this.texture.context;
-    const view = cam.worldView;
-    const scale = W / view.width;
+    // O mapa de luz cobre a faixa toda; a câmera mostra só o miolo que couber na janela
+    const unit = cam.worldView.width / (VIEW.w + sideMargin() * 2);
+    const view = { x: cam.worldView.x - (SIDE_MAX - sideMargin()) * unit, y: cam.worldView.y };
+    const scale = W / (WIDE.w * unit);
     if (this.dark) progress = 1;
     const mix = (i: number) => Math.round(DUSK[i] + (NIGHT[i] - DUSK[i]) * progress + this.flash * 130);
     this.flash = this.flash < 0.03 ? 0 : this.flash * 0.9;

@@ -47,6 +47,11 @@ export const PALETTE = {
 /** Área lógica do jogo e fator de resolução do canvas. */
 export const VIEW = { w: 800, h: 560, scale: 2 } as const;
 
+/** Maior margem de cada lado numa tela larga (até 21:9). Ver `design/screen.ts`. */
+export const SIDE_MAX = 256;
+/** Faixa que qualquer fundo precisa cobrir para nunca faltar cenário. */
+export const WIDE = { x: -SIDE_MAX, w: VIEW.w + SIDE_MAX * 2 } as const;
+
 export const FONT = {
   family: '"Alegreya Sans", "Segoe UI", sans-serif',
   title: '"IM Fell English SC", Georgia, serif',

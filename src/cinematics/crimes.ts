@@ -3,7 +3,7 @@ import { CRIMES } from '../data/crimes';
 import { VIEW } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { label } from '../ui/kit';
-import { Ctx, disc, dither, gable, glow, hill, layer, PIXEL, rect } from './paint';
+import { BLEED, from, Ctx, disc, dither, gable, glow, hill, layer, PIXEL, rect } from './paint';
 import { after, halo, lightning, rain, safe, Shot } from './shots';
 
 const W = VIEW.w;
@@ -48,13 +48,13 @@ const poison: Build = (scene) => {
     rect(ctx, 8, 66, 32, 3, '#c8d2e6');
   }, 48, 70).setPosition(324, 204);
   const sick = scene.add.ellipse(396, 238, 104, 12, 0x7ab04a, 0);
-  const hand = layer(scene, 'cine-glove', glove, 220, 48).setPosition(860, 72);
+  const hand = layer(scene, 'cine-glove', glove, 220, 48).setPosition(1120, 72);
   const vial = layer(scene, 'cine-vial', (ctx) => {
     rect(ctx, 0, 6, 9, 4, '#c8a070');
     rect(ctx, 9, 3, 26, 10, '#a8d0a0');
     rect(ctx, 14, 5, 20, 7, '#4a8a3a');
     rect(ctx, 11, 4, 20, 1, '#ffffff');
-  }, 36, 16).setPosition(790, 130).setAngle(-14);
+  }, 36, 16).setPosition(1050, 130).setAngle(-14);
   room.add([candle, glass, sick, vial, hand]);
   scene.tweens.add({ targets: candle, alpha: 0.26, duration: 160, yoyo: true, repeat: -1 });
   scene.tweens.add({ targets: room, scale: 1.12, x: -48, y: -30, duration: 5800, ease: 'Sine.easeInOut' });
@@ -71,7 +71,7 @@ const poison: Build = (scene) => {
   });
   after(scene, 4100, () => {
     audio.heartbeat();
-    scene.tweens.add({ targets: [hand, vial], x: '+=520', duration: 900, ease: 'Cubic.easeIn' });
+    scene.tweens.add({ targets: [hand, vial], x: '+=800', duration: 900, ease: 'Cubic.easeIn' });
   });
 };
 
@@ -128,7 +128,7 @@ const arson: Build = (scene) => {
     rect(ctx, 15, 41, 3, 9, '#0a0510');
   }, 24, 50).setPosition(330, 330);
   room.add(figure);
-  scene.tweens.add({ targets: figure, x: 860, duration: 3600, delay: 500, ease: 'Sine.easeIn' });
+  scene.tweens.add({ targets: figure, x: 1120, duration: 3600, delay: 500, ease: 'Sine.easeIn' });
   scene.tweens.add({ targets: figure, y: '-=7', duration: 150, yoyo: true, repeat: 14 });
   scene.tweens.add({ targets: blaze, alpha: 0.6, duration: 190, yoyo: true, repeat: -1 });
   scene.tweens.add({ targets: room, scale: 1.1, x: -40, y: -20, duration: 5800, ease: 'Sine.easeInOut' });
@@ -197,7 +197,7 @@ const kidnap: Build = (scene) => {
   const room = scene.add.container(0, 0);
   room.add(layer(scene, 'cine-servant', (ctx, w, h) => {
     dither(ctx, 0, 0, w, h, ['#120c18', '#2c2028', '#1a1218']);
-    for (let x = 0; x < w; x += 18) rect(ctx, x, 0, 1, 140, '#0e0812');
+    for (let x = from(18); x < w + BLEED; x += 18) rect(ctx, x, 0, 1, 140, '#0e0812');
     rect(ctx, 150, 24, 74, 86, '#2a1814');
     dither(ctx, 154, 28, 66, 78, ['#121640', '#2a3878', '#46589a']);
     rect(ctx, 0, 140, w, 3, '#4a2c20');
@@ -231,7 +231,7 @@ const kidnap: Build = (scene) => {
     for (let y = 0; y < 50; y++) rect(ctx, 13 - y * 0.12, 14 + y, 15 + y * 0.2, 1, '#07040c');
     for (let i = 0; i < 34; i++) rect(ctx, 2 + i, 17 + Math.abs(i - 14) * 0.5, 2, 8, '#07040c');
     disc(ctx, 38, 30, 5, '#07040c');
-  }, 46, 66).setPosition(470, 150).setAlpha(0);
+  }, 46, 66).setPosition(470, 150).setAlpha(0).setCrop(0, 0, 46, 55);
   room.add(shadow);
   room.sendToBack(shadow);
   room.moveUp(shadow);

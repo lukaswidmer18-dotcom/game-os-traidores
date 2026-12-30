@@ -1,5 +1,5 @@
 import type { Page } from '../data/campaign';
-import { UI, VIEW } from '../design/constants';
+import { UI, VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { label, Typewriter, vignette } from '../ui/kit';
 import { DOCK_Y, Stage } from './stagecraft';
@@ -18,11 +18,11 @@ export function narration(pages: Page[], cast: Cast): Shot {
     duration: 0,
     build(scene) {
       const floor = scene.add.container(0, 0);
-      vignette(scene, '4,2,10', 0.62).setDisplaySize(VIEW.w, DOCK_Y).setDepth(2);
-      const veil = scene.add.rectangle(0, 0, VIEW.w, DOCK_Y, 0x05020a, 1).setOrigin(0).setDepth(3);
+      vignette(scene, '4,2,10', 0.62, DOCK_Y).setDepth(2);
+      const veil = scene.add.rectangle(WIDE.x, 0, WIDE.w, DOCK_Y, 0x05020a, 1).setOrigin(0).setDepth(3);
       const dock = scene.add.graphics().setDepth(5);
-      dock.fillStyle(0x08040c, 1).fillRect(-30, DOCK_Y, VIEW.w + 60, VIEW.h - DOCK_Y + 30);
-      dock.fillStyle(UI.brass, 0.85).fillRect(-30, DOCK_Y, VIEW.w + 60, 1).fillStyle(UI.brass, 0.25).fillRect(-30, DOCK_Y + 4, VIEW.w + 60, 1);
+      dock.fillStyle(0x08040c, 1).fillRect(WIDE.x - 30, DOCK_Y, WIDE.w + 60, VIEW.h - DOCK_Y + 30);
+      dock.fillStyle(UI.brass, 0.85).fillRect(WIDE.x - 30, DOCK_Y, WIDE.w + 60, 1).fillStyle(UI.brass, 0.25).fillRect(WIDE.x - 30, DOCK_Y + 4, WIDE.w + 60, 1);
       dock.fillStyle(0x08040c, 1).fillRect(VIEW.w / 2 - 22, DOCK_Y - 2, 44, 8);
       scene.add.rectangle(VIEW.w / 2, DOCK_Y + 2, 9, 9, UI.brass).setAngle(45).setDepth(6);
       for (const side of [-1, 1]) scene.add.rectangle(VIEW.w / 2 + side * 15, DOCK_Y + 2, 4, 4, UI.brass, 0.7).setAngle(45).setDepth(6);

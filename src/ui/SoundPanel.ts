@@ -1,5 +1,6 @@
+import { sideMargin } from '../design/screen';
 import Phaser from 'phaser';
-import { UI, VIEW } from '../design/constants';
+import { UI, VIEW, WIDE } from '../design/constants';
 import { audio, Channel } from '../systems/AudioSystem';
 import { button, heading, label, panel } from './kit';
 
@@ -34,7 +35,7 @@ export class SoundPanel {
   private open(): void {
     const { scene } = this;
     const [x, y, w, h] = [VIEW.w / 2 - 210, 130, 420, 270];
-    const shade = scene.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x05020a, 0.6).setOrigin(0).setInteractive();
+    const shade = scene.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x05020a, 0.6).setOrigin(0).setInteractive();
     shade.on('pointerdown', () => this.close());
     const frame = scene.add.rectangle(x, y, w, h, 0, 0).setOrigin(0).setInteractive();
     const parts: Phaser.GameObjects.GameObject[] = [shade, frame, panel(scene, x, y, w, h, 1), heading(scene, x + 24, y + 14, 'Som', 28)];
@@ -49,7 +50,7 @@ export class SoundPanel {
         knob.x = left + TRACK * audio.level(channel);
       };
       const set = (p: Phaser.Input.Pointer) => {
-        audio.setLevel(channel, (p.x / VIEW.scale - left) / TRACK);
+        audio.setLevel(channel, (p.x / VIEW.scale - sideMargin() - left) / TRACK);
         show();
       };
       const zone = scene.add.rectangle(left - 12, rowY, TRACK + 24, 36, 0, 0).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });

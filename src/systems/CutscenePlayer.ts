@@ -1,5 +1,6 @@
+import { pin } from '../design/screen';
 import Phaser from 'phaser';
-import { FONT, VIEW } from '../design/constants';
+import { FONT, VIEW, WIDE } from '../design/constants';
 
 export interface CutsceneStep {
   /** Move a câmera até o ponto (coordenadas de mundo). */
@@ -47,11 +48,11 @@ export class CutscenePlayer {
     const { w: width, h: height } = VIEW;
 
     this.topBar = this.scene.add
-      .rectangle(width / 2, -BAR_H / 2, width, BAR_H, 0x000000, 1)
+      .rectangle(width / 2, -BAR_H / 2, WIDE.w, BAR_H, 0x000000, 1)
       .setScrollFactor(0)
       .setDepth(30);
     this.bottomBar = this.scene.add
-      .rectangle(width / 2, height + BAR_H / 2, width, BAR_H, 0x000000, 1)
+      .rectangle(width / 2, height + BAR_H / 2, WIDE.w, BAR_H, 0x000000, 1)
       .setScrollFactor(0)
       .setDepth(30);
     this.caption = this.scene.add
@@ -77,6 +78,7 @@ export class CutscenePlayer {
       .setScrollFactor(0)
       .setDepth(31);
 
+    pin(this.scene, 1, this.skipHint);
     this.claimUI([this.topBar, this.bottomBar, this.caption, this.skipHint]);
 
     this.scene.tweens.add({ targets: this.topBar, y: BAR_H / 2, duration: BAR_TWEEN });

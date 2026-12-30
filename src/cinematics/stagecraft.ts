@@ -3,7 +3,7 @@ import { VIEW } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { LivePortrait } from '../ui/LivePortrait';
 import { BACK_H } from './backdrops';
-import { Ctx, layer, PIXEL, PW } from './paint';
+import { BLEED, Ctx, layer, PIXEL, PW } from './paint';
 import { halo } from './shots';
 
 export const DOCK_Y = BACK_H * PIXEL - 2;
@@ -48,9 +48,9 @@ export class Stage {
     return this.add(layer(this.scene, `stage-${key}`, draw, PW, BACK_H).setOrigin(0.5).setPosition(0, 0));
   }
 
-  /** Peça solta. (x, y) é onde cai o ponto de origem dela. */
-  prop(key: string, w: number, h: number, draw: (ctx: Ctx) => void, x: number, y: number, ox = 0.5, oy = 0.5): Phaser.GameObjects.Image {
-    return this.add(layer(this.scene, `stage-${key}`, draw, w, h).setOrigin(ox, oy).setPosition(Stage.X(x), Stage.Y(y)));
+  /** Peça solta. (x, y) é onde cai o ponto de origem dela. Com `bleed`, continua para fora da tela. */
+  prop(key: string, w: number, h: number, draw: (ctx: Ctx) => void, x: number, y: number, ox = 0.5, oy = 0.5, bleed = false): Phaser.GameObjects.Image {
+    return this.add(layer(this.scene, `stage-${key}`, draw, w, h, bleed).setOrigin(bleed ? (ox * w + BLEED) / (w + BLEED * 2) : ox, oy).setPosition(Stage.X(x), Stage.Y(y)));
   }
 
   box(x: number, y: number, w: number, h: number, color: number, alpha = 1): Phaser.GameObjects.Rectangle {
@@ -59,7 +59,7 @@ export class Stage {
 
   /** Cobre o palco inteiro: escurece ou tinge. */
   wash(color: number, alpha: number): Phaser.GameObjects.Rectangle {
-    return this.box(-20, -20, PW + 40, BACK_H + 40, color, 1).setAlpha(alpha);
+    return this.box(-20 - BLEED, -20, PW + 40 + BLEED * 2, BACK_H + 40, color, 1).setAlpha(alpha);
   }
 
   halo(x: number, y: number, radius: number, color: string, alpha: number): Phaser.GameObjects.Image {
@@ -133,6 +133,11 @@ export class Stage {
 
   /** Chuva da pintura. `speed` negativo faz a água subir. */
   rain(area: { x: number; y: number; w: number; h: number }, count: number, alpha: number): { speed: number; alpha: number } {
+    // A céu aberto, a chuva segue pelas margens
+    if (area.x === 0 && area.w === PW) {
+      area = { ...area, x: -BLEED, w: PW + BLEED * 2 };
+      count = Math.round(count * 1.65);
+    }
     const g = this.add(this.scene.add.graphics());
     const sky = { speed: 1, alpha };
     const drops = Array.from({ length: count }, () => ({ x: Math.random() * area.w, y: Math.random() * area.h, v: 2.4 + Math.random() * 2.4 }));
@@ -152,7 +157,7 @@ export class Stage {
   /** Poeira ou fagulhas em primeiro plano: dão profundidade a qualquer cena. */
   motes(count: number, color: number, alpha: number, rise = 26): void {
     for (let i = 0; i < count; i++) {
-      const mote = this.box(Math.random() * PW, Math.random() * BACK_H, 1, 1, color, 1).setAlpha(0);
+      const mote = this.box(Math.random() * (PW + BLEED * 2) - BLEED, Math.random() * BACK_H, 1, 1, color, 1).setAlpha(0);
       this.play(mote, {
         alpha: { from: 0, to: alpha }, y: `-=${(rise * (0.5 + Math.random())) * PIXEL}`, x: `+=${(Math.random() - 0.5) * 60}`,
         duration: 2600 + Math.random() * 3000, delay: Math.random() * 3000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',

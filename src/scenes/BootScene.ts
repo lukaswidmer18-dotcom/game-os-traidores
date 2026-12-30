@@ -1,3 +1,4 @@
+import { canFullscreen, toggleFullscreen } from '../design/screen';
 import Phaser from 'phaser';
 import { ensureCharacterArt } from '../assets/characterArt';
 import { ensurePortraits } from '../assets/portraits';
@@ -8,7 +9,7 @@ import { halo } from '../cinematics/shots';
 import { dailySeed } from '../core/rng';
 import { CAMPAIGN_TITLE, CHAPTERS } from '../data/campaign';
 import { ARCHIVE } from '../data/archive';
-import { UI, VIEW } from '../design/constants';
+import { UI, VIEW, WIDE } from '../design/constants';
 import { fadeOutTo } from '../design/effects';
 import { audio } from '../systems/AudioSystem';
 import { DIFFICULTIES, Difficulty, LEVELS } from '../systems/rules';
@@ -108,7 +109,7 @@ export class BootScene extends Phaser.Scene {
     this.tweens.add({ targets: clouds, x: -400, duration: 90_000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     layer(this, 'title-far', (ctx, w, h) => hill(ctx, w, h, '#1a1230', (x) => 134 + Math.sin(x / 27) * 7));
 
-    const flash = this.add.rectangle(0, 0, VIEW.w, VIEW.h, 0xbfc8ff, 0).setOrigin(0);
+    const flash = this.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0xbfc8ff, 0).setOrigin(0);
     const [hx, hy] = [142 * PIXEL, 66 * PIXEL];
     layer(this, 'title-house', (ctx) => mansion(ctx, '#0b0716', '#3c2a50'), 126, 90).setPosition(hx, hy);
     // Oito janelas acesas, uma por hóspede. De vez em quando, uma se apaga
@@ -139,7 +140,7 @@ export class BootScene extends Phaser.Scene {
     this.fallRain();
     // Sombra à esquerda, para o texto respirar
     const shade = this.add.graphics();
-    shade.fillGradientStyle(0x05030b, 0x05030b, 0x05030b, 0x05030b, 0.78, 0, 0.78, 0).fillRect(0, 0, 520, VIEW.h);
+    shade.fillGradientStyle(0x05030b, 0x05030b, 0x05030b, 0x05030b, 0.78, 0, 0.78, 0).fillRect(60, 0, 460, VIEW.h).fillStyle(0x05030b, 0.78).fillRect(WIDE.x, 0, 60 - WIDE.x, VIEW.h);
 
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     this.time.addEvent({
@@ -153,7 +154,7 @@ export class BootScene extends Phaser.Scene {
 
   private fallRain(): void {
     const rain = this.add.graphics();
-    const drops = Array.from({ length: 80 }, () => ({ x: Math.random() * 900, y: Math.random() * VIEW.h, v: 9 + Math.random() * 7 }));
+    const drops = Array.from({ length: 130 }, () => ({ x: WIDE.x + Math.random() * (WIDE.w + 100), y: Math.random() * VIEW.h, v: 9 + Math.random() * 7 }));
     this.time.addEvent({
       delay: 33, loop: true,
       callback: () => {
@@ -161,7 +162,7 @@ export class BootScene extends Phaser.Scene {
         for (const d of drops) {
           d.y += d.v * 1.6;
           d.x -= d.v * 0.35;
-          if (d.y > VIEW.h) Object.assign(d, { y: -14, x: Math.random() * 900 });
+          if (d.y > VIEW.h) Object.assign(d, { y: -14, x: WIDE.x + Math.random() * (WIDE.w + 100) });
           rain.fillRect(Math.round(d.x / PIXEL) * PIXEL, Math.round(d.y / PIXEL) * PIXEL, PIXEL, d.v);
         }
       },
@@ -303,6 +304,7 @@ export class BootScene extends Phaser.Scene {
       this.put(label(this, LEFT + 120, y, key, { size: 17, color: '#c9b5ac' }));
     });
     this.put(button(this, LEFT + 106, 440, 212, 42, 'Volume do som', () => this.volume.toggle(), { size: 17, tone: 'gold' }).root);
+    if (canFullscreen()) this.put(button(this, LEFT + 296, 440, 150, 42, 'Tela cheia [F]', () => toggleFullscreen(), { size: 16 }).root);
     this.back(500);
   }
 

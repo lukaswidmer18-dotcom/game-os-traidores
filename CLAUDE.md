@@ -32,6 +32,7 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Visitas (`systems/Visits.ts`): Fiéis só contam o que é verdade, as falas são as mesmas para os dois papéis, e o jogo nunca avisa que a segunda versão mudou. Elas têm sorteio próprio, para não alterar o caso.
 - O mapa é uma planta baixa desenhada em `ui/floorPlan.ts` a partir de `ROOMS` e `LAYOUT`. Móvel novo: acrescente o símbolo em `symbol`, senão sai um retângulo.
 - Os bilhetes (`systems/Guide.ts`) são uma função pura do estado: nunca dizem quem mente, e cada um tem um critério de conclusão. O primeiro caso é sorteado até ter uma contradição que envolva o culpado.
+- Tela larga: as coordenadas seguem 0..800 ao centro. Fundo de ponta a ponta usa `WIDE` (ou `layer`, que já pinta a sobra); o que mora na borda usa `pin`. Quem entra ou sai de cena parte de fora de `WIDE`. Ponteiro em coordenada de tela precisa descontar `sideMargin()`.
 - Laços e motivos independem do papel e, na campanha, vêm da semente da história.
 - Cada página da campanha aponta uma direção de cena (`'clock.rewind'`): cenário e ato em `cinematics/stages.ts`. O que aparece tem de combinar com o texto (cadeira vazia é vazia).
 - `NPC_DATA` são os oito da campanha; `GUEST_POOL`, os doze possíveis. Em partida, use sempre `run.roster`.

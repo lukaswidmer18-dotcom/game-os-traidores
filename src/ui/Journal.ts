@@ -5,7 +5,7 @@ import { g, nameOf } from '../data/npcs';
 import { bondLabel, tieLabel } from '../data/relations';
 import { inRoom, roomShort } from '../data/rooms';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
-import { UI, VIEW } from '../design/constants';
+import { UI, VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { RunState } from '../systems/RunState';
 import { button, heading, label, panel } from './kit';
@@ -51,7 +51,7 @@ export class Journal {
     this.close();
     this.tab = tab;
     this.page = 0;
-    this.shade = this.scene.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x05020a, 0.7).setOrigin(0).setDepth(this.depth).setInteractive();
+    this.shade = this.scene.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x05020a, 0.7).setOrigin(0).setDepth(this.depth).setInteractive();
     this.claimUI([this.shade]);
     KEYS.forEach((key, i) => {
       const handler = () => this.show(TABS[i].id);

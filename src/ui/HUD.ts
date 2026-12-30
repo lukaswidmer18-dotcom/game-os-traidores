@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import { ROOMS } from '../data/world';
+import { onMap } from './MapPanel';
 import { UI, VIEW } from '../design/constants';
 import { button, heading, label } from './kit';
 
 const BAR_H = 34;
-const MAP = { x: VIEW.w - 128, y: VIEW.h - 118, scale: 0.098 };
+const MAP = { x: VIEW.w - 160, y: VIEW.h - 98, scale: 0.088, w: 154, h: 92 };
 
 interface MapDot {
   x: number;
@@ -24,7 +25,7 @@ export class HUD {
   private readonly rooms: Phaser.GameObjects.Graphics;
   private readonly dots: Phaser.GameObjects.Graphics;
 
-  constructor(private readonly scene: Phaser.Scene, openBook: () => void, openSound: () => void) {
+  constructor(private readonly scene: Phaser.Scene, openBook: () => void, openMap: () => void, openSound: () => void) {
     const bar = scene.add.graphics().setDepth(9);
     bar.fillStyle(UI.panel, 0.94).fillRect(0, 0, VIEW.w, BAR_H);
     bar.fillStyle(UI.brass, 0.8).fillRect(0, BAR_H - 1, VIEW.w, 1);
@@ -32,8 +33,9 @@ export class HUD {
     this.dayText = heading(scene, 14, 4, '', 21).setDepth(10);
     this.clueText = label(scene, 92, 8, '', { size: 15 }).setDepth(10);
     this.threatText = label(scene, 176, 8, '', { size: 15 }).setDepth(10);
-    button(scene, 412, 17, 118, 24, 'Livro [J]', openBook, { size: 14 }).root.setDepth(10);
-    button(scene, 506, 17, 58, 24, 'Som', openSound, { size: 14 }).root.setDepth(10);
+    button(scene, 398, 17, 86, 24, 'Livro [J]', openBook, { size: 14 }).root.setDepth(10);
+    button(scene, 490, 17, 86, 24, 'Mapa [Q]', openMap, { size: 14 }).root.setDepth(10);
+    button(scene, 566, 17, 54, 24, 'Som', openSound, { size: 14 }).root.setDepth(10);
     label(scene, VIEW.w - 128, 8, 'Ações', { size: 15, color: UI.dim }).setOrigin(1, 0).setDepth(10);
     this.pips = scene.add.graphics().setDepth(10);
 
@@ -47,6 +49,7 @@ export class HUD {
     this.room = heading(scene, VIEW.w - 12, MAP.y - 6, '', 19).setOrigin(1, 1).setDepth(8).setStroke('#0a0610', 5);
     this.rooms = scene.add.graphics({ x: MAP.x, y: MAP.y }).setDepth(8);
     this.dots = scene.add.graphics({ x: MAP.x, y: MAP.y }).setDepth(8);
+    scene.add.rectangle(MAP.x, MAP.y, MAP.w, MAP.h, 0xffffff, 0).setOrigin(0).setDepth(8).setInteractive({ useHandCursor: true }).on('pointerdown', openMap);
   }
 
   setDay(day: number): void {
@@ -89,22 +92,21 @@ export class HUD {
   }
 
   /** Porão e Cripta só entram no mapa depois de abertos. */
-  drawRooms(openedDoors: ReadonlySet<string>, crimeRoom: string): void {
+  drawRooms(openedDoors: ReadonlySet<string>, crimeRoom: string, visited: ReadonlySet<string>): void {
     const g = this.rooms.clear();
-    g.fillStyle(UI.panel, 0.78).fillRect(-6, 0, 128, 108);
+    g.fillStyle(UI.panel, 0.78).fillRect(0, 0, MAP.w, MAP.h);
     for (const room of ROOMS) {
-      if (room.id === 'basement' && !openedDoors.has('door_basement') && !openedDoors.has('door_crypt')) continue;
-      if (room.id === 'crypt' && !openedDoors.has('door_crypt') && !openedDoors.has('door_basement')) continue;
+      if (!onMap(room, openedDoors)) continue;
       const s = MAP.scale;
-      g.fillStyle(room.id === crimeRoom ? 0x7a2c30 : 0x44334c, 1);
-      g.fillRect(room.x * s - 4, room.y * s - 3, room.w * s - 1, room.h * s - 1);
+      g.fillStyle(room.id === crimeRoom ? 0x7a2c30 : visited.has(room.id) ? 0x4e3b58 : 0x261c30, 1);
+      g.fillRect(room.x * s - 1, room.y * s - 3, room.w * s - 1, room.h * s - 1);
     }
   }
 
   drawDots(player: { x: number; y: number }, others: MapDot[]): void {
     const s = MAP.scale;
     this.dots.clear();
-    for (const dot of others) this.dots.fillStyle(dot.color, 1).fillRect(dot.x * s - 5.5, dot.y * s - 4.5, 3, 3);
-    this.dots.fillStyle(0xffffff, 1).fillRect(player.x * s - 6, player.y * s - 5, 4, 4);
+    for (const dot of others) this.dots.fillStyle(dot.color, 1).fillRect(dot.x * s - 2.5, dot.y * s - 4.5, 3, 3);
+    this.dots.fillStyle(0xffffff, 1).fillRect(player.x * s - 3, player.y * s - 5, 4, 4);
   }
 }

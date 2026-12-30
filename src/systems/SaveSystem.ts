@@ -1,6 +1,9 @@
 import type { CampaignState } from './Campaign';
 import { Difficulty, LEVELS } from './rules';
-import { PlayerRole, RunState } from './RunState';
+import { randomSeed } from '../core/rng';
+import { ARCHIVE } from '../data/archive';
+import { CRIME_ORDER, crimeOf } from '../data/crimes';
+import { PlayerRole, RunOptions, RunState } from './RunState';
 
 /** Salva no início de cada dia. O navegador pode negar o armazenamento; o jogo segue sem ele. */
 const RUN_KEY = 'traidores.partida';
@@ -29,6 +32,29 @@ function write(key: string, value: string | null): void {
   } catch {
     // Sem armazenamento: só não haverá "Continuar"
   }
+}
+
+/** Quantos documentos do Arquivo já foram achados. */
+export function loadArchive(): number {
+  return Math.max(0, Math.min(ARCHIVE.length, Number(read('traidores.arquivo')) || 0));
+}
+
+export function unlockArchive(page: number): void {
+  write('traidores.arquivo', `${Math.max(loadArchive(), page + 1)}`);
+}
+
+/** Próximo caso avulso: os crimes se revezam, e o documento seguinte vem junto. */
+export function freshCase(): Pick<RunOptions, 'seed' | 'document'> {
+  const turn = Number(read('traidores.crimes')) || 0;
+  write('traidores.crimes', `${turn + 1}`);
+  let seed = randomSeed();
+  while (crimeOf(seed) !== CRIME_ORDER[turn % CRIME_ORDER.length]) seed = randomSeed();
+  return { seed, ...nextDocument() };
+}
+
+export function nextDocument(): Pick<RunOptions, 'document'> {
+  const found = loadArchive();
+  return found < ARCHIVE.length ? { document: found } : {};
 }
 
 export function loadDifficulty(): Difficulty {

@@ -5,7 +5,7 @@ export class ClueSystem {
   private clues: Clue[] = [];
 
   getAvailable(day: number): Clue[] {
-    return this.clues.filter((c) => !c.collected && c.dayAvailable <= day);
+    return this.clues.filter((c) => !c.collected && c.dayAvailable <= day && day <= (c.expires ?? Infinity));
   }
 
   add(...clues: Clue[]): void {

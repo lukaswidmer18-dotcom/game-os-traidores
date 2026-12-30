@@ -1,6 +1,7 @@
 import type { Mood } from '../assets/portraits';
 import { MOTIVES } from '../data/motives';
 import { nameOf } from '../data/npcs';
+import { CRIMES } from '../data/crimes';
 import { inRoom } from '../data/rooms';
 import { RunState } from './RunState';
 
@@ -46,7 +47,7 @@ function deeds(run: RunState, npcId: string): string {
   const act = record.victimId
     ? `Fui eu quem matou ${nameOf(record.victimId)}, ${inRoom(record.crimeRoom)}.`
     : record.night === 0
-      ? 'Fui eu quem abriu o cofre, na véspera.'
+      ? CRIMES[run.crime].confession
       : 'Fui eu diante daquela porta, na noite em que você estava do outro lado.';
   const claim = record.claims[npcId];
   // Só um Fiel serve de testemunha: citar um Traidor entregaria o cúmplice

@@ -31,6 +31,8 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Laços e motivos independem do papel e, na campanha, vêm da semente da história.
 - Cada página da campanha aponta uma direção de cena (`'clock.rewind'`): cenário e ato em `cinematics/stages.ts`. O que aparece tem de combinar com o texto (cadeira vazia é vazia).
 - `NPC_DATA` são os oito da campanha; `GUEST_POOL`, os doze possíveis. Em partida, use sempre `run.roster`.
+- Cômodo novo: entra em `ROOMS`, `WINGS` e `LAYOUT`, em `rooms.ts` (nome e preposição), no piso e no papel de parede. A porta vai declarada dos dois lados.
+- Crime novo troca uma das pistas da véspera por outra de mesmo valor; os testes medem se ficou fácil ou difícil demais.
 - Capítulo novo da campanha: só dados em `data/campaign.ts`. Se precisar de regra nova, acrescente em `systems/rules.ts` com padrão neutro, para o jogo avulso não mudar.
 - Som novo: receita em `audio/samples.ts`, sem arquivos de áudio.
 - As cenas desenham em 800x560 lógicos (`VIEW`); o canvas tem o dobro.

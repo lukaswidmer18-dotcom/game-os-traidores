@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { furnitureKey, rugKey } from '../assets/furnitureArt';
 import { floorKey } from '../assets/runtimeTextures';
 import {
-  DOOR_SIZE, GATED_DOORS, GatedDoor, getGatedDoorCenter, ROOMS, WALL_THICKNESS, WORLD_HEIGHT, WORLD_WIDTH,
+  DOOR_SIZE, GATED_DOORS, GatedDoor, getGatedDoorCenter, OUTDOORS, ROOMS, WALL_THICKNESS, WORLD_HEIGHT, WORLD_WIDTH,
 } from '../data/world';
 import { FLAMES, FOOTPRINT, GRAVES, LAYOUT, RUGS, WALL_PIECES } from '../data/layout';
 import { FONT } from '../design/constants';
@@ -13,6 +13,8 @@ import { RunState } from '../systems/RunState';
 const WALLPAPER: Record<string, number> = {
   foyer: 0x4a2a3a, library: 0x2c4238, office: 0x2f3a52, hall: 0x5a2530, corridor: 0x3b2f52, kitchen: 0x5a4a38,
   cellar: 0x33291f, council: 0x4a1620, chapel: 0x3c3a5a, master: 0x513026, basement: 0x2a2c38, crypt: 0x262230,
+  gallery: 0x5a3a2a, observatory: 0x1e2648, billiard: 0x24483a, theater: 0x4a1a26, stable: 0x4a3524, boathouse: 0x2c3a44,
+  laundry: 0x4a5a64, infirmary: 0x46605a, servants: 0x4a3c30,
 };
 
 /** Constrói a mansão: pisos, paredes com colisão, mobília e pontos de luz. */
@@ -138,7 +140,7 @@ export class MansionMap {
 
   /** Papel de parede e rodapé na parede do fundo: dá profundidade ao cômodo. */
   private addWallFace(room: (typeof ROOMS)[number]): void {
-    if (room.id === 'garden' || room.id === 'greenhouse') return;
+    if (OUTDOORS.has(room.id) || room.id === 'greenhouse') return;
     const g = this.scene.add.graphics().setDepth(-8);
     const gaps = room.doorways.filter((d) => d.side === 'top').map((d) => d.offset).sort((a, b) => a - b);
     const color = WALLPAPER[room.id] ?? 0x4a3340;
@@ -196,7 +198,7 @@ export class MansionMap {
     const rug = RUGS[room.id];
     if (rug) this.scene.add.image(room.x + rug.x, room.y + rug.y, rugKey(this.scene, rug.w, rug.h, rug.color)).setDepth(-7.5);
     for (const [piece, x, y] of LAYOUT[room.id] ?? []) this.place(piece, room.x + x, room.y + y);
-    if (room.id === 'garden') this.drawGraveyard(room);
+    if (room.id === 'cemetery') this.drawGraveyard(room);
   }
 
   private place(piece: string, x: number, y: number): void {
@@ -220,7 +222,7 @@ export class MansionMap {
     }
   }
 
-  /** Cemitério no jardim: um túmulo por hóspede morto, com nome. */
+  /** Cemitério: um túmulo por hóspede morto, com nome. */
   private drawGraveyard(room: (typeof ROOMS)[number]): void {
     const dead = this.run.roster.filter((npc) => !this.run.isAlive(npc.id));
     if (dead.length === 0) return;

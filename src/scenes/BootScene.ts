@@ -7,12 +7,13 @@ import { disc, dither, glow, hill, layer, mansion, PH, pine, PIXEL, PW, rect, WI
 import { halo } from '../cinematics/shots';
 import { dailySeed } from '../core/rng';
 import { CAMPAIGN_TITLE, CHAPTERS } from '../data/campaign';
+import { ARCHIVE } from '../data/archive';
 import { UI, VIEW } from '../design/constants';
 import { fadeOutTo } from '../design/effects';
 import { audio } from '../systems/AudioSystem';
 import { DIFFICULTIES, Difficulty, LEVELS } from '../systems/rules';
 import { getRun, PlayerRole, resumeRun, RunOptions, startNewRun } from '../systems/RunState';
-import { loadCampaign, loadCareer, loadDifficulty, loadRun, saveDifficulty } from '../systems/SaveSystem';
+import { freshCase, loadArchive, loadCampaign, loadCareer, loadDifficulty, loadRun, nextDocument, saveDifficulty } from '../systems/SaveSystem';
 import { button, heading, label, useLogicalView } from '../ui/kit';
 import { SoundPanel } from '../ui/SoundPanel';
 import { playFilm } from './CinematicScene';
@@ -23,7 +24,7 @@ const ROLES: Array<{ role: PlayerRole; title: string; text: string }> = [
   { role: 'traitor', title: 'Traidor', text: 'Mate, invente um álibi e deixe outro levar a culpa.' },
 ];
 const CONTROLS: Array<[string, string]> = [
-  ['Andar', 'setas ou WASD'], ['Correr', 'Shift'], ['Agir', 'E'], ['Livro', 'J'], ['Silenciar', 'M'], ['No celular', 'arraste e toque'],
+  ['Andar', 'setas ou WASD'], ['Correr', 'Shift'], ['Agir', 'E'], ['Livro', 'J'], ['Mapa', 'Q'], ['Silenciar', 'M'], ['No celular', 'arraste e toque'],
 ];
 
 interface Item {
@@ -191,10 +192,11 @@ export class BootScene extends Phaser.Scene {
     const saved = last?.chapter === null ? last : null;
     const story = loadCampaign();
     const where = !story?.exId ? 'Uma história em seis noites.' : story.ending ? 'História concluída.' : `Capítulo ${story.chapter + 1} de ${CHAPTERS.length}: ${CHAPTERS[story.chapter].title}.`;
-    this.list(238, [
+    this.list(saved && loadArchive() > 0 ? 222 : 238, [
       ...(saved ? [{ text: 'Continuar', hint: `Caso avulso, dia ${saved.day}, no papel de ${saved.isPlayerTraitor() ? 'Traidor' : 'Investigador'}.`, act: () => this.go(() => resumeRun(saved)) }] : []),
       { text: 'Campanha', hint: `${CAMPAIGN_TITLE}\n${where}`, act: () => this.openCampaign() },
       { text: 'Caso avulso', hint: 'Oito hóspedes entre doze, um mistério novo a cada partida.', act: () => this.showCase() },
+      ...(loadArchive() > 0 ? [{ text: 'Arquivo', hint: `${loadArchive()} de ${ARCHIVE.length} documentos sobre os Velhart.`, act: () => this.showArchive(loadArchive() - 1) }] : []),
       { text: 'Opções', hint: 'Som e controles.', act: () => this.showOptions() },
     ]);
   }
@@ -268,12 +270,27 @@ export class BootScene extends Phaser.Scene {
       saveDifficulty(id);
     }, LEVELS[this.difficulty].text);
 
-    const start = () => this.begin({ seed });
+    const start = () => this.begin(seed ? { seed, ...nextDocument() } : freshCase());
     this.put(button(this, LEFT + 106, 456, 212, 46, seed ? `Jogar caso nº ${seed}` : 'Novo caso', start, { size: 20, tone: 'gold' }).root);
-    this.put(button(this, LEFT + 282, 456, 124, 46, 'Caso do Dia', () => this.begin({ seed: dailySeed(), daily: true }), { size: 16 }).root);
+    this.put(button(this, LEFT + 282, 456, 124, 46, 'Caso do Dia', () => this.begin({ seed: dailySeed(), daily: true, ...nextDocument() }), { size: 16 }).root);
     this.back(514);
     this.put(label(this, LEFT + 344, 506, 'O do dia é igual para todos, no Normal.', { size: 13, color: UI.dim }).setOrigin(1, 0));
     this.enter = start;
+  }
+
+  /** Os documentos achados nos casos avulsos, um por vez. */
+  private showArchive(index: number): void {
+    if (this.leaving) return;
+    this.turn();
+    const found = loadArchive();
+    const page = ARCHIVE[index];
+    this.put(label(this, LEFT, 206, `Arquivo Velhart, ${index + 1} de ${ARCHIVE.length}`, { size: 15, color: UI.dim }));
+    this.put(heading(this, LEFT, 228, page.title, 30));
+    this.put(label(this, LEFT, 268, page.source, { size: 15, color: '#c9b5ac' }));
+    this.put(label(this, LEFT, 300, page.text, { size: 18, wrap: 350, lineSpacing: 4 }));
+    if (index > 0) this.put(button(this, LEFT + 80, 462, 160, 34, 'Anterior', () => this.showArchive(index - 1), { size: 15 }).root);
+    if (index < found - 1) this.put(button(this, LEFT + 256, 462, 160, 34, 'Próximo', () => this.showArchive(index + 1), { size: 15 }).root);
+    this.back(514);
   }
 
   private showOptions(): void {
@@ -281,7 +298,7 @@ export class BootScene extends Phaser.Scene {
     this.turn();
     this.put(label(this, LEFT, 214, 'Controles', { size: 15, color: UI.dim }));
     CONTROLS.forEach(([name, key], i) => {
-      const y = 242 + i * 27;
+      const y = 238 + i * 25;
       this.put(label(this, LEFT, y, name, { size: 17, fontStyle: 'bold' }));
       this.put(label(this, LEFT + 120, y, key, { size: 17, color: '#c9b5ac' }));
     });

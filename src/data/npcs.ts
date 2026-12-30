@@ -62,7 +62,7 @@ const NEWCOMERS: NPCData[] = [
   {
     id: 'amalia', name: 'Amália', gender: 'f', role: 'faithful',
     personality: 'Cantora que perdeu a voz. Fala baixo e escuta como ninguém.',
-    trustLevel: 52, color: 0xc84a5a, startRoom: 'hall', voice: 295,
+    trustLevel: 52, color: 0xc84a5a, startRoom: 'theater', voice: 295,
   },
   {
     id: 'inacio', name: 'Inácio', gender: 'm', role: 'faithful',
@@ -72,12 +72,12 @@ const NEWCOMERS: NPCData[] = [
   {
     id: 'vicente', name: 'Vicente', gender: 'm', role: 'faithful',
     personality: 'Fotógrafo de jornal. Repara na luz antes de reparar nas pessoas.',
-    trustLevel: 54, color: 0x4a9aa8, startRoom: 'greenhouse', voice: 188,
+    trustLevel: 54, color: 0x4a9aa8, startRoom: 'gallery', voice: 188,
   },
   {
     id: 'zilda', name: 'Zilda', gender: 'f', role: 'faithful',
     personality: 'Médica de poucas palavras. Pergunta curto e anota as pausas.',
-    trustLevel: 48, color: 0xe6dccb, startRoom: 'library', voice: 235,
+    trustLevel: 48, color: 0xe6dccb, startRoom: 'infirmary', voice: 235,
   },
 ];
 

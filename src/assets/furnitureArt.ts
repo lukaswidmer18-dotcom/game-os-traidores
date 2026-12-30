@@ -590,6 +590,214 @@ const PIECES: Record<string, Piece> = {
       });
     },
   },
+  easel: {
+    w: 28, h: 44,
+    draw(ctx) {
+      legs(ctx, [3, 22], 12, 32, OAK);
+      px(ctx, 13, 30, 2, 13, tones(OAK)[1]);
+      px(ctx, 2, 28, 24, 2, tones(OAK)[3]);
+      body(ctx, 4, 3, 20, 25, 0xe8dcc4);
+      body(ctx, 6, 5, 16, 14, 0x5a6a9a);
+      body(ctx, 6, 14, 16, 11, 0x3f6a44);
+      body(ctx, 11, 9, 7, 12, 0x2c1c2c);
+    },
+  },
+  telescope: {
+    w: 46, h: 54,
+    draw(ctx) {
+      for (let i = 0; i < 24; i++) {
+        px(ctx, 22 - i * 0.55, 28 + i, 2, 1, tones(WALNUT)[3]);
+        px(ctx, 24 + i * 0.55, 28 + i, 2, 1, tones(WALNUT)[1]);
+        px(ctx, 23, 28 + i, 2, 1, tones(WALNUT)[2]);
+      }
+      for (let i = 0; i < 34; i++) {
+        const w = i < 10 ? 6 : i < 26 ? 8 : 10;
+        const t = tones(BRASS);
+        for (let k = 0; k < w; k++) px(ctx, 6 + i, 30 - i * 0.75 + k - w / 2, 1, 1, t[k < 2 ? 4 : k < w / 2 ? 3 : k < w - 2 ? 2 : 0]);
+        if (i === 10 || i === 26) px(ctx, 6 + i, 30 - i * 0.75 - w / 2, 1, w, t[0]);
+      }
+      px(ctx, 39, 0, 3, 9, '#a8c8ff');
+    },
+  },
+  globe: {
+    w: 26, h: 34,
+    draw(ctx) {
+      legs(ctx, [6, 17], 22, 11, WALNUT);
+      px(ctx, 4, 21, 18, 2, tones(BRASS)[2]);
+      body(ctx, 4, 2, 18, 18, 0x4a7a9a, round);
+      for (const [x, y, w, h] of [[8, 6, 5, 4], [12, 9, 4, 6], [6, 12, 3, 3]]) body(ctx, x, y, w, h, 0x9a8a4a);
+      px(ctx, 12, 0, 2, 2, tones(BRASS)[4]);
+    },
+  },
+  billiard: {
+    w: 84, h: 48,
+    draw(ctx) {
+      legs(ctx, [6, 40, 74], 34, 13, WALNUT);
+      cabinet(ctx, 1, 1, 82, 38, 30, WALNUT);
+      body(ctx, 6, 5, 72, 23, 0x2f7a54, undefined, 0.2);
+      for (const x of [5, 41, 76]) for (const y of [4, 26]) px(ctx, x, y, 3, 3, '#140c14');
+      for (const [x, y, c] of [[20, 14, '#f8f4ea'], [52, 12, '#c43c4a'], [56, 15, '#ffd257'], [56, 9, '#4a68b8'], [60, 12, '#2c2438'], [34, 21, '#d6a548']] as const) {
+        px(ctx, x, y, 3, 3, c);
+        px(ctx, x, y, 1, 1, '#ffffff');
+      }
+      for (let i = 0; i < 30; i++) px(ctx, 24 + i, 23 - i * 0.15, 1, 1, tones(OAK)[4]);
+    },
+  },
+  cueRack: {
+    w: 34, h: 24,
+    draw(ctx) {
+      body(ctx, 1, 3, 32, 19, WALNUT);
+      for (let i = 0; i < 6; i++) {
+        px(ctx, 5 + i * 5, 1, 1, 21, tones(OAK)[4]);
+        px(ctx, 5 + i * 5, 15, 1, 7, tones(EBONY)[1]);
+      }
+      px(ctx, 1, 9, 32, 1, tones(BRASS)[3]);
+    },
+  },
+  stage: {
+    w: 164, h: 84,
+    draw(ctx) {
+      body(ctx, 2, 6, 160, 58, 0x2a1626);
+      for (let x = 2; x < 162; x++) {
+        const side = Math.min(x - 2, 161 - x);
+        const long = side < 34 ? 60 - Math.abs(Math.sin(x * 0.35)) * 2 : 12 + Math.abs(Math.sin((x - 34) / 12)) * 6;
+        px(ctx, x, 6, 1, long, tones(WINE)[x % 6 < 2 ? 3 : x % 6 < 4 ? 2 : 0]);
+      }
+      px(ctx, 2, 3, 160, 4, tones(BRASS)[2]);
+      px(ctx, 2, 3, 160, 1, tones(BRASS)[4]);
+      cabinet(ctx, 1, 60, 162, 23, 9, OAK);
+      for (let i = 0; i < 9; i++) {
+        px(ctx, 14 + i * 17, 70, 5, 4, tones(BRASS)[1]);
+        px(ctx, 15 + i * 17, 70, 3, 2, '#ffe9a0');
+      }
+      for (let y = 14; y < 60; y++) px(ctx, 82 - (y - 14) * 0.34, y, (y - 14) * 0.68, 1, (y + 1) % 3 ? 'rgba(255,220,150,0.12)' : 'rgba(255,220,150,0.2)');
+    },
+  },
+  pond: {
+    w: 164, h: 82,
+    draw(ctx) {
+      body(ctx, 1, 1, 162, 80, 0x6a6878, round);
+      body(ctx, 6, 5, 152, 71, 0x2c4a78, round);
+      const water = tones(0x4a78a8);
+      for (let i = 0; i < 46; i++) {
+        const a = i * 2.4;
+        const r = Math.sqrt(i / 46) * 0.86;
+        px(ctx, 82 + Math.cos(a) * 72 * r, 40 + Math.sin(a) * 32 * r, 5 + (i % 4) * 2, 1, water[i % 3 ? 2 : 4]);
+      }
+      for (const [x, y] of [[38, 30], [46, 36], [112, 52], [122, 47], [104, 24]]) {
+        body(ctx, x, y, 9, 5, 0x5f9a4a, round);
+        px(ctx, x + 4, y, 2, 2, '#f2b0c4');
+      }
+      for (let i = 0; i < 8; i++) px(ctx, 20 + i * 2, 54 - (i * 7) % 16, 1, 16, tones(LEAF)[i % 2 ? 1 : 3]);
+    },
+  },
+  lamp: {
+    w: 12, h: 48,
+    draw(ctx) {
+      px(ctx, 5, 12, 2, 34, tones(EBONY)[2]);
+      px(ctx, 5, 12, 1, 34, tones(EBONY)[4]);
+      px(ctx, 3, 44, 6, 3, tones(EBONY)[1]);
+      px(ctx, 2, 3, 8, 10, '#ffcf72');
+      px(ctx, 4, 4, 3, 7, '#fff4c8');
+      px(ctx, 1, 2, 10, 2, tones(EBONY)[2]);
+      px(ctx, 3, 0, 6, 2, tones(EBONY)[3]);
+      px(ctx, 1, 12, 10, 1, tones(EBONY)[1]);
+    },
+  },
+  stall: {
+    w: 56, h: 56,
+    draw(ctx) {
+      px(ctx, 3, 4, 50, 46, '#140c10');
+      // Cavalo de frente para o cocho
+      body(ctx, 17, 12, 20, 26, 0x6a4030, (u, v) => Math.abs(u) < 0.95 - Math.max(0, v) * 0.35);
+      body(ctx, 20, 30, 14, 9, 0x8a6050, softBox);
+      px(ctx, 17, 7, 4, 7, tones(0x6a4030)[2]);
+      px(ctx, 32, 7, 4, 7, tones(0x6a4030)[1]);
+      px(ctx, 24, 6, 6, 14, tones(EBONY)[1]);
+      px(ctx, 19, 20, 2, 3, '#0a0608');
+      px(ctx, 33, 20, 2, 3, '#0a0608');
+      px(ctx, 19, 20, 1, 1, '#ffffff');
+      px(ctx, 26, 21, 2, 10, tones(LINEN)[2]);
+      for (const x of [22, 30]) px(ctx, x, 34, 2, 2, '#2a1614');
+      legs(ctx, [1, 52], 2, 53, OAK);
+      cabinet(ctx, 1, 40, 54, 15, 4, OAK);
+      px(ctx, 1, 2, 54, 3, tones(OAK)[2]);
+      for (let i = 0; i < 12; i++) px(ctx, 6 + i * 4, 38 - (i % 3), 3, 3, tones(BRASS)[i % 2 ? 2 : 3]);
+    },
+  },
+  hay: {
+    w: 36, h: 28,
+    draw(ctx) {
+      body(ctx, 1, 6, 34, 21, 0xc8a044, softBox);
+      for (let i = 0; i < 60; i++) px(ctx, 3 + (i * 13) % 30, 7 + (i * 7) % 18, 3, 1, tones(0xc8a044)[(i * 5) % 5]);
+      px(ctx, 11, 6, 1, 21, tones(WALNUT)[1]);
+      px(ctx, 24, 6, 1, 21, tones(WALNUT)[1]);
+    },
+  },
+  boat: {
+    w: 92, h: 38,
+    draw(ctx) {
+      body(ctx, 1, 8, 90, 28, WALNUT, (u, v) => Math.pow(Math.abs(u), 2.6) + Math.max(0, v) * 0.55 <= 1);
+      body(ctx, 7, 8, 78, 12, 0x2a1a1c, (u, v) => Math.pow(Math.abs(u), 2.6) + Math.max(0, v) * 0.8 <= 1);
+      for (const x of [26, 46, 64]) cabinet(ctx, x, 9, 8, 8, 5, OAK);
+      for (const y of [22, 28]) px(ctx, 10 + (y - 22), y, 72 - (y - 22) * 2, 1, tones(WALNUT)[0]);
+      for (let i = 0; i < 62; i++) px(ctx, 14 + i, 9 - i * 0.12, 1, 2, tones(OAK)[4]);
+      px(ctx, 74, 0, 12, 4, tones(OAK)[3]);
+    },
+  },
+  washtub: {
+    w: 40, h: 30,
+    draw(ctx) {
+      body(ctx, 1, 8, 38, 21, 0x8a94a8, softBox);
+      body(ctx, 4, 4, 32, 10, 0x4a6a8a, round);
+      for (const [x, y, r] of [[8, 2, 7], [15, 0, 8], [23, 2, 7], [19, 5, 6]]) body(ctx, x, y, r, r - 1, 0xf4f4fa, round);
+      px(ctx, 1, 18, 38, 1, tones(0x8a94a8)[0]);
+    },
+  },
+  line: {
+    w: 72, h: 46,
+    draw(ctx) {
+      legs(ctx, [1, 68], 2, 43, OAK);
+      px(ctx, 2, 5, 68, 1, tones(LINEN)[1]);
+      for (const [x, w, h, c] of [[7, 17, 28, LINEN], [27, 12, 20, 0x8a9ac8], [42, 22, 31, LINEN]] as const) {
+        body(ctx, x, 5, w, h, c);
+        for (let i = 3; i < w; i += 5) px(ctx, x + i, 8, 1, h - 5, tones(c)[1]);
+        px(ctx, x + 2, 3, 1, 4, tones(OAK)[4]);
+        px(ctx, x + w - 3, 3, 1, 4, tones(OAK)[4]);
+      }
+    },
+  },
+  medCabinet: {
+    w: 40, h: 46,
+    draw(ctx) {
+      cabinet(ctx, 1, 1, 38, 44, 5, 0xc8c4bc);
+      px(ctx, 4, 9, 32, 21, '#1c2430');
+      for (let r = 0; r < 2; r++) for (let i = 0; i < 7; i++) {
+        const c = [0x8a4a3a, 0x4a7a6a, 0xc8a050, 0x5a6a9a][(i + r) % 4];
+        body(ctx, 5 + i * 4, 12 + r * 10, 3, 7, c);
+        px(ctx, 6 + i * 4, 11 + r * 10, 1, 1, '#f2e6cc');
+      }
+      px(ctx, 17, 33, 6, 2, '#b02c3c');
+      px(ctx, 19, 31, 2, 6, '#b02c3c');
+    },
+  },
+  screen: {
+    w: 52, h: 44,
+    draw(ctx) {
+      for (let i = 0; i < 3; i++) {
+        body(ctx, 1 + i * 17, 2 + (i % 2) * 2, 16, 38, 0x7a8a8a);
+        body(ctx, 3 + i * 17, 5 + (i % 2) * 2, 12, 30, LINEN, undefined, i % 2 ? -0.6 : 0.2);
+      }
+    },
+  },
+  bench: {
+    w: 48, h: 24,
+    draw(ctx) {
+      legs(ctx, [4, 41], 12, 11, EBONY);
+      body(ctx, 1, 1, 46, 7, OAK);
+      cabinet(ctx, 1, 10, 46, 8, 5, OAK);
+    },
+  },
   safe: {
     w: 34, h: 38,
     draw(ctx) {

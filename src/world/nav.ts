@@ -30,7 +30,7 @@ export function furnitureBlocks(graves = 0): Block[] {
   };
   for (const room of ROOMS) {
     for (const [piece, x, y] of LAYOUT[room.id] ?? []) if (!WALL_PIECES.has(piece)) add(room.x, room.y, piece, x, y);
-    if (room.id === 'garden') for (const [x, y] of GRAVES.slice(0, graves)) add(room.x, room.y, 'tomb', x, y);
+    if (room.id === 'cemetery') for (const [x, y] of GRAVES.slice(0, graves)) add(room.x, room.y, 'tomb', x, y);
   }
   return out;
 }

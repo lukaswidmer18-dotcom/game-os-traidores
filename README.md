@@ -29,6 +29,7 @@ Sem variáveis de ambiente — o jogo roda 100% no navegador, sem backend.
 | 1 a 7 | perguntas do interrogatório |
 | J / C | Livro (álibis, pistas, laços e motivos, votos) |
 | Tab | ir ao Conselho |
+| Q | mapa e viagem rápida |
 | M | silenciar (o botão **Som** separa música, efeitos e ambiente) |
 
 No celular: arraste no lado esquerdo para andar e use o botão **Agir**.
@@ -53,6 +54,18 @@ Cada partida tem um número. O mesmo número gera o mesmo mistério: abra `?caso
 ### Elenco
 
 São doze convidados possíveis e oito cadeiras. Cada caso avulso sorteia quem vem; a campanha usa sempre os oito da história. Hóspede novo: ficha em `data/npcs.ts`, cabelo em `traits.ts`, falas em `dialogues.ts`, dois motivos em `motives.ts`, rosto em `assets/portraits.ts`. Os testes acusam o que faltar.
+
+### A propriedade
+
+São 25 cômodos em quatro alas: casa principal, ala leste, terrenos e área de serviço (Porão e Cripta começam fechados). O mapa (**Q**, ou toque no minimapa) mostra onde está cada hóspede e leva a qualquer cômodo já conhecido. Viajar não gasta ação.
+
+### Crimes
+
+Cinco aberturas possíveis (`src/data/crimes.ts`): cofre arrombado, veneno, incêndio, chantagem e sequestro. Cada uma tem cena, filme e uma pista própria: no incêndio um rastro some no segundo dia, no sequestro o caseiro escondido lembra do culpado. Casos novos se revezam entre elas; o número do caso sempre decide a mesma.
+
+### Arquivo Velhart
+
+A história de fundo dos casos avulsos (`src/data/archive.ts`). Cada caso esconde um documento em algum cômodo desconhecido, e o mapa diz em que ala. São doze, lidos de novo pelo menu. O último leva à Campanha.
 
 ### Dificuldade
 

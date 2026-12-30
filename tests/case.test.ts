@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLANTED_TELL } from '../src/data/clues';
 import { ALIBI_LINES, GREETINGS, NOTHING_SEEN } from '../src/data/dialogues';
+import { CRIME_ORDER, CRIMES } from '../src/data/crimes';
 import { findConflicts } from '../src/systems/CaseFile';
 import { ALLIANCE_TRUST, ask, verifyStory } from '../src/systems/InterrogationSystem';
 import { computeVotes } from '../src/systems/VoteSystem';
@@ -10,7 +11,7 @@ import { MEMORIES } from '../src/cinematics/memories';
 import { MOTIVES } from '../src/data/motives';
 import { GUEST_POOL, nameOf, NPC_DATA } from '../src/data/npcs';
 import { confessionOf } from '../src/systems/confession';
-import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS } from '../src/data/world';
+import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, WINGS } from '../src/data/world';
 import { NavGrid } from '../src/world/nav';
 import { CHAPTERS, ENDINGS } from '../src/data/campaign';
 import { aftermathPages, chooseEnding, finishChapter, FINALE, newCampaign, rescue, startChapter, storyOf, takeBoon } from '../src/systems/Campaign';
@@ -275,6 +276,57 @@ describe('elenco', () => {
     const { cast, ...old } = JSON.parse(JSON.stringify(new RunState('investigator', { seed: 9, cast: NPC_DATA.map((n) => n.id) })));
     expect(cast).toHaveLength(8);
     expect(RunState.fromJSON(JSON.stringify(old)).roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+  });
+});
+
+describe('crimes e arquivo', () => {
+  it('cada crime acontece no próprio cômodo, e suas pistas descrevem o culpado', () => {
+    for (const crime of CRIME_ORDER) {
+      for (const seed of SEEDS.slice(0, 120)) {
+        const run = new RunState('investigator', { seed, crime });
+        const { culpritId, crimeRoom, claims } = run.lastNight;
+        expect(crimeRoom).toBe(CRIMES[crime].room);
+        // Ninguém inocente passou a noite na cena
+        for (const c of Object.values(claims)) expect(c.room === crimeRoom && c.npcId !== culpritId).toBe(false);
+        const kinds: string[] = [];
+        for (const clue of run.clueSystem.all().filter((c) => c.night === 0 && !c.planted)) {
+          if (clue.names) expect(clue.names).toContain(culpritId);
+          for (const f of clue.traits) {
+            expect(run.traits[culpritId][f.kind]).toBe(f.value);
+            kinds.push(f.kind);
+          }
+        }
+        if (crime === 'poison' || crime === 'arson') expect(new Set(kinds).size).toBe(kinds.length);
+      }
+    }
+  });
+
+  it('o rastro do incêndio some no segundo dia', () => {
+    const run = new RunState('investigator', { seed: 4, crime: 'arson' });
+    expect(run.clueSystem.getAvailable(1).map((c) => c.id)).toContain('clue_trail_0');
+    expect(run.clueSystem.getAvailable(2).map((c) => c.id)).not.toContain('clue_trail_0');
+  });
+
+  it('nenhum crime é muito mais fácil ou mais difícil que os outros', () => {
+    for (const crime of CRIME_ORDER) {
+      let wins = 0;
+      for (let seed = 1; seed <= 800; seed++) if (play(seed, 'detective', 'investigator', new RunState('investigator', { seed, crime })).won) wins++;
+      expect(wins / 800, crime).toBeGreaterThan(0.66);
+      expect(wins / 800, crime).toBeLessThan(0.85);
+    }
+  });
+
+  it('o documento fica num cômodo ainda desconhecido, e tudo sobrevive ao salvamento', () => {
+    for (const seed of SEEDS.slice(0, 100)) {
+      const run = new RunState('investigator', { seed, document: 3 });
+      expect(run.visited.has(run.document!.room)).toBe(false);
+      expect(WINGS.filter((w) => w.rooms.includes(run.document!.room))).toHaveLength(1);
+      run.visited.add('lake');
+      const copy = RunState.fromJSON(JSON.stringify(run));
+      expect(JSON.stringify(copy)).toBe(JSON.stringify(run));
+      expect(copy.document).toEqual(run.document);
+    }
+    expect(startChapter(newCampaign('rosa'), 5)).toMatchObject({ crime: 'theft', document: null });
   });
 });
 

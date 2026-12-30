@@ -67,6 +67,8 @@ interface NightInput {
   culpritId: string;
   victimId: string | null;
   keepers: SecretKeeper[];
+  /** Cena da véspera. As noites seguintes sorteiam a sua. */
+  scene?: string;
 }
 
 /**
@@ -75,13 +77,13 @@ interface NightInput {
  * por isso sempre tem uma explicação verdadeira.
  */
 export function simulateNight(input: NightInput): NightRecord {
-  const { rng, night, alive, traits, culpritId, victimId, keepers } = input;
+  const { rng, night, alive, traits, culpritId, victimId, keepers, scene = 'office' } = input;
   const active = keepers.filter((k) =>
     k.npcId !== victimId && alive.some((n) => n.id === k.npcId) && (night === 0 || rng.chance(0.6)));
   const hideouts = active.map((k) => secretById(k.secretId).room);
 
-  const rooms = rng.shuffle(NIGHT_ROOMS.filter((r) => !hideouts.includes(r)));
-  const crimeRoom = night === 0 ? 'office' : rooms.pop()!;
+  const rooms = rng.shuffle(NIGHT_ROOMS.filter((r) => !hideouts.includes(r) && !(night === 0 && r === scene)));
+  const crimeRoom = night === 0 ? scene : rooms.pop()!;
 
   const truth: Record<string, string> = {};
   if (culpritId !== 'player') truth[culpritId] = crimeRoom;

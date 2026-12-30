@@ -26,6 +26,7 @@ export interface CampaignState {
   /** Só o jogador se lembra: laços e motivos descobertos atravessam a meia-noite. */
   knownBonds: string[];
   knownMotives: string[];
+  knownRooms: string[];
   /** Capítulo recém-terminado, cuja cena ainda não foi vista. */
   aftermath: 'won' | 'lost' | null;
   /** Lembranças oferecidas à espera de escolha. */
@@ -41,7 +42,7 @@ const ENVELOPES_READ = 4;
 
 export function newCampaign(exId: string | null = null, difficulty: Difficulty = 'normal', seed = randomSeed()): CampaignState {
   return {
-    seed, exId, difficulty, chapter: 0, results: [], culprits: [], exHere: true, taken: [], boons: [], knownBonds: [], knownMotives: [],
+    seed, exId, difficulty, chapter: 0, results: [], culprits: [], exHere: true, taken: [], boons: [], knownBonds: [], knownMotives: [], knownRooms: [],
     aftermath: null, offer: null, ending: null, lastSeed: 0,
   };
 }
@@ -55,6 +56,7 @@ export function startChapter(state: CampaignState, seed = randomSeed()): RunStat
   for (const id of state.knownBonds) if (!run.notebook.bonds.includes(id)) run.notebook.bonds.push(id);
   const motives = state.chapter >= ENVELOPES_READ ? NPC_DATA.map((n) => n.id) : state.knownMotives;
   for (const id of motives) run.notebook.learnMotive(id);
+  for (const id of state.knownRooms ?? []) run.visited.add(id);
   return run;
 }
 
@@ -71,6 +73,7 @@ export function finishChapter(state: CampaignState, run: RunState, won: boolean)
     exHere: state.exId !== null && run.isAlive(state.exId),
     knownBonds: [...new Set([...state.knownBonds, ...run.notebook.bonds])],
     knownMotives: [...new Set([...state.knownMotives, ...run.notebook.motives, ...confessed])],
+    knownRooms: [...new Set([...(state.knownRooms ?? []), ...run.visited])],
   };
   if (state.chapter === FINALE) return next;
 

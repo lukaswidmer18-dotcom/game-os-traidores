@@ -3,6 +3,8 @@ import { generateHiddenClues, generateNightClues } from '../data/clues';
 import { guest, GUEST_POOL, NPC_DATA, NPCData, TABLE_SIZE } from '../data/npcs';
 import { BOND_BIAS, drawRelations, drawTie, partnerIn, Relation, Tie, TIE_BIAS, TIE_TRUST } from '../data/relations';
 import { Grudge, MOTIVES } from '../data/motives';
+import { CrimeId, crimeOf, CRIMES } from '../data/crimes';
+import { NIGHT_ROOMS } from '../data/rooms';
 import { SECRETS } from '../data/secrets';
 import { assignTraits, HAIR_BY_NPC, TRAIT_VALUES, Traits } from '../data/traits';
 import { NightRecord, SecretKeeper, simulateNight } from './CaseFile';
@@ -12,6 +14,8 @@ import { defaultRules, Level, LEVELS, Rules } from './rules';
 import { TrustSystem } from './TrustSystem';
 
 export const MAX_DAYS = 5;
+/** O que todo convidado conhece ao chegar. */
+const KNOWN_ROOMS = ['foyer', 'hall', 'library', 'office', 'corridor', 'kitchen', 'council'];
 
 export type PlayerRole = 'investigator' | 'traitor';
 
@@ -25,6 +29,10 @@ export interface RunOptions {
   story?: { seed: number; exId: string };
   /** Quem está à mesa. Ausente: a campanha usa os oito da história, o avulso sorteia. */
   cast?: string[];
+  /** Crime da véspera. Ausente: o número do caso decide; a campanha é sempre o cofre. */
+  crime?: CrimeId;
+  /** Documento do Arquivo escondido neste caso. */
+  document?: number;
 }
 
 /**
@@ -59,6 +67,10 @@ export class RunState {
   /** O laço de um hóspede com o jogador. */
   readonly tie: Tie;
   readonly story: RunOptions['story'];
+  readonly crime: CrimeId;
+  readonly document: { page: number; room: string } | null;
+  /** Cômodos já conhecidos: o mapa leva até eles. */
+  readonly visited: Set<string>;
   readonly trustSystem = new TrustSystem();
   readonly clueSystem = new ClueSystem();
   readonly notebook = new Notebook();
@@ -85,6 +97,11 @@ export class RunState {
     this.rng = new Rng(this.seed);
 
     this.story = options.story;
+    this.crime = options.crime ?? (this.story ? 'theft' : crimeOf(this.seed));
+    this.visited = new Set([...KNOWN_ROOMS, CRIMES[this.crime].room]);
+    this.document = options.document === undefined ? null : {
+      page: options.document, room: new Rng(this.seed ^ 0x6c62272e).pick(NIGHT_ROOMS.filter((r) => !this.visited.has(r))),
+    };
     const past = this.story?.seed ?? this.seed;
     const cast = options.cast ? options.cast.map((id) => guest(id)!) : this.story ? NPC_DATA : drawCast(this.seed);
     this.relations = drawRelations(cast.map((n) => n.id), past, this.story?.exId);
@@ -165,10 +182,10 @@ export class RunState {
   /** Simula a noite com quem estava vivo ao anoitecer e espalha os rastros dela. */
   recordNight(night: number, culpritId: string, victimId: string | null): NightRecord {
     const record = simulateNight({
-      rng: this.rng, night, alive: this.aliveNPCs, traits: this.traits, culpritId, victimId, keepers: this.keepers,
+      rng: this.rng, night, alive: this.aliveNPCs, traits: this.traits, culpritId, victimId, keepers: this.keepers, scene: CRIMES[this.crime].room,
     });
     this.nights.push(record);
-    this.clueSystem.add(...generateNightClues(this.rng, record, this.traits, this.rules.plants));
+    this.clueSystem.add(...generateNightClues(this.rng, record, this.traits, this.rules.plants, this.crime));
     return record;
   }
 
@@ -256,7 +273,7 @@ export class RunState {
 
   toJSON(): object {
     return {
-      v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, story: this.story, cast: this.roster.map((n) => n.id), playerRole: this.playerRole, rng: this.rng.getState(),
+      v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, story: this.story, cast: this.roster.map((n) => n.id), crime: this.crime, document: this.document?.page, visited: [...this.visited], playerRole: this.playerRole, rng: this.rng.getState(),
       alive: this.aliveNPCs.map((n) => n.id), nights: this.nights, day: this.day, playerThreat: this.playerThreat,
       allies: [...this.allies], items: [...this.items], openedDoors: [...this.openedDoors], eventLog: this.eventLog,
       stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook },
@@ -267,7 +284,8 @@ export class RunState {
   static fromJSON(raw: string): RunState {
     const data = JSON.parse(raw);
     if (data.v !== 1) throw new Error('Versão de partida salva desconhecida');
-    const run = new RunState(data.playerRole, { seed: data.seed, daily: data.daily, rules: data.rules, chapter: data.chapter, story: data.story, cast: data.cast ?? NPC_DATA.map((n) => n.id) });
+    const run = new RunState(data.playerRole, { seed: data.seed, daily: data.daily, rules: data.rules, chapter: data.chapter, story: data.story, cast: data.cast ?? NPC_DATA.map((n) => n.id), crime: data.crime ?? 'theft', document: data.document });
+    for (const id of data.visited ?? []) run.visited.add(id);
     run.allies.clear();
     Object.assign(run, { rng: new Rng(data.rng) });
     run.aliveNPCs = run.roster.filter((n) => data.alive.includes(n.id));

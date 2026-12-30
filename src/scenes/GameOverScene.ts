@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ensurePortraits } from '../assets/portraits';
 import { g, joinNames, nameOf } from '../data/npcs';
+import { CRIMES } from '../data/crimes';
 import { inRoom } from '../data/rooms';
 import { UI, VIEW } from '../design/constants';
 import { defeatDrizzle, fadeOutTo, spawnDust, victoryRain } from '../design/effects';
@@ -11,7 +12,7 @@ import { claimText } from '../systems/InterrogationSystem';
 import { getRun, RunState, startNewRun } from '../systems/RunState';
 import { CHAPTERS } from '../data/campaign';
 import { finishChapter, newCampaign } from '../systems/Campaign';
-import { clearSavedRun, loadCampaign, loadCareer, loadDifficulty, recordResult, saveCampaign } from '../systems/SaveSystem';
+import { clearSavedRun, loadCampaign, freshCase, loadCareer, loadDifficulty, recordResult, saveCampaign } from '../systems/SaveSystem';
 import { LivePortrait } from '../ui/LivePortrait';
 import { button, heading, label, panel, useLogicalView, vignette } from '../ui/kit';
 
@@ -84,7 +85,7 @@ export class GameOverScene extends Phaser.Scene {
         fadeOutTo(this, 'CampaignScene');
         return;
       }
-      startNewRun(run.playerRole, { rules: { difficulty: loadDifficulty() } });
+      startNewRun(run.playerRole, { ...freshCase(), rules: { difficulty: loadDifficulty() } });
       playFilm(this, openingFilm(getRun()), () => fadeOutTo(this, 'GameScene'));
     };
     button(this, 696, 512, 160, 40, run.chapter === null ? 'Novo caso' : 'A história segue', again, { size: run.chapter === null ? 18 : 16, tone: 'gold' });
@@ -114,7 +115,7 @@ export class GameOverScene extends Phaser.Scene {
     heading(this, 260, 122, 'Reconstituição do caso', 22);
     let y = 158;
     for (const night of run.nights.slice(-4)) {
-      const crime = night.victimId ? `matou ${nameOf(night.victimId)}` : night.night === 0 ? 'arrombou o cofre' : 'atacou e fracassou';
+      const crime = night.victimId ? `matou ${nameOf(night.victimId)}` : night.night === 0 ? CRIMES[run.crime].deed : 'atacou e fracassou';
       const lie = night.claims[night.culpritId];
       const witnesses = lie ? Object.values(night.claims).filter((c) => c.npcId !== lie.npcId && c.room === lie.room && !c.with.includes(lie.npcId)) : [];
       label(this, 260, y, `${night.night === 0 ? 'Véspera' : `Noite ${night.night}`}: ${nameOf(night.culpritId)} ${crime} ${inRoom(night.crimeRoom)}.`, {

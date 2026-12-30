@@ -4,9 +4,13 @@ import { ensurePortraits } from '../assets/portraits';
 import { ensureRuntimeTextures, surfaceOf, TEXTURE_KEYS } from '../assets/runtimeTextures';
 import { LAYOUT, RUGS } from '../data/layout';
 import { ensureFurniture, furnitureKey } from '../assets/furnitureArt';
-import { g as inflect, nameOf, NPCData } from '../data/npcs';
+import { g as inflect, nameOf, NPC_DATA, NPCData } from '../data/npcs';
 import { inRoom } from '../data/rooms';
 import { BOND_EVENT, TIE_GRIEF, TIE_INTRO } from '../data/relations';
+import { ARCHIVE, ARCHIVE_FINALE } from '../data/archive';
+import { CRIMES } from '../data/crimes';
+import { narration } from '../cinematics/narration';
+import { playFilm } from './CinematicScene';
 import { generateSpontaneousEvent } from '../data/spontaneousEvents';
 import { CHAPTERS } from '../data/campaign';
 import { withActions } from '../systems/Campaign';
@@ -24,13 +28,14 @@ import { audio, Emitter } from '../systems/AudioSystem';
 import { CutscenePlayer, CutsceneStep } from '../systems/CutscenePlayer';
 import { Answer, ask, QuestionId, verifyStory } from '../systems/InterrogationSystem';
 import { getRun, RunState } from '../systems/RunState';
-import { saveRun } from '../systems/SaveSystem';
+import { saveRun, unlockArchive } from '../systems/SaveSystem';
 import { DialogueBox } from '../ui/DialogueBox';
 import { HUD } from '../ui/HUD';
 import { InterrogationPanel } from '../ui/InterrogationPanel';
 import { Journal, JournalTab } from '../ui/Journal';
 import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
 import { showClash } from '../ui/clash';
+import { MapPanel } from '../ui/MapPanel';
 import { SoundPanel } from '../ui/SoundPanel';
 import { TouchControls } from '../ui/TouchControls';
 import { DoorLeaves } from '../world/DoorLeaves';
@@ -76,6 +81,8 @@ export class ExplorationScene extends Phaser.Scene {
   private conversation!: InterrogationPanel;
   private cutscene!: CutscenePlayer;
   private soundPanel!: SoundPanel;
+  private atlas!: MapPanel;
+  private traveling = false;
   private uiCamera!: Phaser.Cameras.Scene2D.Camera;
 
   private nearNPC: NPC | null = null;
@@ -86,6 +93,9 @@ export class ExplorationScene extends Phaser.Scene {
   private leaving = false;
   private eventsFired = 0;
   private dayProgress = 0;
+  private finale = false;
+  private scenery: Phaser.GameObjects.Image[] = [];
+  private culledAt: Phaser.Math.Vector2 | null = null;
 
   constructor() {
     super({ key: 'GameScene' });
@@ -103,6 +113,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.actionsUsed = 0;
     this.councilOpen = false;
     this.leaving = false;
+    this.traveling = false;
     this.eventsFired = 0;
     this.dayProgress = 0;
     saveRun(this.run);
@@ -115,7 +126,11 @@ export class ExplorationScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
     this.map = new MansionMap(this, this.run);
+    const before = new Set(this.children.list);
     this.map.buildMap();
+    // Peças soltas da casa: só as de perto da câmera são desenhadas
+    this.scenery = (this.children.list as Phaser.GameObjects.Image[]).filter((o) => !before.has(o) && 'displayWidth' in o && o.x > 0 && o.displayWidth < 700);
+    this.culledAt = null;
     this.setupGatedDoors();
     this.veils = [];
     this.hideSecretRooms();
@@ -127,13 +142,14 @@ export class ExplorationScene extends Phaser.Scene {
     this.spawnNPCs();
     this.spawnClues();
     this.spawnKeys();
+    this.spawnDocument();
     for (const v of this.run.notebook.verifications) if (!v.done) this.spawnVerification(v.id);
     this.drawCrimeScene();
     const world = [...this.children.list];
 
     this.lighting = new Lighting(this, this.map.lights, this.map.beams, this.run.rules.dark);
     vignette(this).setDepth(-40);
-    this.hud = new HUD(this, () => this.toggleJournal('board'), () => !this.leaving && !this.cutscene.active && this.soundPanel.toggle());
+    this.hud = new HUD(this, () => this.toggleJournal('board'), () => this.toggleMap(), () => !this.leaving && !this.cutscene.active && this.soundPanel.toggle());
     this.touch = new TouchControls(this, () => this.pressAction());
     this.dialogueBox = new DialogueBox(this, VIEW.w, VIEW.h);
     const claimUI = (objs: Phaser.GameObjects.GameObject[]) => this.claimUI(objs);
@@ -149,6 +165,11 @@ export class ExplorationScene extends Phaser.Scene {
     }, claimUI);
     this.cutscene = new CutscenePlayer(this, claimUI);
     this.soundPanel = new SoundPanel(this, claimUI);
+    this.atlas = new MapPanel(this, this.run, {
+      people: () => (this.run.rules.dark ? [] : this.npcs.map((n) => ({ id: n.data.id, roomId: roomAt(n.x, n.y)?.id ?? n.roomId }))),
+      here: () => roomAt(this.player.x, this.player.y)?.id ?? '',
+      travel: (roomId) => this.travel(roomId),
+    }, claimUI);
 
     this.setupCameras(world);
     this.setupInput();
@@ -213,7 +234,7 @@ export class ExplorationScene extends Phaser.Scene {
       cam.stopFollow();
       cam.setZoom(WORLD_ZOOM * 0.65).centerOn(656, 224);
       this.cutscene.play([
-        { caption: this.run.chapter === null ? 'De manhã, o cofre do Escritório estava vazio. E a estrada, debaixo d\'água.' : CHAPTERS[this.run.chapter].morning, panTo: { ...scene, duration: 1800 }, zoomTo: { zoom: WORLD_ZOOM, duration: 1800 }, hold: 1500 },
+        { caption: this.run.chapter === null ? CRIMES[this.run.crime].morning : CHAPTERS[this.run.chapter].morning, panTo: { ...scene, duration: 1800 }, zoomTo: { zoom: WORLD_ZOOM, duration: 1800 }, hold: 1500 },
         home,
       ], begin);
       return;
@@ -235,7 +256,7 @@ export class ExplorationScene extends Phaser.Scene {
     const { run } = this;
     const chapter = run.chapter === null ? null : CHAPTERS[run.chapter];
     const { npcId, kind } = run.tie;
-    if (run.day === 1) return chapter ? withActions(chapter.opening, run.actionsPerDay) : `${plain} ${TIE_INTRO[kind].replace('{nome}', nameOf(npcId))}`;
+    if (run.day === 1) return chapter ? withActions(chapter.opening, run.actionsPerDay) : `${CRIMES[run.crime][run.isPlayerTraitor() ? 'traitor' : 'investigator']} ${TIE_INTRO[kind].replace('{nome}', nameOf(npcId))}`;
     const parts = [plain];
     if (chapter && run.day === 2) parts.unshift(chapter.second);
     if (run.lastNight.victimId === npcId && !run.isPlayerTraitor()) parts.unshift(TIE_GRIEF[kind].replace('{nome}', nameOf(npcId)));
@@ -243,7 +264,7 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private showBanner(): void {
-    const banner = heading(this, VIEW.w / 2, VIEW.h * 0.3, this.run.day === 1 && this.run.chapter !== null ? CHAPTERS[this.run.chapter].title : STORY_DAYS[this.run.day - 1].title, 40).setOrigin(0.5).setDepth(15).setAlpha(0);
+    const banner = heading(this, VIEW.w / 2, VIEW.h * 0.3, this.run.day === 1 && this.run.chapter !== null ? CHAPTERS[this.run.chapter].title : this.run.day === 1 ? CRIMES[this.run.crime].title : STORY_DAYS[this.run.day - 1].title, 40).setOrigin(0.5).setDepth(15).setAlpha(0);
     this.claimUI(banner);
     this.tweens.add({ targets: banner, alpha: 1, duration: 450, hold: 1700, yoyo: true, onComplete: () => banner.destroy() });
   }
@@ -422,7 +443,10 @@ export class ExplorationScene extends Phaser.Scene {
 
   private drawCrimeScene(): void {
     const victim = this.run.lastNightVictim;
-    if (!victim) return;
+    if (!victim) {
+      if (this.run.day === 1) this.drawFirstScene();
+      return;
+    }
     const { x, y } = this.crimeSpot();
     // Silhueta de giz no chão
     const chalk = this.add.graphics({ x, y }).setDepth(-5);
@@ -433,6 +457,88 @@ export class ExplorationScene extends Phaser.Scene {
     chalk.strokePath();
     this.add.text(x, y + 20, victim.name, { fontFamily: FONT.title, fontSize: '13px', color: '#e0b0b0', stroke: '#000', strokeThickness: 3 })
       .setResolution(FONT.resolution * 2).setOrigin(0.5).setDepth(-5);
+  }
+
+  /** O que o crime da véspera deixou no chão. */
+  private drawFirstScene(): void {
+    const { x, y } = this.crimeSpot();
+    const mark = this.add.graphics({ x, y }).setDepth(-5);
+    switch (this.run.crime) {
+      case 'poison':
+        mark.fillStyle(0x5e1426, 0.75).fillEllipse(0, 4, 40, 15).fillEllipse(20, 9, 16, 7).fillStyle(0x8f2440, 0.6).fillEllipse(-5, 3, 20, 7);
+        mark.fillStyle(0xc8d2e6, 0.9).fillRect(13, -4, 10, 3).fillRect(8, -5, 5, 5).fillRect(23, -6, 2, 7);
+        break;
+      case 'arson':
+        mark.fillStyle(0x0c080c, 0.8).fillEllipse(0, 0, 84, 40).fillStyle(0x2a1c1c, 0.8).fillEllipse(8, 3, 52, 22);
+        for (let i = 0; i < 9; i++) {
+          const ember = this.add.rectangle(x - 34 + ((i * 29) % 68), y - 10 + ((i * 13) % 22), 2, 2, 0xff8a3a).setDepth(-4.9);
+          this.tweens.add({ targets: ember, alpha: 0.15, duration: 600 + i * 90, yoyo: true, repeat: -1 });
+        }
+        break;
+      case 'blackmail':
+        for (let i = 0; i < 12; i++) mark.fillStyle([0xf4ead2, 0x8a2434, 0xd6a548, 0xc8d2e0][i % 4], 0.95).fillRect(-26 + ((i * 23) % 54), -8 + ((i * 11) % 20), 5 + (i % 3), 6);
+        break;
+      case 'kidnap':
+        mark.lineStyle(3, 0x1a1014, 0.55).lineBetween(-30, -4, 34, 6).lineBetween(-28, 4, 36, 14);
+        mark.fillStyle(0x8a6428, 1).fillRect(-6, -8, 14, 3).fillRect(-6, 3, 14, 3).fillStyle(0x3a2a20, 1).fillRect(-4, -5, 10, 8);
+        break;
+      default:
+        break;
+    }
+  }
+
+  // --- O documento do Arquivo ---
+
+  /** Um papel fora do lugar: não gasta ação, mas pede que se explore a casa. */
+  private spawnDocument(): void {
+    const { document: paper } = this.run;
+    if (!paper || this.run.items.has('documento')) return;
+    const at = this.spotIn(paper.room, 'documento');
+    this.addSpot('documento', at.x, at.y, TEXTURE_KEYS.paper, 0xc8b8ff, '[E] ler o papel velho', () => {
+      const page = ARCHIVE[paper.page];
+      this.run.items.add('documento');
+      this.removeSpot('documento', 0xc8b8ff);
+      unlockArchive(paper.page);
+      audio.stinger('discovery');
+      this.run.logEvent(`Arquivo Velhart, ${paper.page + 1} de ${ARCHIVE.length}: ${page.title}.`);
+      this.dialogueBox.show(`Arquivo Velhart, ${paper.page + 1} de ${ARCHIVE.length}: ${page.title}`, page.text);
+      if (paper.page === ARCHIVE.length - 1) this.finale = true;
+    });
+  }
+
+  /** Fecha o último documento: a história de fundo se revela. */
+  private showFinale(): void {
+    this.finale = false;
+    this.leaving = true;
+    playFilm(this, [narration(ARCHIVE_FINALE, { ex: NPC_DATA[0], taken: [] })], () => {
+      this.leaving = false;
+      audio.startAmbient('day');
+    });
+  }
+
+  // --- Mapa e viagem ---
+
+  private toggleMap(): void {
+    if (this.leaving || this.traveling || this.cutscene.active || this.conversation.isVisible() || this.journal.isVisible() || this.soundPanel.isVisible()) return;
+    if (this.dialogueBox.isVisible()) this.dialogueBox.hide();
+    this.atlas.toggle();
+  }
+
+  /** Um corte curto no escuro. Andar não gasta ação, então viajar também não. */
+  private travel(roomId: string): void {
+    const room = ROOMS.find((r) => r.id === roomId)!;
+    const cam = this.cameras.main;
+    this.traveling = true;
+    audio.latch();
+    cam.fadeOut(190, 5, 2, 10);
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      const at = this.nav.nearestFree({ x: room.x + room.w / 2, y: room.y + room.h * 0.62 });
+      this.player.sprite.setPosition(at.x, at.y);
+      cam.centerOn(at.x, at.y);
+      audio.step(surfaceOf(roomId), 0.5, 0);
+      cam.fadeIn(260, 5, 2, 10);
+      this.traveling = false;
+    });
   }
 
   // --- Portas condicionadas ---
@@ -500,12 +606,14 @@ export class ExplorationScene extends Phaser.Scene {
     keys.addCapture('TAB');
     keys.on('keydown-E', () => this.pressAction());
     keys.on('keydown-SPACE', () => !this.cutscene.active && this.pressAction());
+    keys.on('keydown-Q', () => this.toggleMap());
     keys.on('keydown-J', () => this.toggleJournal('board'));
     keys.on('keydown-C', () => this.toggleJournal('clues'));
     keys.on('keydown-TAB', () => this.goToCouncil());
     keys.on('keydown-M', () => this.toast(audio.toggleMuted() ? 'Som desligado. M liga de novo.' : 'Som ligado.'));
     keys.on('keydown-ESC', () => {
-      if (this.soundPanel.isVisible()) this.soundPanel.close();
+      if (this.atlas.isVisible()) this.atlas.close();
+      else if (this.soundPanel.isVisible()) this.soundPanel.close();
       else if (this.conversation.isVisible()) this.conversation.close();
       else if (this.journal.isVisible()) this.journal.close();
       else if (this.dialogueBox.isVisible()) this.dialogueBox.hide();
@@ -516,11 +624,11 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private busy(): boolean {
-    return this.leaving || this.cutscene.active || this.dialogueBox.isVisible() || this.journal.isVisible() || this.conversation.isVisible() || this.soundPanel.isVisible();
+    return this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.dialogueBox.isVisible() || this.journal.isVisible() || this.conversation.isVisible() || this.soundPanel.isVisible();
   }
 
   private toggleJournal(tab: JournalTab): void {
-    if (this.leaving || this.cutscene.active || this.conversation.isVisible()) return;
+    if (this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.conversation.isVisible()) return;
     if (this.journal.isVisible()) {
       this.journal.close();
       this.refreshDay();
@@ -531,7 +639,7 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private pressAction(): void {
-    if (this.leaving || this.cutscene.active || this.journal.isVisible() || this.soundPanel.isVisible()) return;
+    if (this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.journal.isVisible() || this.soundPanel.isVisible()) return;
     if (this.dialogueBox.isVisible()) {
       this.dialogueBox.hide();
       return;
@@ -558,9 +666,19 @@ export class ExplorationScene extends Phaser.Scene {
 
   // --- Loop ---
 
+  private cullScenery(): void {
+    const { centerX, centerY, width, height } = this.cameras.main.worldView;
+    if (this.culledAt && Math.hypot(this.culledAt.x - centerX, this.culledAt.y - centerY) < 40) return;
+    this.culledAt = new Phaser.Math.Vector2(centerX, centerY);
+    for (const piece of this.scenery) {
+      if (piece.active) piece.setVisible(Math.abs(piece.x - centerX) < (width + piece.displayWidth) / 2 + 110 && Math.abs(piece.y - centerY) < (height + piece.displayHeight) / 2 + 110);
+    }
+  }
+
   update(time: number, delta: number): void {
     const target = this.actionsUsed / this.run.actionsPerDay;
     this.dayProgress += (target - this.dayProgress) * Math.min(1, delta / 1500);
+    this.cullScenery();
     this.lighting.update(this.cameras.main, this.player, this.dayProgress, time);
 
     audio.listen(this.player.x, this.player.y, roomAt(this.player.x, this.player.y)?.id ?? '');
@@ -568,6 +686,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.doors.update(this.player, this.npcs);
     this.weather.update(this.cameras.main.worldView);
 
+    if (this.finale && !this.busy()) this.showFinale();
     if (this.busy()) {
       this.player.freeze();
       if (!this.cutscene.active) this.hud.setHint('');
@@ -629,7 +748,14 @@ export class ExplorationScene extends Phaser.Scene {
     const nearest = [...this.npcs].sort((a, b) => distance(a) - distance(b))[0];
     this.nearNPC = nearest && distance(nearest) < TALK_RANGE ? nearest : null;
     const here = roomAt(this.player.x, this.player.y);
-    if (here) this.hud.setRoom(here.label);
+    if (here) {
+      this.hud.setRoom(here.label);
+      if (!this.run.visited.has(here.id)) {
+        this.run.visited.add(here.id);
+        this.hud.drawRooms(this.run.openedDoors, this.run.lastNight.crimeRoom, this.run.visited);
+        audio.blip();
+      }
+    }
     for (const npc of this.npcs) {
       npc.setProximityVisible(npc === this.nearNPC);
       npc.setLit(roomAt(npc.x, npc.y) === here);
@@ -691,7 +817,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.hud.setThreat(this.run.playerThreat, this.run.isPlayerTraitor());
     this.hud.setActions(left, this.run.actionsPerDay);
     audio.setTension(1 - left / this.run.actionsPerDay);
-    this.hud.drawRooms(this.run.openedDoors, this.run.lastNight.crimeRoom);
+    this.hud.drawRooms(this.run.openedDoors, this.run.lastNight.crimeRoom, this.run.visited);
     this.hud.setGoal(this.goal(left));
     if (this.actionsUsed >= 3 && !this.councilOpen) {
       this.councilOpen = true;

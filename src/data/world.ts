@@ -1,7 +1,7 @@
 import { PALETTE } from '../design/constants';
 import { NPCData } from './npcs';
 
-export const WORLD_WIDTH = 1280;
+export const WORLD_WIDTH = 1792;
 export const WORLD_HEIGHT = 1120;
 export const WALL_THICKNESS = 10;
 // Folga generosa: corpo do jogador tem ~26px; porta estreita trava passagem
@@ -27,14 +27,14 @@ export interface Room {
 }
 
 /**
- * Planta contígua da Mansão Velhart (grade de 16px, span 64..1216 × 96..1024).
+ * Planta contígua da Mansão Velhart (grade de 16px, span 64..1728 × 96..1024).
  * Paredes compartilhadas: cada porta é declarada nos DOIS cômodos que ela
  * liga, no mesmo ponto global — o vão precisa coincidir dos dois lados.
  *
- *   Capela  | Biblioteca | Foyer    | Escritório
- *   Quarto  | Corredor   | Salão    | Cozinha    | Adega
- *           | Estufa     | Conselho | Jardim
- *                        | Cripta   | Porão
+ *   Capela     | Biblioteca | Foyer    | Escritório | Galeria         | Observatório
+ *   Quarto     | Corredor   | Salão    | Cozinha    | Adega | Jogos   | Teatro
+ *   Lavanderia | Estufa     | Conselho | Jardim     | Lago            | Estábulo
+ *   Enfermaria | Criados    | Cripta   | Porão      | Cemitério       | Barcos
  *
  * Porão é trancado (chave na Estufa); Cripta só existe atrás da
  * passagem secreta no Conselho — ver GATED_DOORS.
@@ -76,7 +76,8 @@ export const ROOMS: Room[] = [
     w: 256,
     h: 256,
     glowColor: 0x6a8a9a,
-    doorways: [{ side: 'left', offset: 128 }], // → Foyer
+    doorways: [{ side: 'right', offset: 128 }, // → Galeria
+      { side: 'left', offset: 128 }], // → Foyer
   },
   {
     id: 'hall',
@@ -130,7 +131,8 @@ export const ROOMS: Room[] = [
     w: 160,
     h: 256,
     glowColor: 0x7a5a3a,
-    doorways: [{ side: 'left', offset: 128 }], // → Cozinha
+    doorways: [{ side: 'right', offset: 128 }, // → Salão de Jogos
+      { side: 'left', offset: 128 }], // → Cozinha
   },
   {
     id: 'greenhouse',
@@ -140,7 +142,9 @@ export const ROOMS: Room[] = [
     w: 288,
     h: 224,
     glowColor: 0x4a8a5a,
-    doorways: [{ side: 'top', offset: 144 }], // → Corredor
+    doorways: [{ side: 'left', offset: 112 }, // → Lavanderia
+      { side: 'bottom', offset: 144 }, // → Ala dos Criados
+      { side: 'top', offset: 144 }], // → Corredor
   },
   {
     id: 'council',
@@ -165,6 +169,7 @@ export const ROOMS: Room[] = [
     h: 224,
     glowColor: PALETTE.room.garden,
     doorways: [
+      { side: 'right', offset: 112 }, // → Lago
       { side: 'left', offset: 112 }, // → Conselho
       { side: 'top', offset: 128 }, // → Cozinha
       { side: 'bottom', offset: 128 }, // → Porão (trancado)
@@ -192,6 +197,7 @@ export const ROOMS: Room[] = [
     h: 256,
     glowColor: 0xa87a5a,
     doorways: [
+      { side: 'bottom', offset: 80 }, // → Lavanderia
       { side: 'top', offset: 80 }, // → Capela
       { side: 'right', offset: 128 }, // → Corredor
     ],
@@ -222,7 +228,100 @@ export const ROOMS: Room[] = [
       { side: 'top', offset: 144 }, // → Conselho (passagem secreta)
     ],
   },
+  {
+    id: 'gallery', label: 'Galeria de Retratos', x: 1056, y: 96, w: 288, h: 256, glowColor: 0x8a6a4a,
+    doorways: [
+      { side: 'left', offset: 128 }, // → Escritório
+      { side: 'right', offset: 128 }, // → Observatório
+      { side: 'bottom', offset: 224 }, // → Salão de Jogos
+    ],
+  },
+  {
+    id: 'observatory', label: 'Observatório', x: 1344, y: 96, w: 224, h: 256, glowColor: 0x4a5a9a,
+    doorways: [
+      { side: 'left', offset: 128 }, // → Galeria
+      { side: 'bottom', offset: 176 }, // → Teatro
+    ],
+  },
+  {
+    id: 'billiard', label: 'Salão de Jogos', x: 1216, y: 352, w: 256, h: 256, glowColor: 0x4a8a6a,
+    doorways: [
+      { side: 'left', offset: 128 }, // → Adega
+      { side: 'top', offset: 64 }, // → Galeria
+      { side: 'right', offset: 128 }, // → Teatro
+      { side: 'bottom', offset: 64 }, // → Lago
+    ],
+  },
+  {
+    id: 'theater', label: 'Teatro', x: 1472, y: 352, w: 256, h: 256, glowColor: 0x9a4a4a,
+    doorways: [
+      { side: 'left', offset: 128 }, // → Salão de Jogos
+      { side: 'top', offset: 48 }, // → Observatório
+    ],
+  },
+  {
+    id: 'lake', label: 'Lago', x: 1056, y: 608, w: 320, h: 224, glowColor: 0x4a7a9a,
+    doorways: [
+      { side: 'left', offset: 112 }, // → Jardim
+      { side: 'top', offset: 224 }, // → Salão de Jogos
+      { side: 'right', offset: 112 }, // → Estábulo
+      { side: 'bottom', offset: 160 }, // → Cemitério
+    ],
+  },
+  {
+    id: 'stable', label: 'Estábulo', x: 1376, y: 608, w: 224, h: 224, glowColor: 0x8a6a3a,
+    doorways: [
+      { side: 'left', offset: 112 }, // → Lago
+      { side: 'bottom', offset: 112 }, // → Casa de Barcos
+    ],
+  },
+  {
+    id: 'cemetery', label: 'Cemitério', x: 1056, y: 832, w: 320, h: 192, glowColor: 0x5a6a7a,
+    doorways: [
+      { side: 'top', offset: 160 }, // → Lago
+      { side: 'right', offset: 96 }, // → Casa de Barcos
+    ],
+  },
+  {
+    id: 'boathouse', label: 'Casa de Barcos', x: 1376, y: 832, w: 224, h: 192, glowColor: 0x5a7a8a,
+    doorways: [
+      { side: 'left', offset: 96 }, // → Cemitério
+      { side: 'top', offset: 112 }, // → Estábulo
+    ],
+  },
+  {
+    id: 'laundry', label: 'Lavanderia', x: 64, y: 608, w: 160, h: 224, glowColor: 0x8a9aa8,
+    doorways: [
+      { side: 'top', offset: 80 }, // → Quarto do Anfitrião
+      { side: 'right', offset: 112 }, // → Estufa
+      { side: 'bottom', offset: 80 }, // → Enfermaria
+    ],
+  },
+  {
+    id: 'infirmary', label: 'Enfermaria', x: 64, y: 832, w: 160, h: 192, glowColor: 0x8aa8a0,
+    doorways: [
+      { side: 'top', offset: 80 }, // → Lavanderia
+      { side: 'right', offset: 96 }, // → Ala dos Criados
+    ],
+  },
+  {
+    id: 'servants', label: 'Ala dos Criados', x: 224, y: 832, w: 288, h: 192, glowColor: 0x9a7a5a,
+    doorways: [
+      { side: 'left', offset: 96 }, // → Enfermaria
+      { side: 'top', offset: 144 }, // → Estufa
+    ],
+  },
 ];
+
+/** Alas da propriedade, para o mapa e para as buscas. */
+export const WINGS: Array<{ name: string; where: string; rooms: string[] }> = [
+  { name: 'Casa principal', where: 'na casa principal', rooms: ['foyer', 'library', 'office', 'hall', 'corridor', 'kitchen', 'council', 'chapel', 'master', 'cellar'] },
+  { name: 'Ala leste', where: 'na ala leste', rooms: ['gallery', 'observatory', 'billiard', 'theater'] },
+  { name: 'Terrenos', where: 'nos terrenos da mansão', rooms: ['garden', 'greenhouse', 'lake', 'stable', 'cemetery', 'boathouse'] },
+  { name: 'Serviço', where: 'na área de serviço', rooms: ['laundry', 'infirmary', 'servants'] },
+];
+
+export const OUTDOORS = new Set(['garden', 'lake', 'cemetery']);
 
 /**
  * Portas com acesso condicionado. O vão existe na parede (declarado nos
@@ -359,6 +458,9 @@ const NPC_SPAWNS: Record<string, { x: number; y: number }> = {
   otto: { x: 720, y: 500 },
   rosa: { x: 960, y: 420 },
   tulio: { x: 420, y: 500 },
+  amalia: { x: 1600, y: 480 },
+  vicente: { x: 1240, y: 260 },
+  zilda: { x: 150, y: 960 },
 };
 
 const ROOM_CENTERS = new Map(

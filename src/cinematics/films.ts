@@ -3,12 +3,13 @@ import { confessionOf } from '../systems/confession';
 import { RunState } from '../systems/RunState';
 import { firstTime } from '../systems/SaveSystem';
 import { confession } from './confession';
-import { arrival, dawn, dinner, exile, fall, murder, safe, Shot } from './shots';
+import { crimeFilm } from './crimes';
+import { arrival, dawn, dinner, exile, fall, murder, Shot } from './shots';
 
 /** A chegada toca uma vez. O jantar, sempre: o elenco muda a cada caso. */
 export function openingFilm(run: RunState): Shot[] {
   const table = dinner(run.roster, run.isPlayerTraitor() ? 'Oito hóspedes à mesa. Um deles é seu cúmplice.' : 'Oito hóspedes à mesa. Dois deles já sabiam como a noite terminaria.');
-  return [...(firstTime('abertura') ? [arrival] : []), table, safe];
+  return [...(firstTime('abertura') ? [arrival] : []), table, crimeFilm(run.crime)];
 }
 
 export function nightFilm(saved: boolean): Shot[] {

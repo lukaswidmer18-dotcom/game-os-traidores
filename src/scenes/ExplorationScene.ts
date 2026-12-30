@@ -4,7 +4,8 @@ import { ensurePortraits } from '../assets/portraits';
 import { ensureRuntimeTextures, surfaceOf, TEXTURE_KEYS } from '../assets/runtimeTextures';
 import { RUGS } from '../data/layout';
 import { ensureFurniture, furnitureKey } from '../assets/furnitureArt';
-import { g as inflect, nameOf, NPC_DATA, NPCData } from '../data/npcs';
+import { g as inflect, joinNames, nameOf, NPC_DATA, NPCData } from '../data/npcs';
+import { heardUse } from '../systems/Household';
 import { inRoom } from '../data/rooms';
 import { BOND_EVENT, TIE_GRIEF, TIE_INTRO } from '../data/relations';
 import { ARCHIVE, ARCHIVE_FINALE } from '../data/archive';
@@ -253,6 +254,7 @@ export class ExplorationScene extends Phaser.Scene {
       claimWorld: (object) => this.claimWorld(object),
       claimUI: (object) => this.claimUI(object),
       toast: (text) => this.toast(text),
+      heard: (chat, note) => this.dialogueBox.show(`Você ouviu ${joinNames(chat.ids)}`, `${note} ${heardUse(chat)} A conversa inteira está no Livro.`),
       changed: () => this.refreshDay(),
     });
     this.setupInput();
@@ -898,6 +900,7 @@ export class ExplorationScene extends Phaser.Scene {
     if (this.finale && !this.busy()) this.showFinale();
     this.hud.showGoal(!this.busy());
     if (this.busy()) {
+      this.life.rest();
       this.player.freeze();
       if (!this.cutscene.active) this.hud.setHint('');
       return;
@@ -1096,8 +1099,8 @@ export class ExplorationScene extends Phaser.Scene {
     const book = this.run.notebook;
     if (left <= 0) return 'O dia acabou. Vá ao Conselho.';
     if (this.visitor) return `${nameOf(this.visitor.visit.npcId)} quer falar com você.`;
-    const voices = this.life?.chatPlace();
-    if (voices) return `Vozes baixas ${inRoom(voices.room)}. Escute sem chegar perto demais.`;
+    const voices = this.life?.hint();
+    if (voices) return voices;
     if (this.run.isPlayerTraitor()) {
       const known = book.claims.filter((c) => c.night === this.run.lastNight.night).length;
       if (known < 3) return 'Pergunte onde as pessoas estavam. Seu álibi precisa ser um cômodo vazio.';

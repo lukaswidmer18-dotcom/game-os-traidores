@@ -101,6 +101,31 @@ export function drawChat(run: RunState, made: number, busy: string[], rooms: str
   return null;
 }
 
+/**
+ * O que chega de longe: palavras soltas da fala verdadeira. O sorteio é fixo
+ * por fala, então insistir de longe não completa a frase. É preciso chegar.
+ */
+export function muffle(text: string, seed: number): string {
+  const rng = new Rng(seed ^ 0x2f6e2b1);
+  const words = text.replace(/[".,!?:;]/g, '').split(' ').filter(Boolean);
+  const count = Math.max(1, Math.floor(words.length * 0.3));
+  const kept = new Set(rng.shuffle(words.map((_, i) => i)).slice(0, count));
+  const out = words.map((word, i) => (kept.has(i) ? word.toLowerCase() : '...')).join(' ').replace(/(\.\.\. ?)+/g, '... ').trim();
+  return out.startsWith('...') ? out : `... ${out}`;
+}
+
+/** Para que serve o que se ouviu. */
+export const HEARD_USE: Record<'alibi' | 'cover' | 'vote' | 'bond', string> = {
+  alibi: 'Compare com as outras versões no Livro.',
+  cover: 'No Conselho, vale como indício, não como prova.',
+  vote: 'Lembre disso quando a mesa votar.',
+  bond: 'Quem tem laço distorce o que diz do outro, para o bem ou para o mal.',
+};
+
+export function heardUse(chat: Chat): string {
+  return HEARD_USE[chat.kind === 'alibi' || chat.kind === 'cover' || chat.kind === 'vote' ? chat.kind : 'bond'];
+}
+
 /** O jogador ouviu até o fim sem ser notado. Não gasta ação. */
 export function overhear(run: RunState, chat: Chat): string {
   const [a, b] = chat.ids;

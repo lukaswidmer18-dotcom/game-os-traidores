@@ -36,6 +36,8 @@ interface PlayOptions {
   delay?: number;
   /** Quanto vai para a reverberação. */
   wet?: number;
+  /** Corte de agudos, para o que vem do outro lado da parede. */
+  cutoff?: number;
 }
 
 /** Um canal: volume, depois o recuo automático. O que vai para a sala passa pelos dois também. */
@@ -276,7 +278,7 @@ class AudioSystem {
   private play(key: string, options: PlayOptions = {}, out: Send = this.bus.sfx): void {
     if (!this.ready) return;
     const ctx = this.ctx!;
-    const { gain = 1, rate = 1, pan = 0, delay = 0, wet = 0.25 } = options;
+    const { gain = 1, rate = 1, pan = 0, delay = 0, wet = 0.25, cutoff } = options;
     const source = ctx.createBufferSource();
     source.buffer = this.buffer(key);
     source.playbackRate.value = rate;
@@ -284,7 +286,13 @@ class AudioSystem {
     level.gain.value = gain * this.trims.get(key)!;
     const panner = ctx.createStereoPanner();
     panner.pan.value = Math.max(-1, Math.min(1, pan));
-    source.connect(level).connect(panner).connect(out.dry);
+    if (cutoff) {
+      const wall = ctx.createBiquadFilter();
+      wall.type = 'lowpass';
+      wall.frequency.value = cutoff;
+      source.connect(wall).connect(level);
+    } else source.connect(level);
+    level.connect(panner).connect(out.dry);
     if (wet > 0) {
       const send = ctx.createGain();
       send.gain.value = wet;
@@ -541,6 +549,14 @@ class AudioSystem {
     const rate = Math.max(0.72, Math.min(1.6, freq / (female ? 270 : 140))) * (0.94 + Math.random() * 0.13);
     this.duck('voice');
     this.play(`voice:${female ? 'f' : 'm'}:${Math.floor(Math.random() * 10)}`, { gain: 0.9 + Math.random() * 0.2, rate, wet: 0.12 }, this.bus.voice);
+  }
+
+  /** Sílaba de uma conversa alheia: tem lado, distância e parede. Não faz a música recuar tanto quanto a fala. */
+  murmur(freq: number, gain: number, pan: number, cutoff?: number): void {
+    const female = freq >= 200;
+    const rate = Math.max(0.72, Math.min(1.6, freq / (female ? 270 : 140))) * (0.94 + Math.random() * 0.13);
+    if (!cutoff) this.duck('voice');
+    this.play(`voice:${female ? 'f' : 'm'}:${Math.floor(Math.random() * 10)}`, { gain, rate, pan, cutoff, wet: cutoff ? 0.4 : 0.15 }, this.bus.voice);
   }
 
   latch(pan = 0): void {

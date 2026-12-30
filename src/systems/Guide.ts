@@ -120,7 +120,7 @@ export function nightNote(run: RunState): Note | null {
 
 /** A primeira conversa às escondidas. */
 export function listenNote(place: string): Note {
-  return { id: 'listen', text: 'Nem tudo se pergunta. Há coisas que só dizem quando acham que você não está.', how: `Há vozes ${place}. Escute de longe, sem correr: perto demais, notam você.` };
+  return { id: 'listen', text: 'Nem tudo se pergunta. Há coisas que só dizem quando acham que você não está.', how: `Há vozes ${place}. Entre no círculo dourado para entender. No vermelho, notam você.` };
 }
 
 /** Quando alguém procura o jogador pela primeira vez. */

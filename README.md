@@ -67,6 +67,14 @@ Cinco aberturas possíveis (`src/data/crimes.ts`): cofre arrombado, veneno, inc�
 
 A história de fundo dos casos avulsos (`src/data/archive.ts`). Cada caso esconde um documento em algum cômodo desconhecido, e o mapa diz em que ala. São doze, lidos de novo pelo menu. O último leva à Campanha.
 
+### Quem procura você
+
+Uma ou duas vezes por dia, alguém atravessa a casa para falar com você: teve votos no Conselho, soube de uma contradição, viu você achar uma pista. Ouvir não gasta ação. A pessoa pode se defender, contar quem viu e onde, relatar um traço, confessar um motivo. Pode ser verdade, mentira ou medo.
+
+Apertar faz a pessoa contar de novo. Quem mente costuma trocar um detalhe, mas o jogo não avisa: cabe a você notar e apontar. Apontar errado custa confiança, e um inocente nervoso também tropeça. Com você de Traidor, as visitas são de quem desconfia de você.
+
+As regras estão em `src/systems/Visits.ts`, e as falas, em `src/data/visits.ts`.
+
 ### Dificuldade
 
 Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por dia, peso das provas no Conselho, risco à noite e firmeza de quem mente. No Difícil, o Livro não pinta as contradições. O Caso do Dia é sempre Normal.
@@ -78,8 +86,9 @@ Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por
 - Laços e motivos são os mesmos do primeiro ao último capítulo. O que você descobre continua no Livro: só você se lembra.
 - Perder não encerra a história: a casa toma um hóspede. Vencer dá uma lembrança ou traz alguém de volta.
 - A narração cita quem de fato era culpado, quem foi tomado e quem sobreviveu. Os três finais também.
+- Uma vez por capítulo, o ex faz uma pergunta. Dizer a verdade aumenta o risco à noite; mentir não custa nada hoje; calar não gasta ação. A resposta muda a saudação do capítulo seguinte e, somadas, elas mudam os finais. Há um desfecho escondido.
 
-O texto está em `src/data/campaign.ts`. Nenhuma página pode supor algo que o jogo possa desmentir; os testes conferem o número de Traidores e a continuidade.
+O texto está em `src/data/campaign.ts`, e as conversas com o ex, em `src/data/confidences.ts`. Nenhuma página pode supor algo que o jogo possa desmentir; os testes conferem o número de Traidores e a continuidade.
 
 ### Laços
 

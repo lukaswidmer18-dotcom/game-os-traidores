@@ -36,6 +36,8 @@ export class NPC {
 
   /** Sala onde o NPC está (atualizada ao viajar entre cômodos). */
   roomId = '';
+  /** Passo atual: quem procura o jogador anda mais depressa. */
+  pace = WANDER_SPEED;
 
   /** Trechos restantes de uma viagem entre salas (retomada se interrompida). */
   private travelQueue: Array<{ x: number; y: number }> = [];
@@ -155,7 +157,7 @@ export class NPC {
       targets: this.sprite,
       x: next.x,
       y: next.y,
-      duration: Math.max(80, (dist / WANDER_SPEED) * 1000),
+      duration: Math.max(80, (dist / this.pace) * 1000),
       ease: 'Linear',
       onUpdate: () => this.syncParts(),
       onComplete: () => {
@@ -179,6 +181,13 @@ export class NPC {
     const tx = b.x + WANDER_MARGIN + Math.random() * (b.w - WANDER_MARGIN * 2);
     const ty = b.y + WANDER_MARGIN + Math.random() * (b.h - WANDER_MARGIN * 2);
     this.travelAlong(this.findPath(this, { x: tx, y: ty }), b);
+  }
+
+  /** Encurta uma viagem longa que ninguém está vendo. */
+  placeAt(x: number, y: number): void {
+    this.wanderTween?.stop();
+    this.sprite.setPosition(x, y);
+    this.syncParts();
   }
 
   /** Vira o corpo na direção do deslocamento. */

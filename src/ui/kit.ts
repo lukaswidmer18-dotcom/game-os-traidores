@@ -34,6 +34,7 @@ export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: n
 export interface Button {
   root: Phaser.GameObjects.Container;
   setEnabled(enabled: boolean): void;
+  setText(content: string): void;
 }
 
 export function button(
@@ -76,6 +77,9 @@ export function button(
     setEnabled(value: boolean) {
       enabled = value;
       root.setAlpha(value ? 1 : 0.38);
+    },
+    setText(content: string) {
+      text.setText(content).setColor(UI.text);
     },
   };
 }

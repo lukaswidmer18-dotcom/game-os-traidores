@@ -1,4 +1,4 @@
-import { Claim, Conflict, findConflicts, Sighting, Verification } from './CaseFile';
+import { Claim, Conflict, findConflicts, Sighting, Testimony, Verification } from './CaseFile';
 
 export type Mark = 'none' | 'suspect' | 'clear';
 
@@ -18,6 +18,10 @@ export class Notebook {
   verifications: Verification[] = [];
   /** Conflitos já usados num confronto, no formato "noite:npc". */
   confronted: string[] = [];
+  /** Quem disse ter visto quem, e onde. */
+  testimonies: Testimony[] = [];
+  /** Quem se atrapalhou ao repetir um relato. Pode ser mentira, pode ser medo. */
+  stumbles: Array<{ npcId: string; night: number }> = [];
   met: string[] = [];
   marks: Record<string, Mark> = {};
   /** Laços já percebidos, por um dos dois ids. */
@@ -46,16 +50,24 @@ export class Notebook {
   }
 
   conflicts(): Conflict[] {
-    return findConflicts(this.claims);
+    const fromTalk = this.testimonies.flatMap((t) => {
+      const claim = this.claimOf(t.about, t.night);
+      // Quem já mudou a história não responde mais pelo próprio deslize
+      if (!claim || t.struck || claim.room === t.room || (t.by === t.about && claim.revised)) return [];
+      return [{ night: t.night, a: t.about, b: t.by, room: t.room }];
+    });
+    return [...findConflicts(this.claims), ...fromTalk];
   }
 
   conflictsOf(npcId: string): Conflict[] {
     return this.conflicts().filter((c) => c.a === npcId || c.b === npcId);
   }
 
-  /** Conflito ainda não usado contra esta pessoa. */
+  /** Conflito ainda não usado contra esta pessoa. Só responde por um relato quem foi visto. */
   confrontable(npcId: string): Conflict | undefined {
-    return this.conflictsOf(npcId).find((c) => !this.confronted.includes(`${c.night}:${npcId}`));
+    const between = findConflicts(this.claims).filter((c) => c.a === npcId || c.b === npcId);
+    const seen = this.conflicts().filter((c) => c.a === npcId && this.testimonies.some((t) => t.about === c.a && t.by === c.b && t.night === c.night));
+    return [...seen, ...between].find((c) => !this.confronted.includes(`${c.night}:${npcId}`));
   }
 
   /** Mudou a história e o cômodo provou que a nova versão também era mentira. */

@@ -32,6 +32,17 @@ export interface NightRecord {
   sightings: Record<string, Sighting>;
 }
 
+/** Alguém diz ter visto uma pessoa num cômodo. `by === about`: a própria pessoa se traiu. */
+export interface Testimony {
+  by: string;
+  night: number;
+  about: string;
+  room: string;
+  /** Derrubado: quem contou se atrapalhou. */
+  struck?: boolean;
+}
+
+/** Com `a === b`, a pessoa contradisse a si mesma. */
 export interface Conflict {
   night: number;
   a: string;
@@ -181,11 +192,14 @@ export function reviseStory(
   record: NightRecord,
   npc: NPCData,
   keepers: SecretKeeper[],
+  /** Cômodo que a pessoa já deixou escapar: a nova versão parte dele. */
+  slipped?: string,
 ): { claim: Claim; verification: Verification } {
   const own = npc.role === 'faithful' ? keepers.find((k) => k.npcId === npc.id) : undefined;
   const occupied = new Set(Object.values(record.truth));
   const free = SECRETS.filter((s) => !occupied.has(s.room) && !keepers.some((k) => k.secretId === s.id));
-  const secret = own ? secretById(own.secretId) : rng.pick(free.length > 0 ? free : SECRETS);
+  const hinted = SECRETS.find((s) => s.room === slipped);
+  const secret = own ? secretById(own.secretId) : hinted ?? rng.pick(free.length > 0 ? free : SECRETS);
   return {
     claim: { npcId: npc.id, night: record.night, room: secret.room, with: [], revised: true },
     verification: {

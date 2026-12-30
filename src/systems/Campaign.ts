@@ -1,5 +1,6 @@
 import { randomSeed, Rng } from '../core/rng';
 import { Chapter, CHAPTERS, Ending, Page, Story, takenPage } from '../data/campaign';
+import { closeness, Reply } from '../data/confidences';
 import { nameOf, NPC_DATA } from '../data/npcs';
 import { RunState } from './RunState';
 import { Boon, BOONS, Difficulty, LEVELS } from './rules';
@@ -21,6 +22,8 @@ export interface CampaignState {
   culprits: string[][];
   /** O ex ainda estava na casa ao fim do último capítulo. */
   exHere: boolean;
+  /** O que se respondeu ao ex em cada capítulo. */
+  replies: Array<Reply | null>;
   taken: string[];
   boons: Boon[];
   /** Só o jogador se lembra: laços e motivos descobertos atravessam a meia-noite. */
@@ -42,7 +45,7 @@ const ENVELOPES_READ = 4;
 
 export function newCampaign(exId: string | null = null, difficulty: Difficulty = 'normal', seed = randomSeed()): CampaignState {
   return {
-    seed, exId, difficulty, chapter: 0, results: [], culprits: [], exHere: true, taken: [], boons: [], knownBonds: [], knownMotives: [], knownRooms: [],
+    seed, exId, difficulty, chapter: 0, results: [], culprits: [], exHere: true, replies: [], taken: [], boons: [], knownBonds: [], knownMotives: [], knownRooms: [],
     aftermath: null, offer: null, ending: null, lastSeed: 0,
   };
 }
@@ -50,7 +53,7 @@ export function newCampaign(exId: string | null = null, difficulty: Difficulty =
 export function startChapter(state: CampaignState, seed = randomSeed()): RunState {
   const { role, rules } = CHAPTERS[state.chapter];
   const run = new RunState(role, {
-    seed, chapter: state.chapter, story: { seed: state.seed, exId: state.exId ?? NPC_DATA[0].id },
+    seed, chapter: state.chapter, story: { seed: state.seed, exId: state.exId ?? NPC_DATA[0].id, echo: state.replies?.[state.chapter - 1] ?? null },
     rules: { ...rules, difficulty: state.difficulty, taken: [...state.taken], boons: [...state.boons] },
   });
   for (const id of state.knownBonds) if (!run.notebook.bonds.includes(id)) run.notebook.bonds.push(id);
@@ -70,6 +73,8 @@ export function finishChapter(state: CampaignState, run: RunState, won: boolean)
   const next: CampaignState = {
     ...state, lastSeed: run.seed, results: [...state.results, won ? 'won' : 'lost'], aftermath: won ? 'won' : 'lost',
     culprits: [...state.culprits, traitors],
+    // Campanhas antigas não têm respostas: os capítulos passados contam como silêncio
+    replies: [...Array.from({ length: state.chapter }, (_, i) => state.replies?.[i] ?? null), run.reply],
     exHere: state.exId !== null && run.isAlive(state.exId),
     knownBonds: [...new Set([...state.knownBonds, ...run.notebook.bonds])],
     knownMotives: [...new Set([...state.knownMotives, ...run.notebook.motives, ...confessed])],
@@ -94,7 +99,7 @@ export function finishChapter(state: CampaignState, run: RunState, won: boolean)
 export function storyOf(state: CampaignState): Story {
   const ex = NPC_DATA.find((n) => n.id === state.exId) ?? NPC_DATA[0];
   return {
-    ex, taken: state.taken, exHere: state.exHere,
+    ex, taken: state.taken, exHere: state.exHere, reply: state.replies?.[state.results.length - 1] ?? null, closeness: closeness(state.replies ?? []),
     culprits: state.culprits[state.culprits.length - 1] ?? [],
     won: state.results[state.results.length - 1] === 'won',
     someone: (...prefer) => nameOf([...prefer, ...NPC_DATA.map((n) => n.id)].find((id) => id !== ex.id && !state.taken.includes(id)) ?? ex.id),
@@ -140,5 +145,5 @@ export function chooseEnding(state: CampaignState, ending: 'truth' | 'host'): Ca
 
 /** Refaz só a última noite, com tudo que se trouxe até ela. */
 export function retryFinale(state: CampaignState): CampaignState {
-  return { ...state, results: state.results.slice(0, FINALE), culprits: state.culprits.slice(0, FINALE), aftermath: null, offer: null, ending: null, lastSeed: 0 };
+  return { ...state, results: state.results.slice(0, FINALE), culprits: state.culprits.slice(0, FINALE), replies: (state.replies ?? []).slice(0, FINALE), aftermath: null, offer: null, ending: null, lastSeed: 0 };
 }

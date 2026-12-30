@@ -5,7 +5,9 @@ import { bondLabel, GRIEF, TIE_GREETING, tieLabel } from '../data/relations';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW } from '../design/constants';
 import { CHAPTERS } from '../data/campaign';
-import { Answer, QuestionId } from '../systems/InterrogationSystem';
+import { ECHOES, REPLIES, Reply } from '../data/confidences';
+import { Answer, pendingConfidence, QuestionId } from '../systems/InterrogationSystem';
+import { repliesTo, ReplyId, Visit } from '../systems/Visits';
 import { RunState } from '../systems/RunState';
 import { LivePortrait } from './LivePortrait';
 import { Button, button, heading, label, panel, Typewriter } from './kit';
@@ -15,6 +17,12 @@ const KEYS = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'];
 
 export interface InterrogationCallbacks {
   ask(npc: NPCData, question: QuestionId): Answer;
+  /** Quem veio procurar o jogador: ouvir, e depois responder. */
+  hearVisit(visit: Visit): Answer;
+  replyToVisit(visit: Visit, reply: ReplyId): Answer;
+  /** Resposta à pergunta do ex. */
+  reply(npc: NPCData, reply: Reply): Answer;
+  canAct(): boolean;
   isAsked(npcId: string, question: QuestionId): boolean;
   onClose(): void;
 }
@@ -30,6 +38,10 @@ export class InterrogationPanel {
   private mood!: Phaser.GameObjects.Text;
   private typewriter!: Typewriter;
   private readonly buttons = new Map<QuestionId, Button>();
+  /** Botões das perguntas, escondidos enquanto o ex espera resposta. */
+  private menu: Phaser.GameObjects.Container[] = [];
+  private choices: Phaser.GameObjects.Container[] = [];
+  private picks: Array<() => void> = [];
   private readonly handlers = new Map<string, () => void>();
 
   constructor(
@@ -43,7 +55,7 @@ export class InterrogationPanel {
     return this.root !== null;
   }
 
-  open(npc: NPCData): void {
+  open(npc: NPCData, visit?: Visit): void {
     this.destroy();
     this.npc = npc;
     this.run.notebook.meet(npc.id);
@@ -80,19 +92,24 @@ export class InterrogationPanel {
     labels.forEach(([id, text], i) => {
       const x = 180 + (i % 2) * 290 + 140;
       const y = TOP + 170 + Math.floor(i / 2) * 31;
-      const b = button(scene, x, y, 280, 27, text, () => this.ask(id), { size: 15, align: 'left', tone: id === 'confront' ? 'red' : 'plain' });
+      const b = button(scene, x, y, 280, 27, id === 'us' && pendingConfidence(this.run, npc.id) ? `7  ${npc.name} quer falar com você` : text, () => this.ask(id), {
+        size: 15, align: 'left', tone: id === 'confront' ? 'red' : id === 'us' && pendingConfidence(this.run, npc.id) ? 'gold' : 'plain',
+      });
       this.buttons.set(id, b);
       parts.push(b.root);
-      this.bind(KEYS[i], () => this.ask(id));
+      this.bind(KEYS[i], () => (this.choices.length > 0 ? this.pick(i) : this.ask(id)));
     });
-    parts.push(button(scene, 180 + 290 + 140, TOP + 170 + 93, 280, 27, 'E  Encerrar conversa', () => this.close(), { size: 15, align: 'left' }).root);
+    const leave = button(scene, 180 + 290 + 140, TOP + 170 + 93, 280, 27, 'E  Encerrar conversa', () => this.close(), { size: 15, align: 'left' }).root;
+    parts.push(leave);
+    this.menu = [...[...this.buttons.values()].map((b) => b.root), leave];
 
     this.root = scene.add.container(0, 70, parts).setDepth(21).setAlpha(0);
     scene.tweens.add({ targets: this.root, y: 0, alpha: 1, duration: 320, ease: 'Back.easeOut' });
     scene.tweens.add({ targets: [plate, this.portrait], x: { from: -40, to: 98 }, duration: 420, ease: 'Cubic.easeOut' });
     this.claimUI([this.shade, this.root]);
     this.refresh();
-    this.speak(`"${this.greeting(npc)}"`);
+    if (visit) this.hearVisit(visit);
+    else this.speak(`"${this.greeting(npc)}"`);
   }
 
   private aboutLine(npc: NPCData): string {
@@ -113,7 +130,11 @@ export class InterrogationPanel {
       return GRIEF[relation.bond].replace('{nome}', nameOf(other));
     }
     if (run.isTaken(npc.id)) return '... A noite está agradável.';
-    if (run.tie.npcId === npc.id && run.day === 1) return run.chapter === null ? TIE_GREETING[run.tie.kind] : CHAPTERS[run.chapter].greeting;
+    if (run.tie.npcId === npc.id && run.day === 1) {
+      if (run.chapter === null) return TIE_GREETING[run.tie.kind];
+      const echo = run.story?.echo;
+      return (echo && ECHOES[run.chapter][echo]) || CHAPTERS[run.chapter].greeting;
+    }
     return GREETINGS[npc.id][run.day - 1];
   }
 
@@ -128,6 +149,9 @@ export class InterrogationPanel {
     for (const [key, handler] of this.handlers) this.scene.input.keyboard!.off(`keydown-${key}`, handler);
     this.handlers.clear();
     this.buttons.clear();
+    this.menu = [];
+    this.choices = [];
+    this.picks = [];
     if (this.root) this.scene.tweens.killTweensOf(this.root.list);
     this.root?.destroy(true);
     this.shade?.destroy();
@@ -140,9 +164,67 @@ export class InterrogationPanel {
     this.scene.input.keyboard!.on(`keydown-${key}`, handler);
   }
 
+  /** O ex pergunta, e as perguntas do jogador dão lugar a três respostas. */
+  private hearEx(): void {
+    const npc = this.npc!;
+    const talk = pendingConfidence(this.run, npc.id)!;
+    this.note.setText('');
+    this.portrait.setMood('sad');
+    this.offer(REPLIES.map((reply) => ({
+      label: talk.options[reply],
+      pick: () => {
+        this.buttons.get('us')?.setText('7  Falar sobre nós');
+        this.show(this.callbacks.reply(npc, reply));
+      },
+    })));
+    this.speak(`"${talk.question}"`);
+  }
+
+  /** A pessoa veio até você: primeiro ela fala, depois você decide como reagir. */
+  private hearVisit(visit: Visit): void {
+    const respond = (retold: boolean) => this.offer(repliesTo(this.run, visit, retold).map(({ id, label: text }) => ({
+      label: text,
+      pick: () => {
+        const answer = this.callbacks.replyToVisit(visit, id);
+        if (id === 'press') respond(true);
+        this.show(answer);
+      },
+    })));
+    respond(false);
+    this.show(this.callbacks.hearVisit(visit));
+  }
+
+  /** Troca o menu de perguntas por respostas, até uma ser escolhida. */
+  private offer(options: Array<{ label: string; pick: () => void }>): void {
+    this.menu.forEach((b) => b.setVisible(false));
+    this.picks = options.map((o) => o.pick);
+    this.choices = options.map((option, i) => {
+      const b = button(this.scene, 180 + 286, TOP + 176 + i * 34, 572, 30, `${i + 1}  ${option.label}`, () => this.pick(i), { size: 16, align: 'left' }).root;
+      this.root!.add(b.setAlpha(0));
+      this.scene.tweens.add({ targets: b, alpha: 1, x: { from: 446, to: 466 }, delay: 300 + i * 130, duration: 260, ease: 'Quad.easeOut' });
+      return b;
+    });
+    this.claimUI(this.choices);
+  }
+
+  private pick(i: number): void {
+    const chosen = this.picks[i];
+    if (!this.npc || !chosen) return;
+    this.scene.tweens.killTweensOf(this.choices);
+    this.choices.forEach((b) => b.destroy());
+    this.choices = [];
+    this.picks = [];
+    this.menu.forEach((b) => b.setVisible(true));
+    chosen();
+  }
+
   private ask(question: QuestionId): void {
     if (!this.npc || !this.available(question)) return;
-    const answer = this.callbacks.ask(this.npc, question);
+    if (question === 'us' && this.callbacks.canAct() && pendingConfidence(this.run, this.npc.id)) this.hearEx();
+    else this.show(this.callbacks.ask(this.npc, question));
+  }
+
+  private show(answer: Answer): void {
     this.note.setText('');
     this.portrait.setMood(answer.mood ?? 'neutral');
     this.speak(answer.text, () => {

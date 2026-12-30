@@ -1,5 +1,6 @@
 import { g, joinNames, nameOf, NPCData } from '../data/npcs';
 import { ALIBI_LINES, NOTHING_SEEN, OPINION_LINES, SIGHTING_LINES } from '../data/dialogues';
+import { Confidence, CONFIDENCES, Reply } from '../data/confidences';
 import { HOSTILE_OPINION, isHostile, TIE_TALK } from '../data/relations';
 import { inRoom } from '../data/rooms';
 import type { Mood } from '../assets/portraits';
@@ -61,6 +62,7 @@ export function conflictNote(run: RunState, npc: NPCData, before: number): strin
   if (conflicts.length <= before) return undefined;
   run.stats.contradictions += conflicts.length - before;
   const other = conflicts[conflicts.length - 1];
+  if (other.a === other.b) return 'Contradição: esta versão não bate com a anterior.';
   return `Contradição: esta versão não bate com a de ${nameOf(other.a === npc.id ? other.b : other.a)}.`;
 }
 
@@ -103,7 +105,7 @@ function askOpinion(run: RunState, npc: NPCData): Answer {
 /** De quem esta pessoa desconfia em voz alta. */
 export function suspectOf(run: RunState, npc: NPCData): string {
   const conflicts = npc.role === 'faithful'
-    ? run.notebook.conflictsOf(npc.id).map((c) => (c.a === npc.id ? c.b : c.a)).filter((id) => run.isAlive(id))
+    ? run.notebook.conflictsOf(npc.id).map((c) => (c.a === npc.id ? c.b : c.a)).filter((id) => id !== npc.id && run.isAlive(id))
     : [];
   if (conflicts.length > 0) return conflicts[0];
   const pool = run.aliveNPCs
@@ -121,6 +123,31 @@ function askMotive(run: RunState, npc: NPCData): Answer {
   run.notebook.learnMotive(npc.id);
   run.trustSystem.changeTrust(npc.id, 3);
   return { mood: 'sad', text: `"${grudge.hint}"`, note: `Motivo no Livro: ${grudge.title}. Ter motivo não é ter culpa.` };
+}
+
+/** A pergunta do capítulo, enquanto o ex estiver esperando resposta. */
+export function pendingConfidence(run: RunState, npcId: string): Confidence | null {
+  return run.chapter !== null && run.story?.exId === npcId && run.reply === null ? CONFIDENCES[run.chapter] : null;
+}
+
+/**
+ * Mentir é cômodo: traz confiança sem custo nenhum hoje. A verdade traz o
+ * mesmo e expõe o jogador. Calar não gasta ação. A conta vem no final.
+ */
+export function replyTo(run: RunState, npc: NPCData, reply: Reply): Answer {
+  const talk = pendingConfidence(run, npc.id);
+  if (!talk) return talkAboutUs(run, npc);
+  run.reply = reply;
+  const text = `"${talk.reactions[reply]}"`;
+  if (reply === 'silence') {
+    run.trustSystem.changeTrust(npc.id, -4);
+    return { mood: 'sad', text, note: 'Você não respondeu. Isso não gasta ação.', free: true };
+  }
+  run.trustSystem.changeTrust(npc.id, 16);
+  run.logEvent(reply === 'truth' ? `Você contou a verdade a ${npc.name}.` : `Você mentiu para ${npc.name}.`);
+  if (reply === 'lie') return { mood: 'neutral', text, note: 'Confia mais em você, por esta noite.' };
+  run.changeThreat(run.isPlayerTraitor() ? 10 : 24);
+  return { mood: 'sad', text, note: run.isPlayerTraitor() ? 'Alguém pode ter ouvido. A suspeita sobre você aumentou.' : 'A casa também ouviu. Seu risco à noite aumentou.' };
 }
 
 function talkAboutUs(run: RunState, npc: NPCData): Answer {
@@ -149,12 +176,12 @@ function confront(run: RunState, npc: NPCData): Answer {
     if (npc.role === 'traitor') run.changeThreat(12);
     return {
       mood: 'angry',
-      text: `"Eu sei onde estava. Se ${other} conta outra história, pergunte a ${other} por quê." ${npc.name} sustenta o seu olhar.`,
-      note: 'Manteve a versão. Uma das duas pessoas está mentindo.',
+      text: otherId === npc.id ? `"Você ouviu mal. Eu nunca disse isso." ${npc.name} sustenta o seu olhar.` : `"Eu sei onde estava. Se ${other} conta outra história, pergunte a ${other} por quê." ${npc.name} sustenta o seu olhar.`,
+      note: otherId === npc.id ? 'Negou o que você ouviu. Isso continua pesando no Conselho.' : 'Manteve a versão. Uma das duas pessoas está mentindo.',
     };
   }
 
-  const { claim: revised, verification } = reviseStory(run.rng, record, npc, run.keepers);
+  const { claim: revised, verification } = reviseStory(run.rng, record, npc, run.keepers, otherId === npc.id ? conflict.room : undefined);
   run.notebook.addClaim(revised);
   run.notebook.verifications.push(verification);
   if (npc.role === 'traitor') run.changeThreat(14);

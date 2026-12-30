@@ -67,6 +67,12 @@ Cinco aberturas possíveis (`src/data/crimes.ts`): cofre arrombado, veneno, inc�
 
 A história de fundo dos casos avulsos (`src/data/archive.ts`). Cada caso esconde um documento em algum cômodo desconhecido, e o mapa diz em que ala. São doze, lidos de novo pelo menu. O último leva à Campanha.
 
+### Bilhetes
+
+O tutorial vive dentro do primeiro capítulo da campanha. São bilhetes na mesma letra da carta sem assinatura: um por vez, com uma seta até a pessoa ou o rastro citado. Ensinam a andar, perguntar, comparar, confrontar, verificar, ler o Livro, examinar rastros, votar e passar a noite. O que você já fez sozinho não é ensinado. Dá para dispensar na hora e religar nas opções do capítulo.
+
+A ordem e os textos estão em `src/systems/Guide.ts`.
+
 ### Quem procura você
 
 Uma ou duas vezes por dia, alguém atravessa a casa para falar com você: teve votos no Conselho, soube de uma contradição, viu você achar uma pista. Ouvir não gasta ação. A pessoa pode se defender, contar quem viu e onde, relatar um traço, confessar um motivo. Pode ser verdade, mentira ou medo.

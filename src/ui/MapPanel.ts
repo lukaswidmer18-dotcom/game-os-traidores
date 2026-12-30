@@ -20,8 +20,10 @@ const DETAIL = 2;
 export interface MapCallbacks {
   /** Onde estão as pessoas agora. Vazio na casa às escuras. */
   people(): Array<{ id: string; roomId: string }>;
-  /** Quem está à procura do jogador. */
+  /** Quem está à procura do jogador, ou quem o bilhete manda procurar. */
   waiting(): string | null;
+  /** Frase que explica o destaque. */
+  waitingText(name: string): string;
   here(): string;
   /** Posição do jogador na casa. */
   me(): { x: number; y: number };
@@ -151,7 +153,7 @@ export class MapPanel {
     const guest = this.callbacks.waiting();
     const ex = guest ? nameOf(guest) : run.story && run.isAlive(run.story.exId) && pendingConfidence(run, run.story.exId) ? nameOf(run.story.exId) : null;
     put(label(scene, 26, 501, 'Toque num cômodo conhecido para ir até lá. Andar pela casa revela os outros.', { size: 15, color: ink }));
-    put(label(scene, 26, 522, ex ? `${ex} quer falar com você.` : wing ? `Há um papel velho fora do lugar ${wing.where}.` : '', { size: 16, color: red, fontStyle: 'bold' }));
+    put(label(scene, 26, 522, ex ? (guest ? this.callbacks.waitingText(ex) : `${ex} quer falar com você.`) : wing ? `Há um papel velho fora do lugar ${wing.where}.` : '', { size: 16, color: red, fontStyle: 'bold' }));
     const key = put(scene.add.rectangle(VIEW.w - 128, 511, 14, 11, 0xa02222, 0.45).setStrokeStyle(1.5, 0x33201a));
     put(label(scene, key.x + 13, 502, 'Cena do crime', { size: 14, color: ink }));
 

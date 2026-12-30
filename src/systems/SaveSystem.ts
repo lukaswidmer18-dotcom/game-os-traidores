@@ -74,6 +74,19 @@ export function firstTime(what: string): boolean {
   return true;
 }
 
+/** Bilhetes do primeiro capítulo. Somem depois que ele é jogado, e podem voltar nas opções do capítulo. */
+export function loadNotes(): boolean {
+  return read('traidores.bilhetes') !== 'nao';
+}
+
+export function saveNotes(on: boolean): void {
+  write('traidores.bilhetes', on ? null : 'nao');
+}
+
+export function notesFor(run: RunState): boolean {
+  return run.chapter === 0 && loadNotes();
+}
+
 export function saveRun(run: RunState): void {
   write(RUN_KEY, JSON.stringify(run));
 }

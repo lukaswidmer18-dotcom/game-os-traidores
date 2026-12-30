@@ -7,6 +7,9 @@ import { endingFilm, nightFilm } from '../cinematics/films';
 import { playFilm } from './CinematicScene';
 import { audio } from '../systems/AudioSystem';
 import { advanceDay, NightAction, nightRisk, NightResult, resolveNight } from '../systems/NightSystem';
+import { nightNote } from '../systems/Guide';
+import { notesFor } from '../systems/SaveSystem';
+import { NoteSlip } from '../ui/NoteSlip';
 import { getRun, MAX_DAYS, RunState } from '../systems/RunState';
 import { LivePortrait } from '../ui/LivePortrait';
 import { button, heading, label, panel, Typewriter, useLogicalView, vignette } from '../ui/kit';
@@ -16,6 +19,7 @@ const CX = VIEW.w / 2;
 export class NightScene extends Phaser.Scene {
   private run!: RunState;
   private leaving = false;
+  private slip: NoteSlip | null = null;
   private stage!: Phaser.GameObjects.Container;
 
   constructor() {
@@ -35,6 +39,8 @@ export class NightScene extends Phaser.Scene {
     if (this.run.isPlayerTraitor()) {
       this.pickPerson('Quem não verá o amanhecer?', 'Mortos não desmentem álibis.', (npc) => this.resolve({ kind: 'kill', targetId: npc.id }));
     } else {
+      this.slip = notesFor(this.run) ? new NoteSlip(this, { x: CX - 160, y: 344, w: 320, depth: 6 }) : null;
+      this.slip?.show(nightNote(this.run));
       this.chooseAction();
     }
   }
@@ -119,6 +125,7 @@ export class NightScene extends Phaser.Scene {
   // --- Desfecho ---
 
   private resolve(action: NightAction): void {
+    this.slip?.show(null);
     this.stage.removeAll(true);
     const result = resolveNight(this.run, action);
     playFilm(this, nightFilm(result.saved), () => this.showResult(result));

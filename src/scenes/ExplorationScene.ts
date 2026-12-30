@@ -29,14 +29,16 @@ import { CutscenePlayer, CutsceneStep } from '../systems/CutscenePlayer';
 import { Answer, ask, pendingConfidence, QuestionId, replyTo, verifyStory } from '../systems/InterrogationSystem';
 import { DaySoFar, drawVisit, hearVisit, replyToVisit, Visit, visitDue } from '../systems/Visits';
 import { HAIL } from '../data/visits';
+import { explorationNote, Note, VISIT_NOTE } from '../systems/Guide';
 import { getRun, RunState } from '../systems/RunState';
-import { saveRun, unlockArchive } from '../systems/SaveSystem';
+import { firstTime, notesFor, saveNotes, saveRun, unlockArchive } from '../systems/SaveSystem';
 import { DialogueBox } from '../ui/DialogueBox';
 import { HUD } from '../ui/HUD';
 import { InterrogationPanel } from '../ui/InterrogationPanel';
 import { Journal, JournalTab } from '../ui/Journal';
 import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
 import { showClash } from '../ui/clash';
+import { NoteSlip } from '../ui/NoteSlip';
 import { MapPanel } from '../ui/MapPanel';
 import { SoundPanel } from '../ui/SoundPanel';
 import { TouchControls } from '../ui/TouchControls';
@@ -102,6 +104,15 @@ export class ExplorationScene extends Phaser.Scene {
   private visitor: { npc: NPC; visit: Visit; since: number; goal?: { x: number; y: number }; bubble: Phaser.GameObjects.Text } | null = null;
   private today: DaySoFar = { made: 0, visitors: [] };
   private talkOpenedAt = 0;
+  /** Bilhetes do primeiro capítulo. Nulo quando o jogador não precisa deles. */
+  private slip: NoteSlip | null = null;
+  private lesson: Note | null = null;
+  private walked = 0;
+  private bookRead = false;
+  private visiting = false;
+  private arrow!: Phaser.GameObjects.Triangle;
+  private arrowAt = 0;
+  private arrowTo: { x: number; y: number } | null = null;
   private scenery: Phaser.GameObjects.Image[] = [];
   private culledAt: Phaser.Math.Vector2 | null = null;
 
@@ -183,6 +194,7 @@ export class ExplorationScene extends Phaser.Scene {
         (question === 'alliance' && (this.run.allies.has(npcId) || this.isPartner(npcId))) || this.asked.has(`${npcId}:${question}`),
       onClose: () => {
         this.frameTalk(false);
+        this.visiting = false;
         this.refreshDay();
       },
     }, claimUI);
@@ -192,9 +204,23 @@ export class ExplorationScene extends Phaser.Scene {
       people: () => (this.run.rules.dark ? [] : this.npcs.map((n) => ({ id: n.data.id, roomId: roomAt(n.x, n.y)?.id ?? n.roomId }))),
       here: () => roomAt(this.player.x, this.player.y)?.id ?? '',
       me: () => this.player,
-      waiting: () => this.visitor?.visit.npcId ?? null,
+      waiting: () => this.visitor?.visit.npcId ?? this.lesson?.people?.[0] ?? null,
+      waitingText: (name) => (this.visitor ? `${name} quer falar com você.` : `O bilhete manda procurar ${name}.`),
       travel: (roomId) => this.travel(roomId),
     }, claimUI);
+
+    this.lesson = null;
+    this.walked = 0;
+    this.bookRead = this.visiting = false;
+    this.arrowTo = null;
+    this.arrow = this.add.triangle(0, 0, 0, 12, 7, 0, 14, 12, 0xffe7ac).setStrokeStyle(1.5, 0x33201a).setDepth(8.5).setVisible(false);
+    world.push(this.arrow);
+    this.slip = notesFor(this.run) ? new NoteSlip(this, { x: 12, y: 46, w: 252, depth: 22 }, () => {
+      saveNotes(false);
+      this.slip?.show(null);
+      this.slip = this.lesson = null;
+      this.refreshDay();
+    }, claimUI) : null;
 
     this.setupCameras(world);
     this.setupInput();
@@ -303,7 +329,8 @@ export class ExplorationScene extends Phaser.Scene {
     this.time.addEvent({
       delay: 26000, repeat: 2,
       callback: () => {
-        if (this.busy() || this.eventsFired >= 3) return;
+        // No primeiro dia dos bilhetes a casa fica quieta: uma coisa de cada vez
+        if (this.busy() || this.eventsFired >= 3 || (this.slip && this.run.day === 1)) return;
         this.eventsFired++;
         if (this.revealBond()) return;
         const event = generateSpontaneousEvent(this.run.aliveNPCs, this.run.rng);
@@ -342,6 +369,8 @@ export class ExplorationScene extends Phaser.Scene {
   private guideVisitor(): void {
     if (this.busy()) return;
     if (!this.visitor) {
+      // Quem está aprendendo primeiro procura os outros; depois é procurado
+      if (this.slip && this.run.day === 1 && this.run.notebook.confronted.length === 0 && this.actionsUsed < 5) return;
       if (!visitDue(this.run, this.today.made, this.actionsUsed)) return;
       const visit = drawVisit(this.run, this.today);
       this.today.made++;
@@ -412,6 +441,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.player.freeze();
     this.hud.setHint('');
     npc.setLit(false);
+    this.visiting = Boolean(visit) && this.slip !== null && firstTime('visita');
     this.conversation.open(npc.data, visit);
     this.frameTalk(true);
   }
@@ -740,6 +770,7 @@ export class ExplorationScene extends Phaser.Scene {
       return;
     }
     if (this.dialogueBox.isVisible()) this.dialogueBox.hide();
+    if (this.run.notebook.claims.length > 1) this.bookRead = true;
     this.journal.open(tab);
   }
 
@@ -791,6 +822,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.doors.update(this.player, this.npcs);
     this.weather.update(this.cameras.main.worldView);
 
+    this.teach(time);
     if (this.finale && !this.busy()) this.showFinale();
     if (this.busy()) {
       this.player.freeze();
@@ -798,6 +830,7 @@ export class ExplorationScene extends Phaser.Scene {
       return;
     }
     this.player.update(delta, this.touch.stick);
+    this.walked += (this.player.body.velocity.length() * delta) / 1000;
     if (this.player.body.velocity.lengthSq() > 0) {
       audio.footstep(this.surfaceAt(this.player.x, this.player.y), this.player.running);
       if (this.player.running && time - this.lastPuff > 130) this.puff(time);
@@ -943,8 +976,46 @@ export class ExplorationScene extends Phaser.Scene {
     }
   }
 
+  /** Mostra o bilhete do momento e aponta o caminho até quem ele cita. */
+  private teach(time: number): void {
+    if (!this.slip || this.cutscene.active || this.leaving) {
+      this.arrow.setVisible(false);
+      return;
+    }
+    if (time - this.arrowAt > 350) {
+      this.arrowAt = time;
+      const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Phaser.Math.Distance.BetweenPoints(a, this.player) - Phaser.Math.Distance.BetweenPoints(b, this.player);
+      const clues = this.spots.filter((s) => this.run.clueSystem.getAvailable(this.run.day).some((c) => c.id === s.id)).filter((s) => this.nav.path(this.player, s).length > 0);
+      // Enquanto ninguém falou, o bilhete não troca de nome a cada passo
+      const first = this.lesson?.id === 'alibi' ? this.lesson.people?.[0] : undefined;
+      const next = this.dialogueBox.isVisible() && !this.lesson ? null : this.visiting ? VISIT_NOTE : explorationNote(this.run, {
+        touch: this.touch.enabled, moved: this.walked > 70, bookRead: this.bookRead, actionsLeft: this.run.actionsPerDay - this.actionsUsed,
+        nearest: this.conversation.isVisible() ? this.today.last ?? null : first ?? [...this.npcs].sort(near)[0]?.data.id ?? null, clueLeft: clues.length > 0,
+        talkingTo: this.conversation.isVisible() ? this.today.last : null,
+      });
+      if (next?.id !== this.lesson?.id) {
+        this.lesson = next;
+        this.refreshDay();
+      }
+      this.lesson = next;
+      this.slip.show(next);
+      const goals = next?.people ? this.npcs.filter((n) => next.people!.includes(n.data.id))
+        : next?.spot === 'clue' ? clues : next?.spot === 'verify' ? this.spots.filter((s) => s.id.startsWith('verify_')) : [];
+      const goal = [...goals].sort(near)[0];
+      const path = goal && Phaser.Math.Distance.BetweenPoints(goal, this.player) > 46 ? this.nav.path(this.player, goal) : [];
+      this.arrowTo = path.find((p) => Phaser.Math.Distance.BetweenPoints(p, this.player) > 30) ?? path[path.length - 1] ?? null;
+    }
+    const on = this.arrowTo !== null && !this.busy();
+    this.arrow.setVisible(on);
+    if (!on) return;
+    const angle = Phaser.Math.Angle.BetweenPoints(this.player, this.arrowTo!);
+    const reach = 34 + Math.sin(time / 160) * 3;
+    this.arrow.setPosition(this.player.x + Math.cos(angle) * reach, this.player.y + Math.sin(angle) * reach).setRotation(angle + Math.PI / 2);
+  }
+
   /** Um passo de cada vez: o objetivo ensina o ciclo sem tutorial separado. */
   private goal(left: number): string {
+    if (this.lesson) return '';
     const book = this.run.notebook;
     if (left <= 0) return 'O dia acabou. Vá ao Conselho.';
     if (this.visitor) return `${nameOf(this.visitor.visit.npcId)} quer falar com você.`;

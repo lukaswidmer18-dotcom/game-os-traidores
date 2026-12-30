@@ -2,6 +2,7 @@ import { randomSeed, Rng } from '../core/rng';
 import { Chapter, CHAPTERS, Ending, Page, Story, takenPage } from '../data/campaign';
 import { closeness, Reply } from '../data/confidences';
 import { nameOf, NPC_DATA } from '../data/npcs';
+import { lessonPair } from './Guide';
 import { RunState } from './RunState';
 import { Boon, BOONS, Difficulty, LEVELS } from './rules';
 
@@ -50,7 +51,17 @@ export function newCampaign(exId: string | null = null, difficulty: Difficulty =
   };
 }
 
-export function startChapter(state: CampaignState, seed = randomSeed()): RunState {
+/** O primeiro caso ensina a comparar histórias, então a véspera precisa ter duas que não cabem juntas, uma delas a do culpado. */
+function firstCase(state: CampaignState): number {
+  for (;;) {
+    const seed = randomSeed();
+    const run = startChapter(state, seed);
+    const pair = lessonPair(run);
+    if (pair && [pair.a, pair.b].includes(run.lastNight.culpritId)) return seed;
+  }
+}
+
+export function startChapter(state: CampaignState, seed = state.chapter === 0 ? firstCase(state) : randomSeed()): RunState {
   const { role, rules } = CHAPTERS[state.chapter];
   const run = new RunState(role, {
     seed, chapter: state.chapter, story: { seed: state.seed, exId: state.exId ?? NPC_DATA[0].id, echo: state.replies?.[state.chapter - 1] ?? null },

@@ -3,7 +3,8 @@ import { ask } from '../src/systems/InterrogationSystem';
 import { verifyStory } from '../src/systems/InterrogationSystem';
 import { accuse, alibiOptions, declareAlibi, exposeLooseEvidence, runDebate, settleVote } from '../src/systems/CouncilSystem';
 import { advanceDay, nightRisk, resolveNight } from '../src/systems/NightSystem';
-import { ACTIONS_PER_DAY, MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
+import { newCampaign, startChapter } from '../src/systems/Campaign';
+import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
 import { computeVotes } from '../src/systems/VoteSystem';
 
 export type Bot = 'random' | 'gossip' | 'detective';
@@ -31,7 +32,7 @@ export function deduce(run: RunState, id: string): number {
 
 function investigate(run: RunState, bot: Bot, rng: Rng): void {
   const npcs = rng.shuffle(run.aliveNPCs);
-  let left = ACTIONS_PER_DAY;
+  let left = run.actionsPerDay;
   if (bot === 'random') return;
   if (bot === 'gossip') {
     for (const n of npcs.slice(0, left)) ask(run, n, 'opinion');
@@ -62,8 +63,7 @@ function investigate(run: RunState, bot: Bot, rng: Rng): void {
   }
 }
 
-export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator'): { won: boolean; day: number; run: RunState } {
-  const run = new RunState(role, { seed });
+export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed })): { won: boolean; day: number; run: RunState } {
   const rng = new Rng(seed ^ 0x5bd1e995);
   const end = (won: boolean) => ({ won, day: run.day, run });
 
@@ -109,5 +109,15 @@ export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator'):
 export function winRate(bot: Bot, role: PlayerRole, games: number): number {
   let wins = 0;
   for (let seed = 1; seed <= games; seed++) if (play(seed, bot, role).won) wins++;
+  return wins / games;
+}
+
+/** Taxa de vitória do bom detetive num capítulo, com certos hóspedes já tomados. */
+export function chapterRate(chapter: number, taken: string[], games: number, bot: Bot = 'detective'): number {
+  let wins = 0;
+  for (let seed = 1; seed <= games; seed++) {
+    const run = startChapter({ ...newCampaign(), chapter, taken }, seed);
+    if (play(seed, bot, run.playerRole, run).won) wins++;
+  }
   return wins / games;
 }

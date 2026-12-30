@@ -28,6 +28,7 @@ export class NightScene extends Phaser.Scene {
     ensurePortraits(this);
     useLogicalView(this.cameras.main);
     audio.startAmbient('night');
+    audio.toll();
     this.drawNight();
     heading(this, CX, 26, `Noite ${this.run.day}`, 38).setOrigin(0.5, 0);
     this.stage = this.add.container(0, 0).setDepth(5);

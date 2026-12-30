@@ -29,7 +29,7 @@ Sem variáveis de ambiente — o jogo roda 100% no navegador, sem backend.
 | 1 a 5 | perguntas do interrogatório |
 | J / C | Livro (quadro de álibis / pistas) |
 | Tab | ir ao Conselho |
-| M | som |
+| M | silenciar (o botão **Som** separa música, efeitos e ambiente) |
 
 No celular: arraste no lado esquerdo para andar e use o botão **Agir**.
 
@@ -50,6 +50,12 @@ Descubra que cômodo ficou vazio, recolha seus rastros e minta no Conselho. Se u
 
 Cada partida tem um número. O mesmo número gera o mesmo mistério: abra `?caso=1234` para desafiar alguém, ou jogue o **Caso do Dia**. A partida é salva no início de cada dia.
 
+### Campanha
+
+**As Meias-Noites de Velhart**: seis capítulos em que a mesma noite se repete com regras diferentes (casa às escuras, um capítulo como Traidor, dois inocentes com segredos). Perder não encerra a história: a casa toma um hóspede, que passa a responder sem dizer nada nos capítulos seguintes. Vencer dá uma lembrança (vantagem permanente) ou traz alguém de volta. Há três finais. O progresso fica salvo separado das partidas avulsas.
+
+O texto e as regras de cada capítulo estão em `src/data/campaign.ts`; as opções disponíveis, em `src/systems/rules.ts`.
+
 ### Laços
 
 Três pares de hóspedes têm história: uma rixa, uma amizade e um romance, sorteados por caso e sem relação com o papel. Rivais se acusam por rancor, quem ama defende sem explicar por quê, e isso pesa nos votos. Você descobre os laços perguntando, flagrando conversas e ouvindo o Conselho.
@@ -63,20 +69,24 @@ Quando um Traidor cai, ele conta por quê. Cada hóspede tem um motivo próprio 
 ```
 src/
   core/      rng: gerador com semente
-  data/      elenco, falas, traços, segredos, pistas, motivos, laços,
+  audio/     som sintetizado: dsp (filtros, cordas, sinos), samples (receitas dos
+             instrumentos, passos e ruídos), score (música que muda com a cena)
+  data/      campanha, elenco, falas, traços, segredos, pistas, motivos, laços,
              mapa (world) e planta da mobília (layout)
   systems/   regras puras, sem Phaser
              CaseFile (simula a noite, álibis, contradições), Notebook (o que o jogador sabe),
-             InterrogationSystem, CouncilSystem, VoteSystem, NightSystem, RunState, SaveSystem
+             InterrogationSystem, CouncilSystem, VoteSystem, NightSystem, RunState, SaveSystem,
+             rules (o que um capítulo pode mudar), Campaign (progresso e desfechos)
              e os que usam o navegador: AudioSystem, CutscenePlayer
   world/     MansionMap (pisos, paredes, mobília, luz), DoorLeaves (portas),
              Weather (chuva), nav (desvio de móveis e paredes)
   design/    paleta, efeitos, Lighting (mapa de luz por cômodo)
   cinematics/ paint (pintura em pixel), shots (planos), memories (lembranças),
-             confession (cena falada), films (quais planos tocam quando)
+             confession (cena falada), films (quais planos tocam quando),
+             backdrops e narration (páginas narradas da campanha)
   ui/        kit (texto, painel, botão), HUD, Livro, interrogatório, toque,
-             LivePortrait (pisca, fala, muda de humor), clash (tela da contradição)
-  scenes/    Boot, Exploration, Council, Night, GameOver, Cinematic (toca filmes por cima),
+             LivePortrait (pisca, fala, muda de humor), clash (tela da contradição), SoundPanel
+  scenes/    Boot, Campaign, Exploration, Council, Night, GameOver, Cinematic (toca filmes por cima),
              Transition (íris entre cenas)
 tests/       regras do caso + robôs que jogam milhares de partidas
 ```

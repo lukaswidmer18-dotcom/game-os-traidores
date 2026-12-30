@@ -52,6 +52,10 @@ export class DoorLeaves {
       if (open === door.open) continue;
       door.open = open;
       if (byPlayer) audio.latch();
+      else if (open) {
+        const distance = Math.hypot(door.x - player.x, door.y - player.y);
+        if (distance < 220) audio.latch((door.x - player.x) / 200);
+      }
       for (const { rect, axis } of door.leaves) {
         this.scene.tweens.killTweensOf(rect);
         this.scene.tweens.add({ targets: rect, [axis]: open ? 0.2 : 1, duration: open ? 190 : 420, ease: open ? 'Back.easeOut' : 'Sine.easeInOut' });

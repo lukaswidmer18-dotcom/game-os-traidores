@@ -10,7 +10,9 @@ import { audio } from '../systems/AudioSystem';
 import { playFilm } from './CinematicScene';
 import { openingFilm } from '../cinematics/films';
 import { PlayerRole, resumeRun, RunOptions, startNewRun } from '../systems/RunState';
-import { loadCareer, loadRun } from '../systems/SaveSystem';
+import { CAMPAIGN_TITLE, CHAPTERS } from '../data/campaign';
+import { SoundPanel } from '../ui/SoundPanel';
+import { loadCampaign, loadCareer, loadRun } from '../systems/SaveSystem';
 import { LivePortrait } from '../ui/LivePortrait';
 import { button, heading, label, panel, useLogicalView, vignette } from '../ui/kit';
 
@@ -34,7 +36,7 @@ export class BootScene extends Phaser.Scene {
     ensurePortraits(this);
     ensureCharacterArt(this);
     useLogicalView(this.cameras.main);
-    audio.startAmbient('night');
+    audio.startAmbient('title');
 
     this.drawStorm();
     this.drawTitle();
@@ -137,11 +139,22 @@ export class BootScene extends Phaser.Scene {
     const begin = (options?: RunOptions) => go(() => startNewRun(this.role, options), true);
     const requested = Number(new URLSearchParams(window.location.search).get('caso')) || undefined;
 
-    const saved = loadRun();
+    const last = loadRun();
+    const saved = last?.chapter === null ? last : null;
     const main = requested ? `Jogar caso nº ${requested}` : 'Novo caso';
-    button(this, saved ? 250 : 300, 430, saved ? 180 : 230, 46, main, () => begin({ seed: requested }), { size: 20, tone: 'gold' });
-    button(this, saved ? 440 : 530, 430, 176, 46, 'Caso do Dia', () => begin({ seed: dailySeed(), daily: true }), { size: 18 });
-    if (saved) button(this, 630, 430, 180, 46, `Continuar, dia ${saved.day}`, () => go(() => resumeRun(saved)), { size: 18 });
+    button(this, saved ? 250 : 300, 426, saved ? 180 : 230, 46, main, () => begin({ seed: requested }), { size: 20, tone: 'gold' });
+    button(this, saved ? 440 : 530, 426, 176, 46, 'Caso do Dia', () => begin({ seed: dailySeed(), daily: true }), { size: 18 });
+    if (saved) button(this, 630, 426, 180, 46, `Continuar, dia ${saved.day}`, () => go(() => resumeRun(saved)), { size: 18 });
+
+    const story = loadCampaign();
+    const status = !story || (story.results.length === 0 && !last) ? 'nova história em seis noites' : story.ending ? 'concluída' : `capítulo ${story.chapter + 1} de ${CHAPTERS.length}`;
+    button(this, CX, 486, 460, 44, `Campanha: ${CAMPAIGN_TITLE}, ${status}`, () => {
+      if (this.leaving) return;
+      this.leaving = true;
+      fadeOutTo(this, 'CampaignScene');
+    }, { size: 16, tone: 'gold' });
+    const sound = new SoundPanel(this);
+    button(this, VIEW.w - 50, 30, 64, 28, 'Som', () => sound.toggle(), { size: 15 });
 
     panel(this, 60, 522, 680, 30, 0.85);
     label(this, CX, 537, 'Andar: setas ou WASD    Correr: Shift    Agir: E    Livro: J    Som: M    No celular: arraste e toque', { size: 14, color: UI.dim }).setOrigin(0.5);

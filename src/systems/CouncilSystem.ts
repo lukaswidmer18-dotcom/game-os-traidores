@@ -43,7 +43,7 @@ export function runDebate(run: RunState, count = 3): Speech[] {
     const [speakerId, targetId] = run.rng.shuffle([conflict.a, conflict.b]);
     const speaker = run.npc(speakerId)!;
     const target = run.npc(targetId)!;
-    if (spoken.has(speakerId) || (speaker.role === 'traitor' && target.role === 'traitor')) continue;
+    if (spoken.has(speakerId) || run.isTaken(speakerId) || (speaker.role === 'traitor' && target.role === 'traitor')) continue;
     spoken.add(speakerId);
     run.notebook.addClaim(night.claims[speakerId]);
     run.notebook.addClaim(night.claims[targetId]);
@@ -62,7 +62,7 @@ export function runDebate(run: RunState, count = 3): Speech[] {
   const accused = [...run.aliveNPCs].sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0];
   const relation = run.relationOf(accused.id);
   const ally = relation && relation.bond !== 'rivals' ? (relation.a === accused.id ? relation.b : relation.a) : null;
-  if (relation && ally && run.isAlive(ally) && !spoken.has(ally) && speeches.length < count && run.rng.chance(0.6)) {
+  if (relation && ally && run.isAlive(ally) && !run.isTaken(ally) && !spoken.has(ally) && speeches.length < count && run.rng.chance(0.6)) {
     spoken.add(ally);
     run.notebook.learnBond(relation.a, relation.b);
     run.addSuspicion(accused.id, -8);
@@ -74,7 +74,7 @@ export function runDebate(run: RunState, count = 3): Speech[] {
 
   for (const speaker of run.rng.shuffle(run.aliveNPCs)) {
     if (speeches.length >= count) break;
-    if (spoken.has(speaker.id)) continue;
+    if (spoken.has(speaker.id) || run.isTaken(speaker.id)) continue;
     spoken.add(speaker.id);
     const targetId = suspectOf(run, speaker);
     run.addSuspicion(targetId, 6);

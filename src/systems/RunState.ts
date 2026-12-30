@@ -7,10 +7,9 @@ import { assignTraits, Traits } from '../data/traits';
 import { NightRecord, SecretKeeper, simulateNight } from './CaseFile';
 import { ClueSystem } from './ClueSystem';
 import { Notebook } from './Notebook';
+import { defaultRules, Rules } from './rules';
 import { TrustSystem } from './TrustSystem';
 
-/** Ações por dia (pergunta, pista ou verificação = 1). Esgotar força o Conselho. */
-export const ACTIONS_PER_DAY = 7;
 export const MAX_DAYS = 5;
 
 export type PlayerRole = 'investigator' | 'traitor';
@@ -18,6 +17,9 @@ export type PlayerRole = 'investigator' | 'traitor';
 export interface RunOptions {
   seed?: number;
   daily?: boolean;
+  rules?: Partial<Rules>;
+  /** Capítulo da campanha, a partir de 0. Ausente no jogo avulso. */
+  chapter?: number;
 }
 
 /**
@@ -27,12 +29,14 @@ export interface RunOptions {
 export class RunState {
   readonly seed: number;
   readonly daily: boolean;
+  readonly rules: Rules;
+  readonly chapter: number | null;
   readonly rng: Rng;
   readonly playerRole: PlayerRole;
   /** Elenco completo, inclusive eliminados. */
   readonly roster: NPCData[];
   readonly traits: Record<string, Traits>;
-  readonly keeper: SecretKeeper | null;
+  readonly keepers: SecretKeeper[];
   readonly relations: Relation[];
   readonly trustSystem = new TrustSystem();
   readonly clueSystem = new ClueSystem();
@@ -55,17 +59,25 @@ export class RunState {
     this.playerRole = playerRole;
     this.seed = options.seed ?? randomSeed();
     this.daily = options.daily ?? false;
+    this.rules = { ...defaultRules(playerRole === 'traitor'), ...options.rules };
+    this.chapter = options.chapter ?? null;
     this.rng = new Rng(this.seed);
 
     this.relations = drawRelations(NPC_DATA.map((n) => n.id), this.seed);
-    const traitorCount = playerRole === 'traitor' ? 1 : 2;
-    const traitorIds = this.rng.shuffle(NPC_DATA).slice(0, traitorCount).map((n) => n.id);
+    const traitorIds = this.rng.shuffle(NPC_DATA).slice(0, this.rules.traitors).map((n) => n.id);
     this.roster = NPC_DATA.map((n) => ({ ...n, role: traitorIds.includes(n.id) ? 'traitor' : 'faithful' }));
     this.aliveNPCs = [...this.roster];
     this.traits = assignTraits([...NPC_DATA.map((n) => n.id), 'player'], this.rng);
 
     const faithful = this.roster.filter((n) => n.role === 'faithful');
-    this.keeper = { npcId: this.rng.pick(faithful).id, secretId: this.rng.pick(SECRETS).id };
+    this.keepers = [{ npcId: this.rng.pick(faithful).id, secretId: this.rng.pick(SECRETS).id }];
+    while (this.keepers.length < this.rules.keepers) {
+      const [first] = this.keepers;
+      this.keepers.push({
+        npcId: this.rng.pick(faithful.filter((n) => n.id !== first.npcId)).id,
+        secretId: this.rng.pick(SECRETS.filter((s) => s.id !== first.secretId)).id,
+      });
+    }
 
     this.trustSystem.initialize(
       this.roster.map((n) => ({ id: n.id, trust: n.trustLevel, suspicion: 14 + Math.floor(this.rng.next() * 18) })),
@@ -75,6 +87,33 @@ export class RunState {
     this.clueSystem.add(...generateHiddenClues(this.rng, this.roster, this.traits, allTraitors));
     if (playerRole === 'traitor') this.playerThreat = 18;
     this.recordNight(0, this.pickCulprit(), null);
+    this.applyBoons();
+  }
+
+  /** Lembranças da campanha. Usam sorteio próprio para não mudar o caso. */
+  private applyBoons(): void {
+    const { boons } = this.rules;
+    const rng = new Rng(this.seed ^ 0x2f0b4c47);
+    if (boons.includes('friend')) {
+      const friends = this.getAliveFaithfulNPCs().filter((n) => !this.isTaken(n.id));
+      const friend = rng.pick(friends);
+      this.allies.add(friend.id);
+      this.trustSystem.changeTrust(friend.id, 20);
+    }
+    if (boons.includes('memory')) for (const npc of rng.shuffle(this.roster).slice(0, 2)) this.notebook.addClaim(this.lastNight.claims[npc.id]);
+    if (boons.includes('bonds')) {
+      for (const r of this.relations) this.notebook.learnBond(r.a, r.b);
+      for (const npc of this.roster) this.trustSystem.changeTrust(npc.id, 8);
+    }
+  }
+
+  get actionsPerDay(): number {
+    return this.rules.actions + (this.rules.boons.includes('hour') ? 1 : 0);
+  }
+
+  /** Hóspede tomado pela casa: um corpo educado, sem opinião. */
+  isTaken(npcId: string): boolean {
+    return this.rules.taken.includes(npcId);
   }
 
   /** Quem age esta noite. Com o jogador Traidor, é sempre ele. */
@@ -89,10 +128,10 @@ export class RunState {
   /** Simula a noite com quem estava vivo ao anoitecer e espalha os rastros dela. */
   recordNight(night: number, culpritId: string, victimId: string | null): NightRecord {
     const record = simulateNight({
-      rng: this.rng, night, alive: this.aliveNPCs, traits: this.traits, culpritId, victimId, keeper: this.keeper,
+      rng: this.rng, night, alive: this.aliveNPCs, traits: this.traits, culpritId, victimId, keepers: this.keepers,
     });
     this.nights.push(record);
-    this.clueSystem.add(...generateNightClues(this.rng, record, this.traits));
+    this.clueSystem.add(...generateNightClues(this.rng, record, this.traits, this.rules.plants));
     return record;
   }
 
@@ -172,7 +211,7 @@ export class RunState {
 
   toJSON(): object {
     return {
-      v: 1, seed: this.seed, daily: this.daily, playerRole: this.playerRole, rng: this.rng.getState(),
+      v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, playerRole: this.playerRole, rng: this.rng.getState(),
       alive: this.aliveNPCs.map((n) => n.id), nights: this.nights, day: this.day, playerThreat: this.playerThreat,
       allies: [...this.allies], items: [...this.items], openedDoors: [...this.openedDoors], eventLog: this.eventLog,
       stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook },
@@ -183,7 +222,8 @@ export class RunState {
   static fromJSON(raw: string): RunState {
     const data = JSON.parse(raw);
     if (data.v !== 1) throw new Error('Versão de partida salva desconhecida');
-    const run = new RunState(data.playerRole, { seed: data.seed, daily: data.daily });
+    const run = new RunState(data.playerRole, { seed: data.seed, daily: data.daily, rules: data.rules, chapter: data.chapter });
+    run.allies.clear();
     Object.assign(run, { rng: new Rng(data.rng) });
     run.aliveNPCs = run.roster.filter((n) => data.alive.includes(n.id));
     run.nights = data.nights;

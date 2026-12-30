@@ -8,7 +8,10 @@ export function flash(scene: Phaser.Scene): void {
 
 /** Fecha a íris, troca de cena e abre na próxima. */
 export function fadeOutTo(scene: Phaser.Scene, nextKey: string, data?: object): void {
-  (scene.scene.get('TransitionScene') as TransitionScene).swap(() => scene.scene.start(nextKey, data));
+  (scene.scene.get('TransitionScene') as TransitionScene).swap(() => {
+    // Um segundo toque no mesmo botão chega depois que a cena já saiu
+    if (scene.scene.isActive()) scene.scene.start(nextKey, data);
+  });
 }
 
 /** Retorna as partículas criadas — cenas com câmera dupla precisam registrá-las. */

@@ -66,7 +66,7 @@ interface NightInput {
   traits: Record<string, Traits>;
   culpritId: string;
   victimId: string | null;
-  keeper: SecretKeeper | null;
+  keepers: SecretKeeper[];
 }
 
 /**
@@ -75,21 +75,20 @@ interface NightInput {
  * por isso sempre tem uma explicação verdadeira.
  */
 export function simulateNight(input: NightInput): NightRecord {
-  const { rng, night, alive, traits, culpritId, victimId, keeper } = input;
-  const keeperActive =
-    keeper !== null &&
-    keeper.npcId !== victimId &&
-    alive.some((n) => n.id === keeper.npcId) &&
-    (night === 0 || rng.chance(0.6));
-  const secret = keeperActive ? secretById(keeper.secretId) : null;
+  const { rng, night, alive, traits, culpritId, victimId, keepers } = input;
+  const active = keepers.filter((k) =>
+    k.npcId !== victimId && alive.some((n) => n.id === k.npcId) && (night === 0 || rng.chance(0.6)));
+  const hideouts = active.map((k) => secretById(k.secretId).room);
 
-  const rooms = rng.shuffle(NIGHT_ROOMS.filter((r) => r !== secret?.room));
+  const rooms = rng.shuffle(NIGHT_ROOMS.filter((r) => !hideouts.includes(r)));
   const crimeRoom = night === 0 ? 'office' : rooms.pop()!;
 
   const truth: Record<string, string> = {};
   if (culpritId !== 'player') truth[culpritId] = crimeRoom;
   if (victimId) truth[victimId] = crimeRoom;
-  if (keeperActive) truth[keeper.npcId] = secret!.room;
+  active.forEach((k, i) => {
+    truth[k.npcId] = hideouts[i];
+  });
 
   const others = rng.shuffle(alive.filter((n) => !(n.id in truth)).map((n) => n.id));
   const groups: Array<{ room: string; ids: string[] }> = [];
@@ -118,7 +117,7 @@ export function simulateNight(input: NightInput): NightRecord {
     return { npcId: id, night, room: emptyRoom(), with: [] };
   };
 
-  if (keeperActive) claims[keeper.npcId] = inventAlibi(keeper.npcId, 0.7);
+  for (const k of active) claims[k.npcId] = inventAlibi(k.npcId, 0.7);
 
   if (culpritId !== 'player') {
     const partner = alive.find((n) => n.role === 'traitor' && n.id !== culpritId);
@@ -179,17 +178,17 @@ export function reviseStory(
   rng: Rng,
   record: NightRecord,
   npc: NPCData,
-  keeper: SecretKeeper | null,
+  keepers: SecretKeeper[],
 ): { claim: Claim; verification: Verification } {
-  const honest = npc.role === 'faithful' && keeper?.npcId === npc.id;
+  const own = npc.role === 'faithful' ? keepers.find((k) => k.npcId === npc.id) : undefined;
   const occupied = new Set(Object.values(record.truth));
-  const free = SECRETS.filter((s) => !occupied.has(s.room) && s.id !== keeper?.secretId);
-  const secret = honest ? secretById(keeper.secretId) : rng.pick(free.length > 0 ? free : SECRETS);
+  const free = SECRETS.filter((s) => !occupied.has(s.room) && !keepers.some((k) => k.secretId === s.id));
+  const secret = own ? secretById(own.secretId) : rng.pick(free.length > 0 ? free : SECRETS);
   return {
     claim: { npcId: npc.id, night: record.night, room: secret.room, with: [], revised: true },
     verification: {
       id: `verify_${record.night}_${npc.id}`,
-      npcId: npc.id, night: record.night, secretId: secret.id, room: secret.room, holds: honest, done: false,
+      npcId: npc.id, night: record.night, secretId: secret.id, room: secret.room, holds: own !== undefined, done: false,
     },
   };
 }

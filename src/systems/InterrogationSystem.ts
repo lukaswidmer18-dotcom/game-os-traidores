@@ -63,6 +63,7 @@ export function conflictNote(run: RunState, npc: NPCData, before: number): strin
 }
 
 function askSighting(run: RunState, npc: NPCData): Answer {
+  if (run.isTaken(npc.id)) return hollowAnswer(npc);
   if (isClosed(run, npc)) return closedAnswer(npc);
   const sighting = run.lastNight.sightings[npc.id];
   run.trustSystem.changeTrust(npc.id, 1);
@@ -76,6 +77,7 @@ export function sightingText(trait: TraitFact): string {
 }
 
 function askOpinion(run: RunState, npc: NPCData): Answer {
+  if (run.isTaken(npc.id)) return hollowAnswer(npc);
   if (isClosed(run, npc)) return closedAnswer(npc);
   const targetId = suspectOf(run, npc);
   run.trustSystem.changeTrust(npc.id, 5);
@@ -132,7 +134,7 @@ function confront(run: RunState, npc: NPCData): Answer {
     };
   }
 
-  const { claim: revised, verification } = reviseStory(run.rng, record, npc, run.keeper);
+  const { claim: revised, verification } = reviseStory(run.rng, record, npc, run.keepers);
   run.notebook.addClaim(revised);
   run.notebook.verifications.push(verification);
   if (npc.role === 'traitor') run.changeThreat(14);
@@ -144,6 +146,7 @@ function confront(run: RunState, npc: NPCData): Answer {
 }
 
 function proposeAlliance(run: RunState, npc: NPCData): Answer {
+  if (run.isTaken(npc.id)) return hollowAnswer(npc);
   if (run.trustSystem.getTrust(npc.id) < ALLIANCE_TRUST) {
     run.trustSystem.changeTrust(npc.id, -2);
     return {
@@ -164,6 +167,14 @@ function proposeAlliance(run: RunState, npc: NPCData): Answer {
 
 function isClosed(run: RunState, npc: NPCData): boolean {
   return run.trustSystem.getTrust(npc.id) < CLOSED_TRUST;
+}
+
+/** Quem a casa tomou responde como um eco. */
+function hollowAnswer(npc: NPCData): Answer {
+  return {
+    text: `"A noite está agradável." ${npc.name} sorri para um ponto atrás de você. "A noite está agradável."`,
+    note: `A casa ficou com ${npc.name}. Só lhe resta dizer onde estava.`, free: true,
+  };
 }
 
 function closedAnswer(npc: NPCData): Answer {

@@ -241,7 +241,7 @@ export const safe: Shot = {
     scene.tweens.add({ targets: dial, angle: 40, delay: 2250, duration: 480, ease: 'Back.easeOut' });
     for (const t of [1500, 1700, 1900, 2250, 2450]) after(scene, t, () => audio.click());
     after(scene, 2950, () => {
-      audio.creak();
+      audio.creak(true);
       dial.setVisible(false);
       scene.tweens.add({ targets: door, scaleX: 0.35, duration: 1300, ease: 'Cubic.easeInOut' });
       scene.tweens.add({ targets: light, alpha: 0.5, duration: 1500 });
@@ -311,7 +311,7 @@ export function murder(saved: boolean): Shot {
           scene.tweens.add({ targets: shadow, x: -420, delay: 800, duration: 620, ease: 'Cubic.easeIn' });
         } else {
           const dark = scene.add.rectangle(0, 0, W, H, 0x020106, 0).setOrigin(0);
-          scene.tweens.add({ targets: candle, alpha: 0, delay: 950, duration: 90 });
+          scene.tweens.add({ targets: candle, alpha: 0, delay: 950, duration: 90, onStart: () => audio.snuff() });
           scene.tweens.add({ targets: dark, fillAlpha: 1, delay: 980, duration: 260, onStart: () => audio.stinger('death') });
         }
       });
@@ -357,7 +357,7 @@ export function exile(npcId: string, caption: string): Shot {
         delay: 230, loop: true,
         callback: () => {
           walker.setTexture(charKey(npcId, 'up', [1, 0, 2, 0][step++ % 4]));
-          if (step % 2) audio.footstep();
+          if (step % 2) audio.footstep('marble');
         },
       });
       drift(scene, walker, { y: 392, scale: 3.1 }, 2900, 'Linear');
@@ -371,7 +371,7 @@ export function exile(npcId: string, caption: string): Shot {
         scene.tweens.add({
           targets: doors, scaleX: PIXEL, duration: 760, delay: 180, ease: 'Cubic.easeIn',
           onComplete: () => {
-            audio.knock(0);
+            audio.slam();
             scene.cameras.main.shake(180, 0.006);
           },
         });
@@ -447,7 +447,7 @@ export function fall(caption: string): Shot {
       order.forEach((w, i) => after(scene, 700 + i * 330, () => {
         scene.tweens.killTweensOf(windows[w]);
         windows[w].setFillStyle(0x0c0818).setAlpha(1);
-        audio.knock(-3);
+        audio.snuff();
       }));
       after(scene, 4100, () => {
         audio.stinger('death');

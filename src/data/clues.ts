@@ -2,6 +2,7 @@ import { Rng } from '../core/rng';
 import { nameOf, NPCData } from './npcs';
 import { inRoom, NIGHT_ROOMS } from './rooms';
 import { TRAIT_KINDS, TraitFact, TraitKind, Traits } from './traits';
+import type { Rules } from '../systems/rules';
 import { falseTrait, NightRecord } from '../systems/CaseFile';
 
 export interface Clue {
@@ -46,7 +47,7 @@ const TRAIT_TEXT: Record<TraitKind, Record<string, string[]>> = {
 export const PLANTED_TELL = 'Está bem à vista, no centro do cômodo, como se quisesse ser encontrado.';
 
 /** Rastros de uma noite: um na cena, um no caminho e, às vezes, um falso. */
-export function generateNightClues(rng: Rng, record: NightRecord, traits: Record<string, Traits>): Clue[] {
+export function generateNightClues(rng: Rng, record: NightRecord, traits: Record<string, Traits>, plants: Rules['plants'] = 'sometimes'): Clue[] {
   const { night, crimeRoom, culpritId } = record;
   const culprit = traits[culpritId];
   const kinds = rng.shuffle(TRAIT_KINDS);
@@ -67,7 +68,8 @@ export function generateNightClues(rng: Rng, record: NightRecord, traits: Record
     make('scene', crimeRoom, { kind: kinds[0], value: culprit[kinds[0]] }, false),
     make('trail', trailRooms[0], { kind: kinds[1], value: culprit[kinds[1]] }, false),
   ];
-  if (night > 0 && rng.chance(0.4)) clues.push(make('plant', trailRooms[1], falseTrait(rng, culprit), true));
+  const plant = plants === 'always' || (plants === 'sometimes' && night > 0 && rng.chance(0.4));
+  if (plant) clues.push(make('plant', trailRooms[1], falseTrait(rng, culprit), true));
   return clues;
 }
 

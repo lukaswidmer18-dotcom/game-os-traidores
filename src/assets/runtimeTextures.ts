@@ -27,6 +27,15 @@ export function floorKey(roomId: string): string {
   return `floor-${FLOOR_BY_ROOM[roomId] ?? 'wood'}`;
 }
 
+const SURFACE: Record<Floor, 'wood' | 'stone' | 'marble' | 'carpet' | 'grass'> = {
+  marble: 'marble', kitchen: 'marble', wood: 'wood', darkwood: 'wood', carpet: 'carpet', stone: 'stone', grass: 'grass',
+};
+
+/** Como o piso soa sob os pés. */
+export function surfaceOf(roomId: string): 'wood' | 'stone' | 'marble' | 'carpet' | 'grass' {
+  return SURFACE[FLOOR_BY_ROOM[roomId] ?? 'wood'];
+}
+
 /** Ruído determinístico por pixel: textura sem costura nem variação entre partidas. */
 function grain(x: number, y: number): number {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;

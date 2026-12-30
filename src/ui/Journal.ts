@@ -6,6 +6,7 @@ import { bondLabel } from '../data/relations';
 import { roomShort } from '../data/rooms';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW } from '../design/constants';
+import { audio } from '../systems/AudioSystem';
 import { RunState } from '../systems/RunState';
 import { button, heading, label, panel } from './kit';
 
@@ -57,6 +58,7 @@ export class Journal {
       this.handlers.push(() => this.scene.input.keyboard!.off(`keydown-${key}`, handler));
     });
     this.render();
+    audio.page();
   }
 
   close(): void {
@@ -68,6 +70,7 @@ export class Journal {
   }
 
   private show(tab: JournalTab, page = 0): void {
+    audio.page();
     this.tab = tab;
     this.page = page;
     this.render();
@@ -118,13 +121,14 @@ export class Journal {
       const frame = this.put(scene.add.rectangle(X + 34, y + 20, 32, 38, 0x0c0712).setStrokeStyle(mark === 'none' ? 1 : 3, color));
       const face = this.put(scene.add.image(X + 34, y + 20, portraitKey(npc.id)).setScale(0.58));
       if (!alive) face.setTint(0x55505c);
+      else if (run.isTaken(npc.id)) face.setTint(0x7c86a8);
       frame.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
         book.cycleMark(npc.id);
         this.render();
       });
 
       this.put(label(scene, X + 60, y + 2, npc.name, { size: 17, fontStyle: 'bold', color: alive ? UI.text : '#7d7280' }));
-      const revealed = !alive ? this.fate(npc.id) : run.allies.has(npc.id) ? g(npc, 'Aliado', 'Aliada')
+      const revealed = !alive ? this.fate(npc.id) : run.isTaken(npc.id) ? g(npc, 'Tomado pela casa', 'Tomada pela casa') : run.allies.has(npc.id) ? g(npc, 'Aliado', 'Aliada')
         : mark === 'suspect' ? 'Suspeito para você'.replace('Suspeito', g(npc, 'Suspeito', 'Suspeita')) : mark === 'clear' ? 'Confiável para você' : '';
       const relation = book.bonds.includes(npc.id) ? run.relationOf(npc.id) : undefined;
       const status = revealed || (relation ? bondLabel(relation, npc.id) : '');

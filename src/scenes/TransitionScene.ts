@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { VIEW } from '../design/constants';
+import { audio } from '../systems/AudioSystem';
 import { useLogicalView } from '../ui/kit';
 
 const FULL = Math.hypot(VIEW.w, VIEW.h) / 2 + 10;
@@ -9,6 +10,8 @@ export class TransitionScene extends Phaser.Scene {
   private iris!: Phaser.GameObjects.Graphics;
   private hole = { r: 0 };
   private running = false;
+  /** Pedido que chegou com a íris ainda fechada; perdê-lo deixaria o jogo parado. */
+  private queued: (() => void) | null = null;
 
   constructor() {
     super({ key: 'TransitionScene', active: true });
@@ -21,8 +24,12 @@ export class TransitionScene extends Phaser.Scene {
   }
 
   swap(change: () => void): void {
-    if (this.running) return;
+    if (this.running) {
+      this.queued = change;
+      return;
+    }
     this.running = true;
+    audio.whoosh();
     this.tweens.killTweensOf(this.hole);
     this.tweens.add({
       targets: this.hole, r: 0, duration: 380, ease: 'Cubic.easeIn', onUpdate: () => this.draw(),
@@ -36,6 +43,12 @@ export class TransitionScene extends Phaser.Scene {
 
   private open(): void {
     this.running = false;
+    const { queued } = this;
+    this.queued = null;
+    if (queued) {
+      this.swap(queued);
+      return;
+    }
     this.tweens.add({ targets: this.hole, r: FULL, duration: 560, ease: 'Cubic.easeOut', onUpdate: () => this.draw(), onComplete: () => this.iris.clear() });
   }
 

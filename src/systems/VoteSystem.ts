@@ -51,6 +51,7 @@ function traitorVote(run: RunState, voter: NPCData, top: NPCData): string {
 
 function faithfulVote(run: RunState, voter: NPCData, playerVote: string): string {
   const candidates = candidatesFor(run, voter);
+  if (run.isTaken(voter.id)) return run.rng.pick(candidates);
   const canFollow = playerVote !== voter.id;
   if (canFollow && run.allies.has(voter.id)) return playerVote;
   if (canFollow && run.rng.chance(run.trustSystem.getTrust(voter.id) / 230)) return playerVote;

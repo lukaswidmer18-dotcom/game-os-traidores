@@ -18,6 +18,9 @@ export interface MoonBeam {
   roomId: string;
 }
 
+/** Sem velas, só lareira e fogão ainda dão luz. */
+const HEARTHS = new Set(['hall', 'kitchen']);
+
 const W = 200;
 const H = 140;
 const TINT = { fire: [255, 176, 92], room: [214, 180, 170], lantern: [255, 226, 178] } as const;
@@ -35,7 +38,7 @@ export class Lighting {
   private readonly glows: Record<keyof typeof TINT, HTMLCanvasElement>;
   private flash = 0;
 
-  constructor(scene: Phaser.Scene, private readonly lights: LightSource[], private readonly beams: MoonBeam[] = []) {
+  constructor(scene: Phaser.Scene, private readonly lights: LightSource[], private readonly beams: MoonBeam[] = [], private readonly dark = false) {
     if (scene.textures.exists('lightmap')) scene.textures.remove('lightmap');
     this.texture = scene.textures.createCanvas('lightmap', W, H)!;
     this.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
@@ -57,6 +60,7 @@ export class Lighting {
     const ctx = this.texture.context;
     const view = cam.worldView;
     const scale = W / view.width;
+    if (this.dark) progress = 1;
     const mix = (i: number) => Math.round(DUSK[i] + (NIGHT[i] - DUSK[i]) * progress + this.flash * 130);
     this.flash = this.flash < 0.03 ? 0 : this.flash * 0.9;
 
@@ -84,10 +88,11 @@ export class Lighting {
     };
 
     this.lights.forEach((light, i) => {
+      if (this.dark && light.color === 'fire' && !HEARTHS.has(light.roomId)) return;
       const room = ROOMS.find((candidate) => candidate.id === light.roomId);
       const occupied = room === here;
       const flicker = light.color === 'fire' ? 0.88 + 0.12 * Math.sin(time / 90 + i * 1.7) * Math.sin(time / 217 + i) : 1;
-      draw(light, light.strength * flicker * (occupied ? 1 : 0.42), room);
+      draw(light, light.strength * flicker * (occupied ? 1 : 0.42) * (this.dark && light.color === 'room' ? 0.25 : 1), room);
     });
     for (const beam of this.beams) {
       const x = (beam.x - view.x) * scale;

@@ -59,6 +59,7 @@ export function button(
   bg.on('pointerover', () => {
     if (!enabled) return;
     bg.setFillStyle(UI.buttonHover);
+    audio.hover();
     pulse(1.035);
   });
   bg.on('pointerout', () => {
@@ -121,7 +122,7 @@ export class Typewriter {
       callback: () => {
         shown += 2;
         this.target.setText(this.full.slice(0, shown));
-        if (voice && shown % 6 === 0) audio.voice(voice);
+        if (voice && shown % 4 === 0) audio.voice(voice);
         if (shown >= this.full.length) {
           this.timer = null;
           onDone?.();

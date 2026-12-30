@@ -135,6 +135,7 @@ export class CouncilScene extends Phaser.Scene {
     if (npc) {
       face = new LivePortrait(this, x, y, npc.id, 2.4).setDepth(2);
       parts.push(face);
+      if (this.run.isTaken(npc.id)) face.setTint(0x7c86a8);
       parts.push(label(this, x, y + 38, npc.name, { size: 15, fontStyle: 'bold', stroke: '#0a0508', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(2));
       const partner = this.run.isPlayerTraitor() && npc.role === 'traitor';
       const mark = this.run.notebook.markOf(id);
@@ -341,6 +342,7 @@ export class CouncilScene extends Phaser.Scene {
         const seat = this.seats.get(ballot.targetId)!;
         this.styleSeats(ballot.voterId, ballot.targetId);
         audio.knock(i);
+        audio.setTension(0.4 + (i / result.ballots.length) * 0.6);
         tally.setText(ballot.voterId === 'player'
           ? `Você votou em ${nameOf(ballot.targetId)}.`
           : `${nameOf(ballot.voterId)} votou em ${ballot.targetId === 'player' ? 'você' : nameOf(ballot.targetId)}.`);

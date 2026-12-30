@@ -33,7 +33,8 @@ function chooseVictim(run: RunState): NPCData {
 /** Risco de morrer fora do quarto. A primeira noite nunca mata: ninguém perde sem ter jogado. */
 export function nightRisk(run: RunState, kind: NightAction['kind']): number {
   if (kind === 'lock' || kind === 'kill' || run.day === 1) return 0;
-  return Math.min(0.4, (run.playerThreat / 100) * (kind === 'watch' ? 0.6 : 0.45));
+  const light = kind === 'watch' && run.rules.boons.includes('candle') ? 0.5 : 1;
+  return Math.min(0.4, (run.playerThreat / 100) * (kind === 'watch' ? 0.6 : 0.45)) * light;
 }
 
 export function resolveNight(run: RunState, action: NightAction): NightResult {
@@ -66,7 +67,7 @@ export function resolveNight(run: RunState, action: NightAction): NightResult {
       `${target.name} está ${g(target, 'vivo', 'viva')}. ${seeCulprit(run, record.night, culpritId)}`;
   } else if (action.kind === 'watch') {
     run.changeThreat(6);
-    message = run.rng.chance(0.6)
+    message = run.rng.chance(run.rules.boons.includes('candle') ? 0.85 : 0.6)
       ? `Um vulto cruza o corredor. ${seeCulprit(run, record.night, culpritId)} ${gone}`
       : `A vigília foi longa, fria e inútil. ${gone}`;
   } else if (action.kind === 'guard') {

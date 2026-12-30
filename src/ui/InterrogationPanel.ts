@@ -102,6 +102,7 @@ export class InterrogationPanel {
       this.portrait.setMood('sad');
       return GRIEF[relation.bond].replace('{nome}', nameOf(other));
     }
+    if (run.isTaken(npc.id)) return '... A noite está agradável.';
     return GREETINGS[npc.id][run.day - 1];
   }
 
@@ -163,6 +164,11 @@ export class InterrogationPanel {
     const suspicion = this.run.trustSystem.getSuspicion(npc.id);
     const feeling = trust >= 60 ? 'Confia em você' : trust >= 24 ? 'Ainda avalia você' : 'Não confia em você';
     const group = suspicion >= 50 ? 'malvisto pelo grupo' : suspicion >= 28 ? 'sob observação' : 'bem-visto pelo grupo';
+    if (this.run.isTaken(npc.id)) {
+      this.mood.setText(g(npc, 'Tomado pela casa', 'Tomada pela casa'));
+      this.portrait.setTint(0x8490b4);
+      return;
+    }
     const partner = this.run.isPlayerTraitor() && npc.role === 'traitor';
     this.mood.setText(partner ? `Cúmplice de ${nameOf('player').toLowerCase()}` : `${feeling}, ${g(npc, group, group.replace('visto', 'vista'))}`);
   }

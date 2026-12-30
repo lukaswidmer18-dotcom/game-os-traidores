@@ -1,12 +1,14 @@
 import Phaser from 'phaser';
 import { ensureCharacterArt } from '../assets/characterArt';
 import { ensurePortraits } from '../assets/portraits';
-import { ensureRuntimeTextures, TEXTURE_KEYS } from '../assets/runtimeTextures';
+import { ensureRuntimeTextures, surfaceOf, TEXTURE_KEYS } from '../assets/runtimeTextures';
+import { LAYOUT, RUGS } from '../data/layout';
 import { ensureFurniture, furnitureKey } from '../assets/furnitureArt';
 import { g as inflect, nameOf, NPCData } from '../data/npcs';
 import { inRoom } from '../data/rooms';
 import { BOND_EVENT } from '../data/relations';
 import { generateSpontaneousEvent } from '../data/spontaneousEvents';
+import { CHAPTERS } from '../data/campaign';
 import { STORY_DAYS } from '../data/storyDays';
 import {
   buildRoomGraph, CLUE_POSITIONS, DOOR_SIZE, GATED_DOORS, GatedDoor, getGatedDoorCenter, getNPCSpawnPosition,
@@ -17,10 +19,10 @@ import { burst, fadeOutTo } from '../design/effects';
 import { Lighting, roomAt } from '../design/Lighting';
 import { NPC } from '../entities/NPC';
 import { Player } from '../entities/Player';
-import { audio } from '../systems/AudioSystem';
+import { audio, Emitter } from '../systems/AudioSystem';
 import { CutscenePlayer, CutsceneStep } from '../systems/CutscenePlayer';
 import { Answer, ask, QuestionId, verifyStory } from '../systems/InterrogationSystem';
-import { ACTIONS_PER_DAY, getRun, RunState } from '../systems/RunState';
+import { getRun, RunState } from '../systems/RunState';
 import { saveRun } from '../systems/SaveSystem';
 import { DialogueBox } from '../ui/DialogueBox';
 import { HUD } from '../ui/HUD';
@@ -28,6 +30,7 @@ import { InterrogationPanel } from '../ui/InterrogationPanel';
 import { Journal, JournalTab } from '../ui/Journal';
 import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
 import { showClash } from '../ui/clash';
+import { SoundPanel } from '../ui/SoundPanel';
 import { TouchControls } from '../ui/TouchControls';
 import { DoorLeaves } from '../world/DoorLeaves';
 import { NavGrid } from '../world/nav';
@@ -58,6 +61,7 @@ export class ExplorationScene extends Phaser.Scene {
   private doors!: DoorLeaves;
   private weather!: Weather;
   private lastPuff = 0;
+  private lastHeard = 0;
   private veils: Phaser.GameObjects.Rectangle[] = [];
   private npcs: NPC[] = [];
   private spots: Spot[] = [];
@@ -70,6 +74,7 @@ export class ExplorationScene extends Phaser.Scene {
   private journal!: Journal;
   private conversation!: InterrogationPanel;
   private cutscene!: CutscenePlayer;
+  private soundPanel!: SoundPanel;
   private uiCamera!: Phaser.Cameras.Scene2D.Camera;
 
   private nearNPC: NPC | null = null;
@@ -125,9 +130,9 @@ export class ExplorationScene extends Phaser.Scene {
     this.drawCrimeScene();
     const world = [...this.children.list];
 
-    this.lighting = new Lighting(this, this.map.lights, this.map.beams);
+    this.lighting = new Lighting(this, this.map.lights, this.map.beams, this.run.rules.dark);
     vignette(this).setDepth(-40);
-    this.hud = new HUD(this, () => this.toggleJournal('board'));
+    this.hud = new HUD(this, () => this.toggleJournal('board'), () => !this.leaving && !this.cutscene.active && this.soundPanel.toggle());
     this.touch = new TouchControls(this, () => this.pressAction());
     this.dialogueBox = new DialogueBox(this, VIEW.w, VIEW.h);
     const claimUI = (objs: Phaser.GameObjects.GameObject[]) => this.claimUI(objs);
@@ -142,6 +147,7 @@ export class ExplorationScene extends Phaser.Scene {
       },
     }, claimUI);
     this.cutscene = new CutscenePlayer(this, claimUI);
+    this.soundPanel = new SoundPanel(this, claimUI);
 
     this.setupCameras(world);
     this.setupInput();
@@ -184,12 +190,13 @@ export class ExplorationScene extends Phaser.Scene {
       cam.centerOn(this.player.x, this.player.y);
       cam.startFollow(this.player.sprite, true, 0.12, 0.12);
       audio.startAmbient('day');
+      this.placeSounds();
       this.showBanner();
       const story = STORY_DAYS[this.run.day - 1];
       const partner = this.run.isPlayerTraitor() ? this.run.getAliveTraitorNPCs()[0] : undefined;
       this.dialogueBox.show(
         this.run.isPlayerTraitor() ? 'Voz interior' : 'O que se sabe',
-        (this.run.isPlayerTraitor() ? story.traitor : story.investigator) +
+        (this.run.day === 1 && this.run.chapter !== null ? CHAPTERS[this.run.chapter].opening : this.run.isPlayerTraitor() ? story.traitor : story.investigator) +
           (partner && this.run.day === 1 ? ` ${partner.name} é ${inflect(partner, 'seu cúmplice', 'sua cúmplice')}.` : ''),
       );
     };
@@ -223,7 +230,7 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private showBanner(): void {
-    const banner = heading(this, VIEW.w / 2, VIEW.h * 0.3, STORY_DAYS[this.run.day - 1].title, 40).setOrigin(0.5).setDepth(15).setAlpha(0);
+    const banner = heading(this, VIEW.w / 2, VIEW.h * 0.3, this.run.day === 1 && this.run.chapter !== null ? CHAPTERS[this.run.chapter].title : STORY_DAYS[this.run.day - 1].title, 40).setOrigin(0.5).setDepth(15).setAlpha(0);
     this.claimUI(banner);
     this.tweens.add({ targets: banner, alpha: 1, duration: 450, hold: 1700, yoyo: true, onComplete: () => banner.destroy() });
   }
@@ -305,6 +312,7 @@ export class ExplorationScene extends Phaser.Scene {
       const npc = new NPC(this, pos.x, pos.y, data, (from, to) => this.nav.path(from, to));
       const room = ROOMS.find((r) => r.id === data.startRoom)!;
       npc.roomId = room.id;
+      if (this.run.isTaken(data.id)) npc.sprite.setTint(0x7c86a8);
       npc.startWander(room);
       this.npcs.push(npc);
     }
@@ -322,7 +330,8 @@ export class ExplorationScene extends Phaser.Scene {
     const glint = this.add.star(x + 6, y - 7, 4, 1, 4, 0xffffff).setDepth(5.95).setScale(0);
     this.tweens.add({ targets: glint, scale: 1, angle: 90, duration: 260, yoyo: true, repeat: -1, repeatDelay: 1500 + Math.random() * 900 });
     const light = { x, y, radius: 34, color: 'fire' as const, strength: 0.75, roomId: roomAt(x, y)?.id ?? '' };
-    this.map.lights.push(light);
+    // Na casa às escuras a pista não ilumina nada: é preciso chegar perto
+    if (!this.run.rules.dark) this.map.lights.push(light);
     this.claimWorld([marker, halo, glint]);
     this.spots.push({ id, x, y, hint, range: 30, parts: [marker, halo, glint], use });
   }
@@ -452,7 +461,7 @@ export class ExplorationScene extends Phaser.Scene {
     const { x, y } = getGatedDoorCenter(door);
     this.claimWorld(burst(this, x, y, SPECTACLE.burstCount, 0xd8b868));
     this.cameras.main.shake(180, 0.0035);
-    audio.creak();
+    audio.creak(true);
     audio.stinger('discovery');
     this.run.logEvent(door.openText);
     this.dialogueBox.show('Descoberta', door.openText);
@@ -483,7 +492,8 @@ export class ExplorationScene extends Phaser.Scene {
     keys.on('keydown-TAB', () => this.goToCouncil());
     keys.on('keydown-M', () => this.toast(audio.toggleMuted() ? 'Som desligado. M liga de novo.' : 'Som ligado.'));
     keys.on('keydown-ESC', () => {
-      if (this.conversation.isVisible()) this.conversation.close();
+      if (this.soundPanel.isVisible()) this.soundPanel.close();
+      else if (this.conversation.isVisible()) this.conversation.close();
       else if (this.journal.isVisible()) this.journal.close();
       else if (this.dialogueBox.isVisible()) this.dialogueBox.hide();
     });
@@ -493,7 +503,7 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private busy(): boolean {
-    return this.leaving || this.cutscene.active || this.dialogueBox.isVisible() || this.journal.isVisible() || this.conversation.isVisible();
+    return this.leaving || this.cutscene.active || this.dialogueBox.isVisible() || this.journal.isVisible() || this.conversation.isVisible() || this.soundPanel.isVisible();
   }
 
   private toggleJournal(tab: JournalTab): void {
@@ -508,7 +518,7 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private pressAction(): void {
-    if (this.leaving || this.cutscene.active || this.journal.isVisible()) return;
+    if (this.leaving || this.cutscene.active || this.journal.isVisible() || this.soundPanel.isVisible()) return;
     if (this.dialogueBox.isVisible()) {
       this.dialogueBox.hide();
       return;
@@ -536,10 +546,12 @@ export class ExplorationScene extends Phaser.Scene {
   // --- Loop ---
 
   update(time: number, delta: number): void {
-    const target = this.actionsUsed / ACTIONS_PER_DAY;
+    const target = this.actionsUsed / this.run.actionsPerDay;
     this.dayProgress += (target - this.dayProgress) * Math.min(1, delta / 1500);
     this.lighting.update(this.cameras.main, this.player, this.dayProgress, time);
 
+    audio.listen(this.player.x, this.player.y, roomAt(this.player.x, this.player.y)?.id ?? '');
+    if (!this.cutscene.active) this.hearSteps(time);
     this.doors.update(this.player, this.npcs);
     this.weather.update(this.cameras.main.worldView);
 
@@ -550,11 +562,40 @@ export class ExplorationScene extends Phaser.Scene {
     }
     this.player.update(delta, this.touch.stick);
     if (this.player.body.velocity.lengthSq() > 0) {
-      audio.footstep();
+      audio.footstep(this.surfaceAt(this.player.x, this.player.y), this.player.running);
       if (this.player.running && time - this.lastPuff > 130) this.puff(time);
     }
     this.lookAround();
-    this.hud.drawDots(this.player, this.npcs.map((n) => ({ x: n.x, y: n.y, color: n.data.color })));
+    this.hud.drawDots(this.player, this.run.rules.dark ? [] : this.npcs.map((n) => ({ x: n.x, y: n.y, color: n.data.color })));
+  }
+
+  /** Tapete por cima do piso abafa o passo. */
+  private surfaceAt(x: number, y: number): ReturnType<typeof surfaceOf> {
+    const room = roomAt(x, y);
+    if (!room) return 'wood';
+    const rug = RUGS[room.id];
+    if (rug && Math.abs(x - room.x - rug.x) < rug.w / 2 && Math.abs(y + 12 - room.y - rug.y) < rug.h / 2) return 'carpet';
+    return surfaceOf(room.id);
+  }
+
+  private placeSounds(): void {
+    const loops: Record<string, Emitter['loop']> = { fireplace: 'fire', stove: 'fire', clock: 'clock', fountain: 'water' };
+    audio.setEmitters(ROOMS.flatMap((room) => (LAYOUT[room.id] ?? [])
+      .filter(([piece]) => loops[piece])
+      .map(([piece, x, y]) => ({ loop: loops[piece], x: room.x + x, y: room.y + y, roomId: room.id }))));
+  }
+
+  /** Ouvem-se os passos de quem anda no mesmo cômodo ou logo do outro lado da porta. */
+  private hearSteps(time: number): void {
+    if (time - this.lastHeard < 330) return;
+    this.lastHeard = time;
+    const here = roomAt(this.player.x, this.player.y);
+    for (const npc of this.npcs) {
+      const distance = Phaser.Math.Distance.Between(npc.x, npc.y, this.player.x, this.player.y);
+      if (!npc.traveling || distance > 170) continue;
+      const near = 1 - distance / 170;
+      audio.step(this.surfaceAt(npc.x, npc.y), near * (roomAt(npc.x, npc.y) === here ? 0.26 : 0.08), (npc.x - this.player.x) / 150);
+    }
   }
 
   private puff(time: number): void {
@@ -580,6 +621,9 @@ export class ExplorationScene extends Phaser.Scene {
       npc.setProximityVisible(npc === this.nearNPC);
       npc.setLit(roomAt(npc.x, npc.y) === here);
     }
+    if (this.run.rules.dark) {
+      for (const s of this.spots) for (const part of s.parts) (part as Phaser.GameObjects.Image).setVisible(distance(s) < 78);
+    }
     this.nearSpot = this.spots.find((s) => distance(s) < s.range) ?? null;
 
     const door = this.nearSpot || this.nearNPC ? null : this.nearbyDoor();
@@ -593,7 +637,7 @@ export class ExplorationScene extends Phaser.Scene {
   // --- Ações do dia ---
 
   private spendAction(): boolean {
-    if (this.actionsUsed >= ACTIONS_PER_DAY) {
+    if (this.actionsUsed >= this.run.actionsPerDay) {
       this.dialogueBox.show('O dia acabou', 'Todos se dirigem à Mesa do Conselho. Não há tempo para mais nada.');
       return false;
     }
@@ -603,7 +647,7 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private handleAsk(npc: NPCData, question: QuestionId): Answer {
-    if (this.actionsUsed >= ACTIONS_PER_DAY) return { text: `"Agora não. Já estão chamando para o Conselho."`, free: true };
+    if (this.actionsUsed >= this.run.actionsPerDay) return { text: `"Agora não. Já estão chamando para o Conselho."`, free: true };
     const pending = this.run.notebook.verifications.length;
     const conflicts = this.run.notebook.conflicts().length;
     const answer = ask(this.run, npc, question);
@@ -628,11 +672,12 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private refreshDay(): void {
-    const left = ACTIONS_PER_DAY - this.actionsUsed;
+    const left = this.run.actionsPerDay - this.actionsUsed;
     this.hud.setDay(this.run.day);
     this.hud.setClueCount(this.run.clueSystem.getCollected().length);
     this.hud.setThreat(this.run.playerThreat, this.run.isPlayerTraitor());
-    this.hud.setActions(left, ACTIONS_PER_DAY);
+    this.hud.setActions(left, this.run.actionsPerDay);
+    audio.setTension(1 - left / this.run.actionsPerDay);
     this.hud.drawRooms(this.run.openedDoors, this.run.lastNight.crimeRoom);
     this.hud.setGoal(this.goal(left));
     if (this.actionsUsed >= 3 && !this.councilOpen) {

@@ -10,7 +10,9 @@ import { nameOf } from '../src/data/npcs';
 import { confessionOf } from '../src/systems/confession';
 import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS } from '../src/data/world';
 import { NavGrid } from '../src/world/nav';
-import { play, winRate } from './bots';
+import { CHAPTERS } from '../src/data/campaign';
+import { chooseEnding, finishChapter, FINALE, newCampaign, rescue, startChapter, takeBoon } from '../src/systems/Campaign';
+import { chapterRate, play, winRate } from './bots';
 
 const SEEDS = Array.from({ length: 400 }, (_, i) => i + 1);
 const cases = () => SEEDS.map((seed) => new RunState('investigator', { seed }));
@@ -24,7 +26,7 @@ describe('o caso é justo', () => {
     for (const run of cases()) {
       const { claims, truth } = run.lastNight;
       for (const npc of run.roster) {
-        if (npc.role === 'faithful' && npc.id !== run.keeper!.npcId) expect(claims[npc.id].room).toBe(truth[npc.id]);
+        if (npc.role === 'faithful' && !run.keepers.some((k) => k.npcId === npc.id)) expect(claims[npc.id].room).toBe(truth[npc.id]);
       }
     }
   });
@@ -32,7 +34,7 @@ describe('o caso é justo', () => {
   it('toda contradição envolve ao menos um mentiroso', () => {
     for (const run of cases()) {
       const { claims } = run.lastNight;
-      const liar = (id: string) => run.npc(id)!.role === 'traitor' || id === run.keeper!.npcId;
+      const liar = (id: string) => run.npc(id)!.role === 'traitor' || run.keepers.some((k) => k.npcId === id);
       for (const c of findConflicts(Object.values(claims))) expect(liar(c.a) || liar(c.b)).toBe(true);
     }
   });
@@ -218,5 +220,57 @@ describe('laços entre hóspedes', () => {
     // 2 Traidores x 6/8 de chance de estar num laço = 1,5 por caso
     expect(withTraitor / SEEDS.length).toBeGreaterThan(1.35);
     expect(withTraitor / SEEDS.length).toBeLessThan(1.65);
+  });
+});
+
+describe('campanha', () => {
+  it('perder entrega um hóspede à casa e a história segue até o fim', () => {
+    let state = newCampaign();
+    for (let i = 0; i < FINALE; i++) {
+      state = finishChapter(state, startChapter(state, 100 + i), false);
+      expect(state.chapter).toBe(i + 1);
+      expect(new Set(state.taken).size).toBe(i + 1);
+    }
+    state = finishChapter(state, startChapter(state, 200), false);
+    expect(state.chapter).toBe(FINALE);
+    expect(state.results).toHaveLength(CHAPTERS.length);
+    expect(chooseEnding(state, 'truth').ending).toBeNull();
+  });
+
+  it('o mesmo caso não conta duas vezes', () => {
+    const state = newCampaign();
+    const run = startChapter(state, 7);
+    const once = finishChapter(state, run, true);
+    expect(finishChapter(once, run, true)).toEqual(once);
+  });
+
+  it('vencer oferece lembrança ou resgate, nunca os dois', () => {
+    let state = newCampaign();
+    state = finishChapter(state, startChapter(state, 1), false);
+    state = finishChapter(state, startChapter(state, 2), true);
+    expect(state.offer).toHaveLength(2);
+    const saved = rescue(state, state.taken[0]);
+    expect(saved.taken).toEqual([]);
+    expect(takeBoon(saved, state.offer![0])).toEqual(saved);
+    expect(takeBoon(state, state.offer![0]).boons).toEqual([state.offer![0]]);
+  });
+
+  it('cada capítulo aplica as próprias regras e sobrevive ao salvamento', () => {
+    for (let chapter = 0; chapter < CHAPTERS.length; chapter++) {
+      const run = startChapter({ ...newCampaign(), chapter, taken: ['rosa', 'davi'], boons: ['hour', 'friend', 'memory', 'bonds'] }, 40 + chapter);
+      const rules = CHAPTERS[chapter].rules;
+      expect(run.getAliveTraitorNPCs()).toHaveLength(rules.traitors ?? (run.isPlayerTraitor() ? 1 : 2));
+      expect(run.keepers).toHaveLength(rules.keepers ?? 1);
+      expect(run.actionsPerDay).toBe((rules.actions ?? 7) + 1);
+      expect(run.allies.size).toBe(1);
+      expect(run.isTaken([...run.allies][0])).toBe(false);
+      expect(JSON.stringify(RunState.fromJSON(JSON.stringify(run)))).toBe(JSON.stringify(run));
+    }
+  });
+
+  it('o primeiro capítulo é o mais ameno e nenhum é impossível, mesmo com três tomados', () => {
+    const rates = CHAPTERS.map((_, i) => chapterRate(i, [], 500));
+    for (const rate of rates.slice(1)) expect(rates[0]).toBeGreaterThan(rate);
+    for (let i = 0; i < CHAPTERS.length; i++) expect(chapterRate(i, ['helena', 'otto', 'rosa'], 500)).toBeGreaterThan(0.4);
   });
 });

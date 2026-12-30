@@ -1,8 +1,10 @@
+import type { CampaignState } from './Campaign';
 import { PlayerRole, RunState } from './RunState';
 
 /** Salva no início de cada dia. O navegador pode negar o armazenamento; o jogo segue sem ele. */
 const RUN_KEY = 'traidores.partida';
 const STATS_KEY = 'traidores.historico';
+const CAMPAIGN_KEY = 'traidores.campanha';
 
 export interface Career {
   played: number;
@@ -53,6 +55,25 @@ export function loadRun(): RunState | null {
     clearSavedRun();
     return null;
   }
+}
+
+let campaign: CampaignState | null = null;
+
+export function saveCampaign(state: CampaignState): void {
+  campaign = state;
+  write(CAMPAIGN_KEY, JSON.stringify(state));
+}
+
+/** Sem armazenamento, a campanha ainda vale enquanto a página estiver aberta. */
+export function loadCampaign(): CampaignState | null {
+  if (campaign) return campaign;
+  try {
+    const data = JSON.parse(read(CAMPAIGN_KEY) ?? 'null');
+    campaign = data && Array.isArray(data.results) && Array.isArray(data.taken) ? data : null;
+  } catch {
+    campaign = null;
+  }
+  return campaign;
 }
 
 export function loadCareer(role: PlayerRole): Career {

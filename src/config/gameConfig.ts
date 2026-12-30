@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { CampaignScene } from '../scenes/CampaignScene';
 import { CinematicScene } from '../scenes/CinematicScene';
 import { TransitionScene } from '../scenes/TransitionScene';
 import { VIEW } from '../design/constants';
@@ -25,5 +26,5 @@ export const GAME_CONFIG: Phaser.Types.Core.GameConfig = {
     default: 'arcade',
     arcade: { gravity: { x: 0, y: 0 }, debug: false },
   },
-  scene: [BootScene, ExplorationScene, CouncilScene, NightScene, GameOverScene, CinematicScene, TransitionScene],
+  scene: [BootScene, ExplorationScene, CouncilScene, NightScene, GameOverScene, CampaignScene, CinematicScene, TransitionScene],
 };

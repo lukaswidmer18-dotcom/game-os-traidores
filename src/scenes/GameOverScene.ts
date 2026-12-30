@@ -1,14 +1,16 @@
 import Phaser from 'phaser';
 import { ensurePortraits } from '../assets/portraits';
 import { MOTIVES } from '../data/motives';
-import { nameOf } from '../data/npcs';
+import { joinNames, nameOf } from '../data/npcs';
 import { inRoom } from '../data/rooms';
 import { UI, VIEW } from '../design/constants';
 import { defeatDrizzle, fadeOutTo, spawnDust, victoryRain } from '../design/effects';
 import { audio } from '../systems/AudioSystem';
 import { claimText } from '../systems/InterrogationSystem';
 import { getRun, RunState, startNewRun } from '../systems/RunState';
-import { clearSavedRun, recordResult } from '../systems/SaveSystem';
+import { CHAPTERS } from '../data/campaign';
+import { finishChapter, newCampaign } from '../systems/Campaign';
+import { clearSavedRun, loadCampaign, loadCareer, recordResult, saveCampaign } from '../systems/SaveSystem';
 import { LivePortrait } from '../ui/LivePortrait';
 import { button, heading, label, panel, useLogicalView, vignette } from '../ui/kit';
 
@@ -49,8 +51,10 @@ export class GameOverScene extends Phaser.Scene {
     ensurePortraits(this);
     useLogicalView(this.cameras.main);
     clearSavedRun();
-    const career = recordResult(run.playerRole, this.won);
-    audio.stopAmbient();
+    // A campanha tem o próprio placar
+    const career = run.chapter === null ? recordResult(run.playerRole, this.won) : loadCareer(run.playerRole);
+    if (run.chapter !== null) saveCampaign(finishChapter(loadCampaign() ?? newCampaign(), run, this.won));
+    audio.startAmbient(this.won ? 'dawn' : 'ruin');
     audio.stinger(this.won ? 'victory' : 'defeat');
 
     this.add.rectangle(0, 0, VIEW.w, VIEW.h, this.won ? 0x15121a : 0x1a0a10).setOrigin(0);
@@ -67,18 +71,22 @@ export class GameOverScene extends Phaser.Scene {
     this.drawCulprits(run);
     this.drawReconstruction(run);
 
-    label(this, 34, 494, `${run.daily ? 'Caso do Dia' : 'Caso'} nº ${run.seed}`, { size: 16, color: UI.gold, fontStyle: 'bold' });
-    label(this, 34, 514, `${career.won} de ${career.played} vencidas, sequência de ${career.streak}`, { size: 14, color: UI.dim });
+    label(this, 34, 494, `${run.chapter !== null ? `Capítulo ${run.chapter + 1}` : `${run.daily ? 'Caso do Dia' : 'Caso'} nº ${run.seed}`}`, { size: 16, color: UI.gold, fontStyle: 'bold' });
+    label(this, 34, 514, run.chapter !== null ? CHAPTERS[run.chapter].title : `${career.won} de ${career.played} vencidas, sequência de ${career.streak}`, { size: 14, color: UI.dim });
     const share = button(this, 372, 512, 190, 40, 'Copiar resultado', () => {
       const copied = () => (share.root.list[1] as Phaser.GameObjects.Text).setText('Copiado');
       navigator.clipboard?.writeText(shareText(run, this.won)).then(copied, () => {});
     }, { size: 16 });
     button(this, 541, 512, 134, 40, 'Início', () => fadeOutTo(this, 'BootScene'), { size: 16 });
     const again = () => {
+      if (run.chapter !== null) {
+        fadeOutTo(this, 'CampaignScene');
+        return;
+      }
       startNewRun(run.playerRole);
       fadeOutTo(this, 'GameScene');
     };
-    button(this, 696, 512, 160, 40, 'Novo caso', again, { size: 18, tone: 'gold' });
+    button(this, 696, 512, 160, 40, run.chapter === null ? 'Novo caso' : 'A história segue', again, { size: run.chapter === null ? 18 : 16, tone: 'gold' });
     this.input.keyboard!.once('keydown-ENTER', again);
   }
 
@@ -95,7 +103,7 @@ export class GameOverScene extends Phaser.Scene {
       label(this, 126, y + 66, MOTIVES[npc.id].title, { size: 13, color: UI.gold }).setOrigin(0.5, 0);
     });
     if (run.isPlayerTraitor()) label(this, 126, 346, 'e você.', { size: 20, color: UI.danger }).setOrigin(0.5, 0);
-    else label(this, 126, 444, `Segredo inocente: ${nameOf(run.keeper!.npcId)}`, { size: 14, color: UI.dim, align: 'center' }).setOrigin(0.5, 0);
+    else label(this, 126, 444, `Segredo inocente: ${joinNames(run.keepers.map((k) => k.npcId))}`, { size: 14, color: UI.dim, align: 'center' }).setOrigin(0.5, 0);
   }
 
   /** O que aconteceu de verdade, noite a noite, e onde estava a brecha. */

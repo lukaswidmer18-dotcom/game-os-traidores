@@ -3,7 +3,7 @@ import { BOND_DEFENSE, isHostile, partnerIn, TIE_DEFENSE } from '../data/relatio
 import { inRoom } from '../data/rooms';
 import { TRAIT_LABEL } from '../data/traits';
 import {
-  CRACK, DEFENDED, INTERRUPT, LAST_WORD, NO_PROOF_REPLY, PROOF_REPLIES, ProofKind, REPLICA, SIDE,
+  CRACK, DEFENDED, INTERRUPT, LAST_WORD, NO_PROOF_REPLY, PROOF_REPLIES, ProofKind, REPLICA, SIDE, SILENCE,
 } from '../data/council';
 import { findConflicts, reviseStory, secretById } from './CaseFile';
 import { suspectOf } from './InterrogationSystem';
@@ -317,6 +317,43 @@ export function answerDefense(run: RunState, npcId: string): Reply {
   return { speakerId: npcId, mood: 'smile', text: run.isTaken(npcId) ? 'A noite está agradável.' : run.rng.pick(DEFENDED) };
 }
 
+/** O jogador tem alguma prova que valha a pena mostrar? */
+export function hasProof(run: RunState): boolean {
+  return run.aliveNPCs.some((n) => evidenceAgainst(run, n.id).reduce((sum, e) => sum + e.weight, 0) >= 10);
+}
+
+/**
+ * O jogador não acusa, não defende e não vota: a mesa decide sem ele. Calar
+ * sem provas quase não custa; calar com provas, ou de novo, custa confiança.
+ * Em troca o Traidor da noite repara menos em você, e quem não suporta o
+ * silêncio fala de si. Nenhuma reação depende do papel de quem reage.
+ */
+export function keepSilent(run: RunState): Reply[] {
+  const again = run.notebook.councils.some((c) => c.silent);
+  const mood = again ? 'again' : hasProof(run) ? 'hiding' : 'honest';
+  const cost = { honest: -1, hiding: -5, again: -7 }[mood];
+  for (const n of run.aliveNPCs) run.trustSystem.changeTrust(n.id, cost);
+  if (run.isPlayerTraitor()) run.changeThreat(mood === 'honest' ? 4 : mood === 'hiding' ? 6 : 12);
+  else run.changeThreat(-8);
+
+  const free = run.rng.shuffle(run.aliveNPCs.filter((n) => !run.isTaken(n.id)));
+  if (free.length === 0) return [];
+  const replies: Reply[] = [{
+    speakerId: free[0].id, targetId: mood === 'honest' ? undefined : 'player', mood: mood === 'honest' ? 'neutral' : 'angry', text: run.rng.pick(SILENCE[mood]),
+    note: mood === 'honest' ? undefined : 'A mesa confia um pouco menos em você.',
+  }];
+  const talker = free.slice(1).find((n) => run.lastNight.claims[n.id] && !run.notebook.claimOf(n.id, run.lastNight.night));
+  if (talker && run.rng.chance(0.6)) {
+    const claim = run.lastNight.claims[talker.id];
+    run.notebook.addClaim(claim);
+    replies.push({
+      speakerId: talker.id, mood: 'nervous', note: `Álibi de ${talker.name} no Livro.`,
+      text: run.rng.pick(SILENCE.fills).replace('{onde}', inRoom(claim.room)).replace('{com}', claim.with.length > 0 ? `com ${joinNames(claim.with)}` : 'sem companhia'),
+    });
+  }
+  return replies;
+}
+
 /** O nome mais citado fala antes de os votos se abrirem. Pode salvar um voto apertado. */
 export function lastWord(run: RunState, npcId: string): Reply | null {
   if (npcId === 'player' || run.isTaken(npcId)) return null;
@@ -325,7 +362,8 @@ export function lastWord(run: RunState, npcId: string): Reply | null {
 }
 
 /** Depois da revelação, quem acertou ganha crédito e quem errou perde. */
-export function settleVote(run: RunState, playerVote: string, eliminatedId: string): void {
+export function settleVote(run: RunState, playerVote: string | null, eliminatedId: string): void {
+  if (playerVote === null) return;
   const right = run.npc(playerVote)?.role === 'traitor';
   if (right) run.stats.rightVotes++;
   else run.stats.wrongVotes++;

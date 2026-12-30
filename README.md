@@ -113,6 +113,10 @@ Regras em `src/systems/NightSystem.ts` (`planNight`, `finishNight`), cena em `sr
 
 Quem você salvou ou defendeu fica devendo, e volta com uma informação. Quem você acusou, encurralou ou ajudou a condenar guarda mágoa: não acompanha o seu voto, desfaz a aliança e fala contra você no Conselho, até ouvir "Errei com você." Está tudo em `src/systems/Memory.ts` e aparece na aba de laços do Livro.
 
+### Calar também é jogar
+
+No Conselho dá para ficar em silêncio: sem palavra e sem voto, a mesa decide sozinha. Sem provas no Livro, quase não custa. Com provas, o jogo avisa antes, e a mesa confia menos em você. Repetir pega mal. Em troca, você chama menos atenção à noite, e às vezes alguém não aguenta o silêncio e conta onde estava. Também dá para falar e depois não votar. Toque em "Você" na mesa para voltar às opções.
+
 ### Investigação de perto
 
 - **A cena do crime.** Uma vez por dia, uma ação: três coisas para olhar, tempo para uma. O texto descreve, e a conclusão é sua. Se você ler errado, o erro vai para o Livro.

@@ -83,14 +83,14 @@ export class Table {
     return Object.fromEntries(this.run.aliveNPCs.map((n) => [n.id, this.leaning(n.id)]));
   }
 
-  /** Votos de verdade. Aliado Fiel acompanha o jogador; os outros, conforme a confiança. */
-  vote(playerVote: string): VoteResult {
+  /** Votos de verdade. Nulo: o jogador não votou, e ninguém o acompanha. Aliado Fiel acompanha o jogador; os outros, conforme a confiança. */
+  vote(playerVote: string | null): VoteResult {
     const { run } = this;
-    const ballots: Ballot[] = [{ voterId: 'player', targetId: playerVote }];
+    const ballots: Ballot[] = playerVote === null ? [] : [{ voterId: 'player', targetId: playerVote }];
     for (const id of this.order) {
       const voter = run.npc(id)!;
       const said = this.leaning(id);
-      const follows = voter.role === 'faithful' && !run.isTaken(id) && playerVote !== id
+      const follows = playerVote !== null && voter.role === 'faithful' && !run.isTaken(id) && playerVote !== id
         // Quem guarda mágoa não acompanha
         && feels(run, id) !== 'hurt' && (run.allies.has(id) || this.tempers[id].follow < run.trustSystem.getTrust(id) / 230);
       const targetId = follows ? playerVote : this.mind(voter);
@@ -106,6 +106,6 @@ export class Table {
   }
 }
 
-export function computeVotes(run: RunState, playerVote: string, table = new Table(run)): VoteResult {
+export function computeVotes(run: RunState, playerVote: string | null, table = new Table(run)): VoteResult {
   return table.vote(playerVote);
 }

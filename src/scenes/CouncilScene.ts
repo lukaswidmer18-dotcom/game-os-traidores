@@ -9,8 +9,8 @@ import { endingFilm, exileFilm } from '../cinematics/films';
 import { playFilm } from './CinematicScene';
 import { audio } from '../systems/AudioSystem';
 import {
-  accuse, alibiOptions, answerDefense, answerNoProof, declareAlibi, defend, Evidence, evidenceAgainst, exposeLooseEvidence, interrupt, interruptions, INTERRUPTIONS,
-  lastWord, presentProof, PROOFS, replica, Reply, runDebate, settleVote, Speech, takeMemory, takeSides,
+  accuse, alibiOptions, answerDefense, answerNoProof, declareAlibi, defend, Evidence, evidenceAgainst, exposeLooseEvidence, hasProof, interrupt, interruptions, INTERRUPTIONS,
+  keepSilent, lastWord, presentProof, PROOFS, replica, Reply, runDebate, settleVote, Speech, takeMemory, takeSides,
 } from '../systems/CouncilSystem';
 import { councilNote } from '../systems/Guide';
 import { notesFor } from '../systems/SaveSystem';
@@ -55,6 +55,7 @@ export class CouncilScene extends Phaser.Scene {
   private speaker = '';
   private spoke = false;
   private voting = false;
+  private silent = false;
   private table!: Table;
   /** Em quem cada um pensava em votar na última olhada. */
   private minds: Record<string, string | null> = {};
@@ -78,7 +79,7 @@ export class CouncilScene extends Phaser.Scene {
     this.typewriter = null;
     this.selected = null;
     this.spoke = false;
-    this.voting = false;
+    this.voting = this.silent = false;
     this.minds = {};
     this.tokens.clear();
     this.words = INTERRUPTIONS;
@@ -179,12 +180,15 @@ export class CouncilScene extends Phaser.Scene {
       frame.on('pointerdown', () => this.canPick() && this.select(id));
     } else {
       parts.push(label(this, x, y, 'Você', { size: 16, fontStyle: 'bold', color: UI.gold }).setOrigin(0.5).setDepth(2));
+      // A própria cadeira volta à visão geral da mesa
+      frame.setInteractive({ useHandCursor: true });
+      frame.on('pointerdown', () => this.canPick() && this.select(''));
     }
     this.seats.set(id, { id, x, y, frame, parts: parts as Seat['parts'], votes: 0, face });
   }
 
   private canPick(): boolean {
-    return this.selected !== null && !this.voting && !this.journal.isVisible();
+    return this.selected !== null && this.next === null && !this.voting && !this.journal.isVisible();
   }
 
   private styleSeats(speaker?: string, target?: string): void {
@@ -412,8 +416,14 @@ export class CouncilScene extends Phaser.Scene {
     this.styleSeats();
     this.slip?.show(councilNote(this.run, Boolean(this.selected)));
     if (!this.selected) {
+      const empty = !hasProof(this.run);
       this.put(heading(this, DOCK.x + 20, DOCK.y + 10, this.run.isPlayerTraitor() ? 'Quem vai cair no seu lugar?' : 'A mesa espera por você', 22));
-      this.put(label(this, DOCK.x + 20, DOCK.y + 46, 'Escolha uma pessoa para ver as provas que você tem contra ela. O retrato pequeno ao lado de cada cadeira mostra em quem aquela pessoa pensa em votar agora, e uma boa prova muda isso.', { size: 17, wrap: DOCK.w - 40 }));
+      this.put(label(this, DOCK.x + 20, DOCK.y + 46, empty
+        ? 'Seu Livro não sustenta uma acusação contra ninguém. Escolha uma pessoa para acusar ou defender mesmo assim, ou deixe a mesa decidir sem você.'
+        : 'Escolha uma pessoa para ver as provas que você tem contra ela. O retrato pequeno ao lado de cada cadeira mostra em quem aquela pessoa pensa em votar agora, e uma boa prova muda isso.', { size: 17, wrap: DOCK.w - 250 }));
+      const used = this.spoke || this.case !== null;
+      this.put(button(this, DOCK.x + DOCK.w - 104, DOCK.y + 62, 176, 38, used ? 'Não votar' : 'Ficar em silêncio', () => this.weighSilence(), { size: 16, tone: empty && !used ? 'gold' : undefined }).root);
+      this.put(label(this, DOCK.x + DOCK.w - 104, DOCK.y + 88, used ? 'A mesa decide sem você' : 'Sem palavra e sem voto', { size: 13, color: UI.dim }).setOrigin(0.5, 0));
       return;
     }
     const id = this.selected;
@@ -471,6 +481,40 @@ export class CouncilScene extends Phaser.Scene {
     this.hear(reply, () => (side ? this.hear(side, back) : back()), id);
   }
 
+  /** Calar com provas na mão é uma escolha cara: pergunta antes. Sem provas, vai direto. */
+  private weighSilence(): void {
+    if (this.voting) return;
+    if (this.spoke || this.case) {
+      this.callVote(null);
+      return;
+    }
+    if (!hasProof(this.run)) {
+      this.staySilent();
+      return;
+    }
+    this.clearDock();
+    this.put(heading(this, DOCK.x + 20, DOCK.y + 10, 'Você tem provas no Livro', 22));
+    this.put(label(this, DOCK.x + 20, DOCK.y + 46, 'Se ficar em silêncio, a mesa vota sem ouvir o que você descobriu, e vai reparar que você não disse nada.', { size: 17, wrap: DOCK.w - 250 }));
+    this.picks = [() => this.renderTurn(), () => this.staySilent()];
+    this.put(button(this, DOCK.x + DOCK.w - 104, DOCK.y + 40, 176, 36, 'Voltar', () => this.picks[0](), { size: 16, tone: 'gold' }).root);
+    this.put(button(this, DOCK.x + DOCK.w - 104, DOCK.y + 86, 176, 36, 'Calar assim mesmo', () => this.picks[1](), { size: 16 }).root);
+  }
+
+  private staySilent(): void {
+    this.spoke = this.silent = true;
+    this.selected = null;
+    this.slip?.show(null);
+    audio.setTension(0);
+    const replies = keepSilent(this.run);
+    const play = (i: number): void => {
+      if (i < replies.length) this.hear(replies[i], () => play(i + 1));
+      else this.callVote(null);
+    };
+    this.clearDock();
+    this.calm();
+    this.say('Voz interior', 'Você cruza as mãos sobre a mesa e espera. Alguém sempre fala primeiro.', undefined, () => play(0));
+  }
+
   private speakOut(act: () => string, answer: () => Reply): void {
     this.spoke = true;
     const line = act();
@@ -483,13 +527,14 @@ export class CouncilScene extends Phaser.Scene {
   }
 
   /** Antes das cédulas, o nome mais citado tem a última palavra. */
-  private callVote(id: string): void {
+  private callVote(id: string | null): void {
     if (this.voting) return;
-    const counts: Record<string, number> = { [id]: 1 };
+    this.selected = null;
+    const counts: Record<string, number> = id === null ? {} : { [id]: 1 };
     for (const target of Object.values(this.table.leanings())) if (target) counts[target] = (counts[target] ?? 0) + 1;
-    const leader = Object.keys(counts).reduce((a, b) => (counts[b] > counts[a] ? b : a));
+    const leader = Object.keys(counts).reduce<string | null>((a, b) => (a === null || counts[b] > counts[a] ? b : a), null);
     this.slip?.show(null);
-    const plea = lastWord(this.run, leader);
+    const plea = leader && lastWord(this.run, leader);
     if (plea) this.hear(plea, () => this.castVote(id));
     else this.castVote(id);
   }
@@ -501,7 +546,7 @@ export class CouncilScene extends Phaser.Scene {
 
   // --- Ato 4: revelação dos votos ---
 
-  private castVote(targetId: string): void {
+  private castVote(targetId: string | null): void {
     if (this.voting) return;
     this.voting = true;
     this.slip?.show(null);
@@ -553,10 +598,10 @@ export class CouncilScene extends Phaser.Scene {
     });
   }
 
-  private reveal(playerVote: string, result: VoteResult): void {
+  private reveal(playerVote: string | null, result: VoteResult): void {
     const id = result.eliminatedId;
     const npc = this.run.npc(id);
-    this.run.notebook.councils.push({ day: this.run.day, eliminatedId: id, ballots: result.ballots });
+    this.run.notebook.councils.push({ day: this.run.day, eliminatedId: id, ballots: result.ballots, ...(this.silent ? { silent: true } : {}) });
 
     const shade = this.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x050108, 0).setOrigin(0).setDepth(20).setInteractive();
     this.tweens.add({ targets: shade, fillAlpha: 0.9, duration: 500 });
@@ -600,6 +645,7 @@ export class CouncilScene extends Phaser.Scene {
       return traitor ? 'Você acaba de perder quem confirmava as suas mentiras.' : `${npc.name} caiu no seu lugar. Ninguém olhou para você.`;
     }
     const left = this.run.getAliveTraitorNPCs().length;
+    if (!traitor && this.silent) return `A mesa condenou ${g(npc, 'um inocente', 'uma inocente')}, e você assistiu em silêncio.`;
     if (!traitor) return `A mesa condenou ${g(npc, 'um inocente', 'uma inocente')}. Alguém nesta sala está sorrindo por dentro.`;
     if (left > 0) return 'Resta mais um. Reveja os votos no Livro: quem tentou proteger esta pessoa?';
     return this.run.rules.traitors === 1 ? 'Era o único. A mesa respira.' : 'Os dois Traidores caíram.';

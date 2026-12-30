@@ -111,7 +111,7 @@ export function explorationNote(run: RunState, at: GuideContext): Note | null {
 export function councilNote(run: RunState, picked: boolean): Note | null {
   if (run.day > 1) return null;
   return picked ? { id: 'vote', text: 'Uma boa prova muda o voto dos outros. Acusar sem provas vira contra você.', how: 'Mostre até três provas, uma por vez, e veja quem muda de ideia. Depois vote.' }
-    : { id: 'seat', text: 'Eu já errei nesta mesa. Olhe o que você tem antes de escolher um nome.', how: 'Toque num rosto para ver as provas. O retrato pequeno é o voto que a pessoa tem em mente.' };
+    : { id: 'seat', text: 'Eu já errei nesta mesa. Olhe o que você tem antes de escolher um nome.', how: 'Toque num rosto para ver as provas. Sem provas, você também pode ficar em silêncio.' };
 }
 
 export function nightNote(run: RunState): Note | null {

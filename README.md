@@ -117,6 +117,14 @@ Quem você salvou ou defendeu fica devendo, e volta com uma informação. Quem v
 
 No Conselho dá para ficar em silêncio: sem palavra e sem voto, a mesa decide sozinha. Sem provas no Livro, quase não custa. Com provas, o jogo avisa antes, e a mesa confia menos em você. Repetir pega mal. Em troca, você chama menos atenção à noite, e às vezes alguém não aguenta o silêncio e conta onde estava. Também dá para falar e depois não votar. Toque em "Você" na mesa para voltar às opções.
 
+### Salvar e continuar
+
+A partida se salva sozinha a cada poucos segundos e ao fechar a aba. **Continuar**, no menu, volta ao lugar exato: posição, ações, com quem já se falou, a mesa do Conselho com as opiniões de cada um, um voto já dado, a noite. Esc abre a pausa, com **Salvar e sair**. Caso avulso, Meias-Noites e Teatro têm cada um a própria gaveta. Só o passeio noturno recomeça do quarto. Tudo fica neste navegador (`src/systems/SaveSystem.ts`, `Bookmark.ts`).
+
+### Vozes
+
+Cada hóspede tem cerca de trinta falas próprias em `src/data/voices.ts`, e o jogo prefere as que você ainda não ouviu, mesmo entre partidas (`src/systems/Lines.ts`).
+
 ### Escutar às escondidas
 
 Quando duas pessoas se afastam para conversar, dá para ouvir as vozes do lado de onde elas vêm. De longe chegam palavras soltas; dentro do círculo dourado, as frases inteiras, mesmo através da parede; no vermelho, notam você. Com você por perto a conversa espera. No fim, o jogo mostra o que você descobriu e guarda tudo no Livro.

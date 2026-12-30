@@ -11,6 +11,8 @@ import { NPC } from '../entities/NPC';
 import { audio } from '../systems/AudioSystem';
 import { caughtListening, Chat, chatDue, drawChat, hauntOf, muffle, overhear, phaseOf } from '../systems/Household';
 import { RunState } from '../systems/RunState';
+import { fresh } from '../systems/Lines';
+import { VOICES } from '../data/voices';
 import { label } from '../ui/kit';
 import { NavGrid } from './nav';
 
@@ -38,6 +40,8 @@ interface Host {
   engaged(npc: NPC): boolean;
   /** O dia ainda está calmo demais para conversas (primeiros bilhetes). */
   quiet(): boolean;
+  /** Conversas que já houve hoje, numa partida retomada. */
+  chatsMade?: number;
   claimWorld<T extends Phaser.GameObjects.GameObject>(object: T): T;
   claimUI(object: Phaser.GameObjects.GameObject): void;
   toast(text: string): void;
@@ -60,10 +64,16 @@ export class HouseLife {
   private scrap = 0;
 
   constructor(private readonly scene: Phaser.Scene, private readonly run: RunState, private readonly npcs: NPC[], private readonly host: Host) {
+    this.chatsMade = host.chatsMade ?? 0;
     // Da interface: precisa aparecer mesmo num cômodo escuro
     this.ear = scene.add.graphics().setDepth(6.5);
     host.claimUI(this.ear);
     scene.time.addEvent({ delay: 900, loop: true, callback: () => this.direct() });
+  }
+
+  /** Quantas conversas contam como feitas. A que está no meio volta a acontecer. */
+  chatsDone(): number {
+    return this.talk ? this.chatsMade - 1 : this.chatsMade;
   }
 
   /** O que a pessoa está fazendo, se já chegou ao lugar dela. */
@@ -328,7 +338,8 @@ export class HouseLife {
       && !this.muttered.has(`${n.data.id}:${this.phase}`) && this.haunts.has(n.data.id) && this.atHaunt(n, this.haunts.get(n.data.id)!));
     if (!npc || this.bubble?.text.active) return;
     this.muttered.add(`${npc.data.id}:${this.phase}`);
-    this.say(npc, this.haunts.get(npc.data.id)!.mutter, 2400);
+    const { mutter } = this.haunts.get(npc.data.id)!;
+    this.say(npc, this.run.isTaken(npc.data.id) ? mutter : fresh(`${npc.data.id}:resmungo:${mutter}`, [mutter, ...VOICES[npc.data.id].mutter]), 2400);
   }
 
   /** A fala é da interface, não do mundo: continua legível num cômodo escuro. */

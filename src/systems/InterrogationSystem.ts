@@ -1,5 +1,8 @@
 import { g, joinNames, nameOf, NPCData } from '../data/npcs';
-import { ALIBI_LINES, NOTHING_SEEN, OPINION_LINES, SIGHTING_LINES } from '../data/dialogues';
+import { ALIBI_LINES, GREETINGS, NOTHING_SEEN, OPINION_LINES, SIGHTING_LINES } from '../data/dialogues';
+import { Rng } from '../core/rng';
+import { MORNING_AFTER, SIGHTING_MORE, SUSPECT_PLAYER, VOICES } from '../data/voices';
+import { fill, fresh } from './Lines';
 import { sagaBy } from '../data/sagas';
 import { Confidence, Reply } from '../data/confidences';
 import { HOSTILE_OPINION, isHostile, TIE_TALK } from '../data/relations';
@@ -26,6 +29,8 @@ export interface Answer {
   free?: boolean;
 }
 
+const bare = (quoted: string): string => quoted.replace(/^"|"$/g, '');
+
 export function claimText(claim: Claim): string {
   const company = claim.with.length > 0 ? `com ${joinNames(claim.with)}` : 'sem companhia';
   return `${inRoom(claim.room)}, ${company}`;
@@ -50,10 +55,10 @@ function askAlibi(run: RunState, npc: NPCData): Answer {
   const before = run.notebook.conflictsOf(npc.id).length;
   run.notebook.addClaim(claim);
   run.trustSystem.changeTrust(npc.id, 2);
+  const company = claim.with.length > 0;
   const [alone, together] = ALIBI_LINES[npc.id];
-  const text = (claim.with.length > 0 ? together : alone)
-    .replace('{onde}', inRoom(claim.room))
-    .replace('{com}', joinNames(claim.with));
+  const line = company ? fresh(`${npc.id}:junto`, [bare(together), ...VOICES[npc.id].together]) : fresh(`${npc.id}:só`, [bare(alone), ...VOICES[npc.id].alone]);
+  const text = `"${fill(line, { onde: inRoom(claim.room), com: joinNames(claim.with) })}"`;
   return { text, note: conflictNote(run, npc, before) };
 }
 
@@ -73,13 +78,17 @@ function askSighting(run: RunState, npc: NPCData): Answer {
   if (isClosed(run, npc)) return closedAnswer(npc);
   const sighting = run.lastNight.sightings[npc.id];
   run.trustSystem.changeTrust(npc.id, 1);
-  if (!sighting) return { text: NOTHING_SEEN[npc.id] };
+  if (!sighting) return { text: `"${fresh(`${npc.id}:nada`, [bare(NOTHING_SEEN[npc.id]), ...VOICES[npc.id].nothing])}"` };
   run.notebook.addSighting(sighting);
   return { text: sightingText(sighting.trait), note: 'Relato anotado no Livro.' };
 }
 
+/** O mesmo relato, contado de vários jeitos. */
 export function sightingText(trait: TraitFact): string {
-  return SIGHTING_LINES[trait.kind][trait.value];
+  const { kind, value } = trait;
+  const v = kind === 'hand' ? (value === 'destra' ? 'direita' : 'esquerda') : value;
+  const more = SIGHTING_MORE[kind].map((line) => fill(line, { v, V: v.charAt(0).toUpperCase() + v.slice(1), b: v === 'direita' ? 'direito' : 'esquerdo' }));
+  return `"${fresh(`relato:${kind}`, [bare(SIGHTING_LINES[kind][value]), ...more])}"`;
 }
 
 function askOpinion(run: RunState, npc: NPCData): Answer {
@@ -88,7 +97,6 @@ function askOpinion(run: RunState, npc: NPCData): Answer {
   const targetId = suspectOf(run, npc);
   run.trustSystem.changeTrust(npc.id, 5);
   run.addSuspicion(targetId, 4);
-  const line = run.rng.pick(OPINION_LINES);
   const relation = run.relationOf(npc.id);
   if (relation && isHostile(relation.bond) && run.bias(npc.id, targetId) > 1) {
     run.notebook.learnBond(relation.a, relation.b);
@@ -99,7 +107,8 @@ function askOpinion(run: RunState, npc: NPCData): Answer {
     };
   }
   return {
-    text: line.replace('{nome}', targetId === 'player' ? 'você' : nameOf(targetId)),
+    text: targetId === 'player' ? `"${fresh('suspeita:você', SUSPECT_PLAYER)}"`
+      : `"${fill(fresh(`${npc.id}:suspeita`, [...VOICES[npc.id].suspect, bare(OPINION_LINES[npc.id.length % OPINION_LINES.length])]), { nome: nameOf(targetId) })}"`,
     note: 'Opinião não é prova, mas o comentário corre pela casa.',
   };
 }
@@ -178,7 +187,7 @@ function confront(run: RunState, npc: NPCData): Answer {
     if (npc.role === 'traitor') run.changeThreat(12);
     return {
       mood: 'angry',
-      text: otherId === 'player' ? `"Você me viu? No escuro, de longe, com medo?" ${npc.name} sustenta o seu olhar.` : otherId === npc.id ? `"Você ouviu mal. Eu nunca disse isso." ${npc.name} sustenta o seu olhar.` : `"Eu sei onde estava. Se ${other} conta outra história, pergunte a ${other} por quê." ${npc.name} sustenta o seu olhar.`,
+      text: otherId === 'player' ? `"Você me viu? No escuro, de longe, com medo?" ${npc.name} sustenta o seu olhar.` : otherId === npc.id ? `"Você ouviu mal. Eu nunca disse isso." ${npc.name} sustenta o seu olhar.` : `"${fill(fresh(`${npc.id}:firme`, ['Eu sei onde estava. Se {outro} conta outra história, pergunte a {outro} por quê.', ...VOICES[npc.id].firm]), { outro: other })}" ${npc.name} sustenta o seu olhar.`,
       note: otherId === 'player' ? 'Negou o que você viu com os próprios olhos.' : otherId === npc.id ? 'Negou o que você ouviu. Isso continua pesando no Conselho.' : 'Manteve a versão. Uma das duas pessoas está mentindo.',
     };
   }
@@ -199,7 +208,7 @@ function proposeAlliance(run: RunState, npc: NPCData): Answer {
   if (run.trustSystem.getTrust(npc.id) < ALLIANCE_TRUST) {
     run.trustSystem.changeTrust(npc.id, -2);
     return {
-      text: `"Aliança? Ainda não sei se posso confiar em você." ${npc.name} recua um passo.`,
+      text: `"${fresh(`${npc.id}:recusa`, VOICES[npc.id].allyNo)}" ${npc.name} recua um passo.`,
       note: 'Conquiste mais confiança e tente de novo amanhã.',
     };
   }
@@ -209,7 +218,7 @@ function proposeAlliance(run: RunState, npc: NPCData): Answer {
   run.logEvent(`${npc.name} aceitou uma aliança com você.`);
   return {
     mood: 'smile',
-    text: `"Combinado. Hoje eu voto com você." ${npc.name} aperta a sua mão.`,
+    text: `"${fresh(`${npc.id}:aliança`, VOICES[npc.id].allyYes)}" ${npc.name} aperta a sua mão.`,
     note: `${g(npc, 'Aliado', 'Aliada')}. Se for Fiel, seguirá seu voto. Se não for...`,
   };
 }
@@ -227,7 +236,7 @@ function hollowAnswer(npc: NPCData): Answer {
 }
 
 function closedAnswer(npc: NPCData): Answer {
-  return { mood: 'angry', text: `"Com você eu só falo o necessário." ${npc.name} vira o rosto.`, note: 'Confiança baixa demais.', free: true };
+  return { mood: 'angry', text: `"${fresh(`${npc.id}:fechado`, VOICES[npc.id].closed)}" ${npc.name} vira o rosto.`, note: 'Confiança baixa demais.', free: true };
 }
 
 /** Examina o cômodo citado numa história alterada. */
@@ -243,4 +252,24 @@ export function verifyStory(run: RunState, verificationId: string): string {
       : `A segunda versão de ${name} também era mentira.`,
   );
   return verification.holds ? secret.found : `${secret.missing} ${name} mentiu duas vezes.`;
+}
+
+/** Primeira frase de uma conversa comum. O que a mesa e a noite decidiram também é assunto. */
+export function greet(run: RunState, npc: NPCData, met: boolean): string {
+  const voice = VOICES[npc.id];
+  if (met) return fresh(`${npc.id}:volta`, voice.again);
+  const news = run.day > 1 && new Rng(run.seed ^ (run.day * 7919) ^ (npc.voice * 31)).chance(0.4) ? morningAfter(run) : null;
+  if (news) return news;
+  if (run.day === 1) return fresh(`${npc.id}:chegada`, [GREETINGS[npc.id][0], ...voice.arrival]);
+  return fresh(`${npc.id}:dia${run.day}`, [GREETINGS[npc.id][run.day - 1], ...voice.later]);
+}
+
+function morningAfter(run: RunState): string | null {
+  const last = run.notebook.councils.find((c) => c.day === run.day - 1);
+  if (!last) return null;
+  if (last.silent) return fresh('manhã:silêncio', MORNING_AFTER.silent);
+  if (!run.lastNight.victimId) return fresh('manhã:calma', MORNING_AFTER.quiet);
+  const right = run.npc(last.eliminatedId)?.role === 'traitor';
+  // Com o jogador Traidor, "acertar" foi perder o cúmplice: a mesa fala disso do mesmo jeito
+  return fill(right ? fresh('manhã:acerto', MORNING_AFTER.right) : fresh('manhã:erro', MORNING_AFTER.wrong), { nome: nameOf(last.eliminatedId) });
 }

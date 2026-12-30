@@ -1,12 +1,11 @@
 import Phaser from 'phaser';
-import { GREETINGS } from '../data/dialogues';
 import { g, nameOf, NPCData } from '../data/npcs';
 import { bondLabel, GRIEF, TIE_GREETING, tieLabel } from '../data/relations';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW, WIDE } from '../design/constants';
 import { chapterOf, sagaBy } from '../data/sagas';
 import { REPLIES, Reply } from '../data/confidences';
-import { Answer, pendingConfidence, QuestionId } from '../systems/InterrogationSystem';
+import { greet, Answer, pendingConfidence, QuestionId } from '../systems/InterrogationSystem';
 import { AMENDS } from '../data/memories';
 import { Amends, makeAmends, memoryGreeting, owesTalk } from '../systems/Memory';
 import { repliesTo, ReplyId, Visit } from '../systems/Visits';
@@ -43,6 +42,7 @@ export class InterrogationPanel {
   /** Botões das perguntas, escondidos enquanto o ex espera resposta. */
   private menu: Phaser.GameObjects.Container[] = [];
   private choices: Phaser.GameObjects.Container[] = [];
+  private readonly metToday = new Set<string>();
   private picks: Array<() => void> = [];
   private readonly handlers = new Map<string, () => void>();
 
@@ -142,7 +142,14 @@ export class InterrogationPanel {
       const echo = run.story?.echo;
       return (echo && sagaBy(run.story?.saga).echoes[run.chapter][echo]) || chapterOf(run)!.greeting;
     }
-    return memoryGreeting(run, npc.id) ?? GREETINGS[npc.id][run.day - 1];
+    const met = this.metToday.has(`${run.day}:${npc.id}`);
+    this.metToday.add(`${run.day}:${npc.id}`);
+    return (met ? null : memoryGreeting(run, npc.id)) ?? greet(run, npc, met);
+  }
+
+  /** Há uma pergunta à espera de resposta: a conversa não pode ser guardada pela metade. */
+  isAwaiting(): boolean {
+    return this.isVisible() && this.choices.length > 0;
   }
 
   close(): void {

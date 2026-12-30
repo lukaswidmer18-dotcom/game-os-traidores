@@ -94,7 +94,7 @@ export const ALIBI_LINES: Record<string, [string, string]> = {
   bento: ['"Eu? {onde}, curtindo a minha própria companhia. Ela é ótima."', '"Estava {onde} com {com}. Contei três histórias, só uma verdadeira."'],
   marina: ['"Eu estava {onde}, só eu, a noite toda, juro, eu e os barulhos!"', '"{com}! Eu estava com {com}, {onde}, não saí nem para beber água!"'],
   davi: ['"{onde}. Sem testemunhas. Anote assim mesmo."', '"{onde}, com {com}. As versões devem coincidir."'],
-  cassia: ['"{onde}. Ninguém pode confirmar, e isso não me preocupa."', '"{onde}. {com} estava lá. Pergunte, se minha palavra não basta."'],
+  cassia: ['"{onde}. Ninguém pode confirmar, e isso não me preocupa."', '"{onde}, com {com}. Pergunte, se minha palavra não basta."'],
   otto: ['"Estava {onde}, sem ninguém. É a verdade, goste ou não."', '"{onde}, com {com}. Ponho a mão no fogo."'],
   rosa: ['"Fiquei {onde}, só eu e os santos."', '"Estava {onde} mais {com}. Ouvimos a casa gemer a noite inteira."'],
   amalia: ['"{onde}. Cantando para ninguém, bem baixo. É como eu canto agora."', '"{onde}, com {com}. Ouvi cada palavra, até as que não eram para mim."'],

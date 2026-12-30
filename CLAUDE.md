@@ -38,6 +38,8 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Noite jogada: `planNight` simula sem gravar, a cena só preenche `NightDeeds`, e `finishNight` grava. O vulto é igual para todo culpado. `resolveNight` é o mesmo sem jogar, e o que os robôs usam.
 - Laços e motivos independem do papel e, na campanha, vêm da semente da história.
 - Cada página da campanha aponta uma direção de cena (`'clock.rewind'`): cenário e ato em `cinematics/stages.ts`. O que aparece tem de combinar com o texto (cadeira vazia é vazia).
+- Fala nova de hóspede: `data/voices.ts`, escolhida com `fresh(grupo, opções)`, nunca com `run.rng`. Não pode citar fato que o jogo desminta nem mudar com o papel. `{com}` pode ser mais de uma pessoa.
+- Estado novo de uma cena entra no `Bookmark` da cena, e as gravações antigas, sem ele, têm de abrir. Só se salva em momento estável (`keep()`).
 - Há duas campanhas em `data/sagas.ts`. Capítulo se lê com `chapterOf(run)`, nunca por `CHAPTERS[...]`; elenco da cena vem de `cast.eight`. Campanha ou partida salva sem `saga` é das Meias-Noites.
 - Objeto de tela não usa `setScrollFactor(0)`: a câmera da interface já desloca a margem da tela larga.
 - `NPC_DATA` são os oito da primeira campanha; `GUEST_POOL`, os doze possíveis. Em partida, use sempre `run.roster`.

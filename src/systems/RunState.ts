@@ -4,6 +4,7 @@ import { guest, GUEST_POOL, NPC_DATA, NPCData, TABLE_SIZE } from '../data/npcs';
 import { BOND_BIAS, drawRelations, drawTie, partnerIn, Relation, Tie, TIE_BIAS, TIE_TRUST } from '../data/relations';
 import { Grudge, MOTIVES } from '../data/motives';
 import { SagaId, sagaBy } from '../data/sagas';
+import type { Bookmark } from './Bookmark';
 import type { Memory } from './Memory';
 import type { Reply } from '../data/confidences';
 import { CrimeId, crimeOf, CRIMES } from '../data/crimes';
@@ -93,6 +94,8 @@ export class RunState {
   readonly items = new Set<string>();
   readonly openedDoors = new Set<string>();
   readonly eventLog: Array<{ day: number; text: string }> = [];
+  /** De onde a partida continua. Nulo: do começo do dia. */
+  bookmark: Bookmark | null = null;
   stats = { actions: 0, contradictions: 0, rightVotes: 0, wrongVotes: 0, saved: 0 };
 
   constructor(playerRole: PlayerRole = 'investigator', options: RunOptions = {}) {
@@ -291,7 +294,7 @@ export class RunState {
       v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, story: this.story, cast: this.roster.map((n) => n.id), crime: this.crime, document: this.document?.page, visited: [...this.visited], reply: this.reply, memories: this.memories, playerRole: this.playerRole, rng: this.rng.getState(),
       alive: this.aliveNPCs.map((n) => n.id), nights: this.nights, day: this.day, playerThreat: this.playerThreat,
       allies: [...this.allies], items: [...this.items], openedDoors: [...this.openedDoors], eventLog: this.eventLog,
-      stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook },
+      stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook }, bookmark: this.bookmark ?? undefined,
     };
   }
 
@@ -317,6 +320,7 @@ export class RunState {
     run.trustSystem.restore(data.trust);
     run.clueSystem.restore(data.clues);
     Object.assign(run.notebook, data.notebook);
+    run.bookmark = data.bookmark ?? null;
     return run;
   }
 }

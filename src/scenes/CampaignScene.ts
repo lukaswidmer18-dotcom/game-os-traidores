@@ -14,6 +14,7 @@ import { Boon, BOONS, DIFFICULTIES, LEVELS } from '../systems/rules';
 import { crimeFilm } from '../cinematics/crimes';
 import { getRun, resumeRun, RunState } from '../systems/RunState';
 import { clearSavedRun, loadCampaign, loadDifficulty, loadNotes, loadRun, saveCampaign, saveNotes } from '../systems/SaveSystem';
+import { sceneOf } from '../systems/Bookmark';
 import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
 import { LivePortrait } from '../ui/LivePortrait';
 import { playFilm } from './CinematicScene';
@@ -205,7 +206,7 @@ export class CampaignScene extends Phaser.Scene {
   }
 
   private savedNight(): RunState | null {
-    const saved = loadRun();
+    const saved = loadRun(this.sagaId);
     return saved?.chapter === this.state.chapter && (saved.story?.saga ?? 'midnights') === this.sagaId ? saved : null;
   }
 
@@ -226,9 +227,9 @@ export class CampaignScene extends Phaser.Scene {
     y = Math.max(y + 32, 376);
     const go = saved ? () => {
       resumeRun(saved);
-      this.leave('GameScene');
+      this.leave(sceneOf(saved));
     } : () => this.begin();
-    this.put(button(this, x + 115, y, 230, 48, saved ? `Continuar, dia ${saved.day}` : 'Começar a noite', go, { size: 20, tone: 'gold' }).root);
+    this.put(button(this, x + 115, y, 230, 48, saved ? (saved.bookmark?.scene === 'night' ? `Continuar, noite ${saved.day}` : `Continuar, dia ${saved.day}`) : 'Começar a noite', go, { size: 20, tone: 'gold' }).root);
     this.put(button(this, x + 115, y + 54, 230, 34, 'Regras e dificuldade', () => this.toggleDetails(), { size: 15 }).root);
     this.enter = go;
   }
@@ -379,7 +380,7 @@ export class CampaignScene extends Phaser.Scene {
     this.put(label(this, x, 182 + title.height, lines.join('\n'), { size: 18, color: '#e0d2cc', wrap: w, lineSpacing: 6 }));
     this.put(button(this, x + 115, 410, 230, 42, 'Refazer a última noite', () => this.commit(retryFinale(this.state)), { size: 17, tone: 'gold' }).root);
     this.put(button(this, x + 115, 460, 230, 34, 'Recomeçar a campanha', () => {
-      clearSavedRun();
+      clearSavedRun(this.sagaId);
       this.partner = null;
       this.commit(newCampaign(null, this.state.difficulty, undefined, this.sagaId));
     }, { size: 15 }).root);

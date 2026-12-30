@@ -4,6 +4,11 @@ import { ALIBI_LINES, GREETINGS, NOTHING_SEEN } from '../src/data/dialogues';
 import { CRIME_ORDER, CRIMES } from '../src/data/crimes';
 import { findConflicts } from '../src/systems/CaseFile';
 import { ALLIANCE_TRUST, ask, pendingConfidence, replyTo, verifyStory } from '../src/systems/InterrogationSystem';
+import { VOICES } from '../src/data/voices';
+import { fresh } from '../src/systems/Lines';
+import { greet } from '../src/systems/InterrogationSystem';
+import { ago, recap, sceneOf, whereLeft } from '../src/systems/Bookmark';
+import { clearSavedRun, lastRun, loadRun, saveRun } from '../src/systems/SaveSystem';
 import { hasProof, keepSilent } from '../src/systems/CouncilSystem';
 import { computeVotes, Table } from '../src/systems/VoteSystem';
 import { catchRisk, finishNight, nightRisk, planNight, resolveNight } from '../src/systems/NightSystem';
@@ -1106,5 +1111,105 @@ describe('ouvir de longe', () => {
       }
     }
     expect(seen).toBeGreaterThan(50);
+  });
+});
+
+describe('vozes dos hóspedes', () => {
+  const texts = Object.entries(VOICES).flatMap(([id, voice]) => Object.entries(voice).flatMap(([kind, lines]) => (lines as string[]).map((line) => ({ id, kind, line }))));
+
+  it('cada um dos doze tem todas as falas, e nenhuma é de outro', () => {
+    expect(Object.keys(VOICES).sort()).toEqual(GUEST_POOL.map((n) => n.id).sort());
+    for (const { id, kind, line } of texts) {
+      expect(line.length, `${id}:${kind}`).toBeLessThan(150);
+      const allowed = { alone: ['onde'], together: ['onde', 'com'], suspect: ['nome'], council: ['nome'], firm: ['outro'] }[kind] ?? [];
+      const used = [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+      for (const name of used) expect(allowed, `${id}:${kind}: ${line}`).toContain(name);
+      if (['alone', 'together', 'suspect', 'council'].includes(kind)) for (const name of allowed) expect(used, `${id}:${kind}: ${line}`).toContain(name);
+      // {com} pode ser mais de uma pessoa: nunca é sujeito de um verbo no singular
+      if (kind === 'together') expect(line).not.toMatch(/\{com\} (estava|pode|me|falou|ficou|disse|e eu)/);
+    }
+    expect(new Set(texts.map((t) => t.line)).size).toBe(texts.length);
+  });
+
+  it('nenhuma frase volta antes de as outras terem a vez, e nunca duas vezes seguidas', () => {
+    const options = ['a', 'b', 'c', 'd'];
+    const heard = Array.from({ length: 12 }, () => fresh('teste', options));
+    for (let i = 0; i < 12; i += 4) expect(new Set(heard.slice(i, i + 4)).size).toBe(4);
+    for (let i = 1; i < 12; i++) expect(heard[i]).not.toBe(heard[i - 1]);
+  });
+
+  it('toda conversa sai sem lacuna e com maiúscula', () => {
+    for (const seed of SEEDS.slice(0, 80)) {
+      const run = new RunState(seed % 2 ? 'investigator' : 'traitor', { seed });
+      for (const npc of run.aliveNPCs) {
+        for (const q of ['alibi', 'sighting', 'opinion', 'alliance'] as const) {
+          const { text } = ask(run, npc, q);
+          expect(text).not.toMatch(/undefined|\{|\}|""/);
+          expect(text, text).toMatch(/^"?[\p{Lu}]/u);
+        }
+        expect(greet(run, npc, false)).not.toMatch(/undefined|\{/);
+        expect(greet(run, npc, true)).not.toMatch(/undefined|\{/);
+      }
+    }
+  });
+});
+
+describe('a partida guarda o lugar', () => {
+  const store = new Map<string, string>();
+  const withStorage = (act: () => void) => {
+    const localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    store.clear();
+    (globalThis as { window?: unknown }).window = { localStorage };
+    try {
+      act();
+    } finally {
+      delete (globalThis as { window?: unknown }).window;
+    }
+  };
+
+  it('caso avulso e campanhas não apagam um ao outro, e Continuar abre o mais recente', () => withStorage(() => {
+    const campaign = startChapter({ ...newCampaign('davi'), chapter: 2 }, 5);
+    const theater = startChapter(newCampaign('zilda', 'normal', 3, 'theater'), 6);
+    const single = new RunState('investigator', { seed: 9 });
+    for (const run of [campaign, theater, single]) saveRun(run, { scene: 'council' });
+    expect(loadRun('case')?.seed).toBe(9);
+    expect(loadRun('midnights')?.chapter).toBe(2);
+    expect(loadRun('theater')?.seed).toBe(6);
+    const later = JSON.parse(store.get('traidores.partida.midnights')!);
+    store.set('traidores.partida.midnights', JSON.stringify({ ...later, savedAt: later.savedAt + 5000 }));
+    expect(lastRun()?.run.chapter).toBe(2);
+    clearSavedRun('midnights');
+    expect(loadRun('midnights')).toBeNull();
+    expect(loadRun('case')?.seed).toBe(9);
+  }));
+
+  it('a noite de campanha salva na gaveta antiga continua valendo', () => withStorage(() => {
+    const old = JSON.parse(JSON.stringify(startChapter({ ...newCampaign('davi'), chapter: 1 }, 5)));
+    delete old.bookmark;
+    store.set('traidores.partida', JSON.stringify(old));
+    expect(loadRun('case')).toBeNull();
+    expect(loadRun('midnights')?.chapter).toBe(1);
+    expect(sceneOf(loadRun('midnights')!)).toBe('GameScene');
+  }));
+
+  it('a mesa retomada pensa e vota igual', () => {
+    for (const seed of SEEDS.slice(0, 40)) {
+      const run = new RunState('investigator', { seed });
+      const table = new Table(run);
+      run.bookmark = { scene: 'council', table: table.state(), spoke: true };
+      const back = RunState.fromJSON(JSON.stringify(run));
+      const again = new Table(back, back.bookmark!.scene === 'council' ? back.bookmark!.table : undefined);
+      expect(again.leanings()).toEqual(table.leanings());
+      expect(again.vote(run.aliveNPCs[2].id)).toEqual(table.vote(run.aliveNPCs[2].id));
+      expect(sceneOf(back)).toBe('CouncilScene');
+    }
+  });
+
+  it('o lembrete diz onde se parou', () => {
+    const run = new RunState('investigator', { seed: 4 });
+    run.bookmark = { scene: 'day', at: { x: 1, y: 1 }, room: 'office', used: run.actionsPerDay - 1, asked: [], events: 0, chats: 0, today: { made: 0, visitors: [] }, guests: {} };
+    expect(whereLeft(run)).toBe('Dia 1, no Escritório, 1 ação restante');
+    expect(recap(run, run.actionsPerDay)).toContain('O dia acabou');
+    expect([ago(0), ago(60_000), ago(3 * 3_600_000), ago(50 * 3_600_000)]).toEqual(['agora há pouco', 'há 1 minuto', 'há 3 horas', 'há 2 dias']);
   });
 });

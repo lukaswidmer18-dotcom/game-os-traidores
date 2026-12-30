@@ -1,7 +1,7 @@
 import { Rng } from '../core/rng';
 import { g, joinNames, nameOf } from '../data/npcs';
 import { inRoom } from '../data/rooms';
-import { ChatKind, CHATS, Haunt, REACTIONS, ROUTINES } from '../data/routines';
+import { ChatKind, CHATS, CHATS_MORE, Haunt, REACTIONS, ROUTINES } from '../data/routines';
 import { partnerIn } from '../data/relations';
 import { Claim } from './CaseFile';
 import { RunState } from './RunState';
@@ -71,13 +71,13 @@ export function drawChat(run: RunState, made: number, busy: string[], rooms: str
   const { night, truth, claims } = run.lastNight;
   const room = rng.pick(rooms);
   const build = (kind: ChatKind, a: string, b: string, fill: (text: string) => string, extra: Partial<Chat> = {}): Chat => ({
-    ids: [a, b], kind, room, lines: CHATS[kind].map(([who, text]) => ({ who: who ? b : a, text: fill(text) })), ...extra,
+    ids: [a, b], kind, room, lines: rng.pick([CHATS[kind], ...CHATS_MORE[kind]]).map(([who, text]) => ({ who: who ? b : a, text: fill(text) })), ...extra,
   });
 
   for (const kind of rng.shuffle<'bond' | 'alibi' | 'cover' | 'vote'>(['bond', 'bond', 'bond', 'alibi', 'cover', 'vote', 'vote', 'vote'])) {
     if (kind === 'bond') {
       const relation = rng.shuffle(run.relations).find((r) => !book.bonds.includes(r.a) && free.some((n) => n.id === r.a) && free.some((n) => n.id === r.b));
-      if (relation) return build(relation.bond, relation.a, relation.b, (t) => t.replace('{Assunto}', upper(ours(relation.topic))));
+      if (relation) return build(relation.bond, relation.a, relation.b, (t) => t.replace('{Assunto}', upper(ours(relation.topic))).replace('{assunto}', ours(relation.topic)));
     } else if (kind === 'cover') {
       const liar = free.find((n) => claims[n.id] && truth[n.id] !== claims[n.id].room && !book.claimOf(n.id, night)?.revised && !book.hushed.some((h) => h.npcId === n.id && h.night === night));
       if (liar) return build('cover', liar.id, free.find((n) => n !== liar)!.id, (t) => t);
@@ -87,7 +87,7 @@ export function drawChat(run: RunState, made: number, busy: string[], rooms: str
       if (claim) {
         // Ninguém recita o próprio álibi a quem estava junto
         const ear = free.find((n) => n !== teller && !claim.with.includes(n.id));
-        if (ear) return build('alibi', teller.id, ear.id, (t) => t.replace('{onde}', inRoom(claim.room)).replace('{com}', claim.with.length > 0 ? `com ${joinNames(claim.with)}` : 'sem companhia'), { claim });
+        if (ear) return build('alibi', teller.id, ear.id, (t) => t.replace('{Onde}', upper(inRoom(claim.room))).replace('{onde}', inRoom(claim.room)).replace('{com}', claim.with.length > 0 ? `com ${joinNames(claim.with)}` : 'sem companhia'), { claim });
       }
     } else {
       const [a, b] = free;

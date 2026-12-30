@@ -26,7 +26,7 @@ export class HUD {
   private readonly rooms: Phaser.GameObjects.Graphics;
   private readonly dots: Phaser.GameObjects.Graphics;
 
-  constructor(private readonly scene: Phaser.Scene, openBook: () => void, openMap: () => void, openSound: () => void) {
+  constructor(private readonly scene: Phaser.Scene, openBook: () => void, openMap: () => void, openMenu: () => void) {
     const bar = scene.add.graphics().setDepth(9);
     bar.fillStyle(UI.panel, 0.94).fillRect(WIDE.x, 0, WIDE.w, BAR_H);
     bar.fillStyle(UI.brass, 0.8).fillRect(WIDE.x, BAR_H - 1, WIDE.w, 1);
@@ -36,7 +36,7 @@ export class HUD {
     this.threatText = label(scene, 176, 8, '', { size: 15 }).setDepth(10);
     button(scene, 398, 17, 86, 24, 'Livro [J]', openBook, { size: 14 }).root.setDepth(10);
     button(scene, 490, 17, 86, 24, 'Mapa [Q]', openMap, { size: 14 }).root.setDepth(10);
-    button(scene, 566, 17, 54, 24, 'Som', openSound, { size: 14 }).root.setDepth(10);
+    button(scene, 576, 17, 74, 24, 'Menu', openMenu, { size: 14 }).root.setDepth(10);
     const actions = label(scene, VIEW.w - 128, 8, 'Ações', { size: 15, color: UI.dim }).setOrigin(1, 0).setDepth(10);
     this.pips = scene.add.graphics().setDepth(10);
 

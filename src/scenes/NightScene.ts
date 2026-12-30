@@ -9,7 +9,8 @@ import { audio } from '../systems/AudioSystem';
 import type { NightErrand } from './NightWalkScene';
 import { advanceDay, catchRisk, NightAction, nightRisk, NightResult, resolveNight } from '../systems/NightSystem';
 import { nightNote } from '../systems/Guide';
-import { notesFor } from '../systems/SaveSystem';
+import { notesFor, saveRun } from '../systems/SaveSystem';
+import { PausePanel } from '../ui/PausePanel';
 import { NoteSlip } from '../ui/NoteSlip';
 import { getRun, MAX_DAYS, RunState } from '../systems/RunState';
 import { LivePortrait } from '../ui/LivePortrait';
@@ -37,8 +38,13 @@ export class NightScene extends Phaser.Scene {
     this.drawNight();
     heading(this, CX, 26, `Noite ${this.run.day}`, 38).setOrigin(0.5, 0);
     this.stage = this.add.container(0, 0).setDepth(5);
-    if (data.result) {
-      this.showResult(data.result);
+    const result = data.result ?? (this.run.bookmark?.scene === 'night' ? this.run.bookmark.result : undefined);
+    this.keep(result);
+    const pause = new PausePanel(this, () => 'A partida continua desta noite.', undefined, () => { this.leaving = true; });
+    button(this, 60, 24, 92, 26, 'Menu', () => !this.leaving && pause.toggle(), { size: 14 }).root.setDepth(8);
+    this.input.keyboard!.on('keydown-ESC', () => !this.leaving && pause.toggle());
+    if (result) {
+      this.showResult(result);
       return;
     }
     if (this.run.isPlayerTraitor()) {
@@ -48,6 +54,10 @@ export class NightScene extends Phaser.Scene {
       this.slip?.show(nightNote(this.run));
       this.chooseAction();
     }
+  }
+
+  private keep(result?: NightResult): void {
+    saveRun(this.run, result ? { scene: 'night', result } : { scene: 'night' });
   }
 
   private drawNight(): void {
@@ -159,6 +169,7 @@ export class NightScene extends Phaser.Scene {
     this.slip?.show(null);
     this.stage.removeAll(true);
     const result = resolveNight(this.run, action);
+    this.keep(result);
     playFilm(this, nightFilm(result.saved), () => this.showResult(result));
   }
 
@@ -201,6 +212,7 @@ export class NightScene extends Phaser.Scene {
       return;
     }
     advanceDay(this.run);
+    this.run.bookmark = null;
     fadeOutTo(this, 'GameScene');
   }
 }

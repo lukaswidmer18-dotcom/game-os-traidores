@@ -13,8 +13,9 @@ import { UI, VIEW, WIDE } from '../design/constants';
 import { fadeOutTo } from '../design/effects';
 import { audio } from '../systems/AudioSystem';
 import { DIFFICULTIES, Difficulty, LEVELS } from '../systems/rules';
-import { getRun, PlayerRole, resumeRun, RunOptions, startNewRun } from '../systems/RunState';
-import { freshCase, loadArchive, loadCampaign, loadCareer, loadDifficulty, loadRun, nextDocument, saveDifficulty } from '../systems/SaveSystem';
+import { ago, sceneOf, titleOf, whereLeft } from '../systems/Bookmark';
+import { getRun, PlayerRole, resumeRun, RunOptions, RunState, startNewRun } from '../systems/RunState';
+import { freshCase, loadArchive, loadCampaign, loadCareer, lastRun, loadDifficulty, nextDocument, saveDifficulty } from '../systems/SaveSystem';
 import { button, heading, label, useLogicalView } from '../ui/kit';
 import { SoundPanel } from '../ui/SoundPanel';
 import { playFilm } from './CinematicScene';
@@ -189,10 +190,9 @@ export class BootScene extends Phaser.Scene {
   private showMenu(): void {
     if (this.leaving) return;
     this.turn();
-    const last = loadRun();
-    const saved = last?.chapter === null ? last : null;
+    const saved = lastRun();
     this.list(saved && loadArchive() > 0 ? 222 : 238, [
-      ...(saved ? [{ text: 'Continuar', hint: `Caso avulso, dia ${saved.day}, no papel de ${saved.isPlayerTraitor() ? 'Traidor' : 'Investigador'}.`, act: () => this.go(() => resumeRun(saved)) }] : []),
+      ...(saved ? [{ text: 'Continuar', hint: `${titleOf(saved.run)}\n${whereLeft(saved.run)}. Salvo ${saved.savedAt ? ago(Date.now() - saved.savedAt) : 'antes'}.`, act: () => this.resume(saved.run) }] : []),
       { text: 'Campanha', hint: 'Duas histórias da mesma casa.', act: () => this.showCampaigns() },
       { text: 'Caso avulso', hint: 'Oito hóspedes entre doze, um mistério novo a cada partida.', act: () => this.showCase() },
       ...(loadArchive() > 0 ? [{ text: 'Arquivo', hint: `${loadArchive()} de ${ARCHIVE.length} documentos sobre os Velhart.`, act: () => this.showArchive(loadArchive() - 1) }] : []),
@@ -328,14 +328,17 @@ export class BootScene extends Phaser.Scene {
   }
 
   private begin(options: RunOptions): void {
-    this.go(() => startNewRun(this.role, { rules: { difficulty: options.daily ? 'normal' : this.difficulty }, ...options }), true);
-  }
-
-  private go(start: () => void, film = false): void {
     if (this.leaving) return;
     this.leaving = true;
-    start();
-    if (film) playFilm(this, openingFilm(getRun()), () => fadeOutTo(this, 'GameScene'));
-    else fadeOutTo(this, 'GameScene');
+    startNewRun(this.role, { rules: { difficulty: options.daily ? 'normal' : this.difficulty }, ...options });
+    playFilm(this, openingFilm(getRun()), () => fadeOutTo(this, 'GameScene'));
+  }
+
+  /** Volta para o lugar exato. */
+  private resume(run: RunState): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    resumeRun(run);
+    fadeOutTo(this, sceneOf(run));
   }
 }

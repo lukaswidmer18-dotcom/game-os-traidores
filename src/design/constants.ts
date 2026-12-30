@@ -44,13 +44,27 @@ export const PALETTE = {
   },
 };
 
-/**
- * Tipografia da UI. resolution 2 mantém o texto nítido quando o canvas
- * é esticado pelo Scale.FIT; tamanhos maiores garantem leitura.
- */
+/** Área lógica do jogo e fator de resolução do canvas. */
+export const VIEW = { w: 800, h: 560, scale: 2 } as const;
+
 export const FONT = {
-  family: 'Verdana, "Segoe UI", sans-serif',
+  family: '"Alegreya Sans", "Segoe UI", sans-serif',
+  title: '"IM Fell English SC", Georgia, serif',
   resolution: 2,
+} as const;
+
+/** Interface: noite cor de vinho, latão e papel. */
+export const UI = {
+  panel: 0x160e1c,
+  button: 0x2a1a30,
+  buttonHover: 0x46284a,
+  brass: 0xa8803c,
+  blood: 0xb23a3a,
+  text: '#efe6da',
+  dim: '#b3a2ac',
+  gold: '#f0cd84',
+  danger: '#ff8f80',
+  good: '#a5dba0',
 } as const;
 
 export const SIZES = {

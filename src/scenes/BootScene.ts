@@ -1,561 +1,328 @@
 import Phaser from 'phaser';
-import { ensureRuntimeTextures } from '../assets/runtimeTextures';
-import { ensurePortraits, portraitKey } from '../assets/portraits';
-import { base, preloadTileArt, SHEET_KEYS } from '../assets/tileArt';
 import { ensureCharacterArt } from '../assets/characterArt';
-import { NPC_DATA } from '../data/npcs';
-import { PlayerRole, startNewRun } from '../systems/RunState';
-import { FONT, PALETTE } from '../design/constants';
-import { fadeIn, flash, fadeOutTo, spawnDust, burst, candleFlicker } from '../design/effects';
+import { ensurePortraits } from '../assets/portraits';
+import { ensureRuntimeTextures } from '../assets/runtimeTextures';
+import { openingFilm } from '../cinematics/films';
+import { disc, dither, glow, hill, layer, mansion, PH, pine, PIXEL, PW, rect, WINDOWS } from '../cinematics/paint';
+import { halo } from '../cinematics/shots';
+import { dailySeed } from '../core/rng';
+import { CAMPAIGN_TITLE, CHAPTERS } from '../data/campaign';
+import { ARCHIVE } from '../data/archive';
+import { UI, VIEW } from '../design/constants';
+import { fadeOutTo } from '../design/effects';
+import { audio } from '../systems/AudioSystem';
+import { DIFFICULTIES, Difficulty, LEVELS } from '../systems/rules';
+import { getRun, PlayerRole, resumeRun, RunOptions, startNewRun } from '../systems/RunState';
+import { freshCase, loadArchive, loadCampaign, loadCareer, loadDifficulty, loadRun, nextDocument, saveDifficulty } from '../systems/SaveSystem';
+import { button, heading, label, useLogicalView } from '../ui/kit';
+import { SoundPanel } from '../ui/SoundPanel';
+import { playFilm } from './CinematicScene';
 
-const GOLD_LIGHT = 0xf0d483;
-const GOLD_DARK = 0xbc7a2f;
+const LEFT = 56;
+const ROLES: Array<{ role: PlayerRole; title: string; text: string }> = [
+  { role: 'investigator', title: 'Investigador', text: 'Cruze álibis, ache a mentira e convença a mesa.' },
+  { role: 'traitor', title: 'Traidor', text: 'Mate, invente um álibi e deixe outro levar a culpa.' },
+];
+const CONTROLS: Array<[string, string]> = [
+  ['Andar', 'setas ou WASD'], ['Correr', 'Shift'], ['Agir', 'E'], ['Livro', 'J'], ['Mapa', 'Q'], ['Silenciar', 'M'], ['No celular', 'arraste e toque'],
+];
 
+interface Item {
+  text: string;
+  hint: string;
+  act: () => void;
+}
+
+/** Tela inicial: a mansão, o título e poucas escolhas. O resto fica um passo adiante. */
 export class BootScene extends Phaser.Scene {
-  private selectedPlayerRole: PlayerRole = 'investigator';
+  private role: PlayerRole = 'investigator';
+  private difficulty: Difficulty = 'normal';
+  private leaving = false;
+  private page!: Phaser.GameObjects.Container;
+  private items: Array<Item & { name: Phaser.GameObjects.Text }> = [];
+  private focus = 0;
+  /** O que Enter faz na página atual. */
+  private enter: () => void = () => {};
+  private marker!: Phaser.GameObjects.Rectangle;
+  private hint!: Phaser.GameObjects.Text;
+  private volume!: SoundPanel;
 
   constructor() {
     super({ key: 'BootScene' });
   }
 
-  preload(): void {
-    preloadTileArt(this);
-  }
-
   create(): void {
-    ensureCharacterArt(this);
-    const { width, height } = this.scale;
-    const cx = width / 2;
-
+    this.leaving = false;
+    this.difficulty = loadDifficulty();
     ensureRuntimeTextures(this);
     ensurePortraits(this);
-    fadeIn(this);
+    ensureCharacterArt(this);
+    useLogicalView(this.cameras.main);
+    audio.startAmbient('title');
 
-    // Fundo em degradê vertical — noite fechada no topo, brasa no horizonte
-    const bg = this.add.graphics().setDepth(-2);
-    bg.fillGradientStyle(0x0b0618, 0x0b0618, 0x1c1030, 0x241332, 1);
-    bg.fillRect(0, 0, width, height);
+    this.drawNight();
+    heading(this, LEFT + 2, 62, 'Entre Fiéis e', 27, UI.text);
+    const title = heading(this, LEFT, 82, 'Traidores', 84).setTint(0xffe7ac, 0xffe7ac, 0xb9702f, 0xb9702f).setAlpha(0);
+    this.tweens.add({ targets: title, alpha: 1, duration: 900, ease: 'Sine.easeOut' });
 
-    // Grade sutil
-    const grid = this.add.graphics().setDepth(0);
-    grid.lineStyle(1, 0x150d2e, 0.35);
-    for (let y = 0; y < height; y += 32) grid.lineBetween(0, y, width, y);
-    for (let x = 0; x < width; x += 32) grid.lineBetween(x, 0, x, height);
+    this.page = this.add.container(0, 0);
+    this.volume = new SoundPanel(this);
+    const keys = this.input.keyboard!;
+    keys.on('keydown-UP', () => this.moveFocus(-1));
+    keys.on('keydown-DOWN', () => this.moveFocus(1));
+    keys.on('keydown-W', () => this.moveFocus(-1));
+    keys.on('keydown-S', () => this.moveFocus(1));
+    keys.on('keydown-ENTER', () => this.enter());
+    keys.on('keydown-ESC', () => this.showMenu());
 
-    this.drawMansionFacade(cx, height, width);
+    // Quem chega por um link de caso já cai na escolha dele
+    if (this.requested()) this.showCase();
+    else this.showMenu();
+  }
 
-    candleFlicker(this, 28, 28);
-    candleFlicker(this, width - 28, 28);
-    spawnDust(this, width, height, 24);
+  private requested(): number | undefined {
+    return Number(new URLSearchParams(window.location.search).get('caso')) || undefined;
+  }
 
-    this.time.delayedCall(60, () => {
-      flash(this);
-      burst(this, cx, height * 0.17, 18, 0xddbbff);
+  // --- Cenário ---
+
+  private drawNight(): void {
+    layer(this, 'title-sky', (ctx, w, h) => {
+      dither(ctx, 0, 0, w, h, ['#070512', '#141030', '#2e1c44', '#4a2444']);
+      glow(ctx, 206, 44, 60, '#5a5a94', 0.7);
+      disc(ctx, 206, 44, 17, '#d8d4e4');
+      disc(ctx, 201, 40, 3, '#b4b0cc');
+      disc(ctx, 211, 50, 4, '#b4b0cc');
+      disc(ctx, 209, 36, 2, '#c0bcd4');
     });
-
-    this.buildTitleBlock(cx, height);
-    this.buildSuspectGallery(cx, height * 0.44);
-    this.buildControlsPanel(cx, width, height);
-    this.buildRoleSelector(cx, height);
-    this.buildStartButton(cx, height);
-    this.spawnGuestParade(width, height);
-  }
-
-  /** Título com hierarquia: sobrelinha, linha de apoio e nome em dourado. */
-  private buildTitleBlock(cx: number, height: number): void {
-    const overline = this.add
-      .text(cx, height * 0.075, 'UM MISTÉRIO NA MANSÃO VELHART', {
-        fontFamily: FONT.family,
-        fontSize: '10px',
-        color: '#9a86b8',
-      })
-      .setResolution(FONT.resolution)
-      .setLetterSpacing(5)
-      .setOrigin(0.5)
-      .setAlpha(0)
-      .setDepth(5);
-
-    const lead = this.add
-      .text(cx, height * 0.125, 'Entre Fiéis e', {
-        fontFamily: FONT.family,
-        fontSize: '20px',
-        color: '#cfc6e8',
-        fontStyle: 'italic',
-      })
-      .setResolution(FONT.resolution)
-      .setOrigin(0.5)
-      .setAlpha(0)
-      .setDepth(5);
-
-    const title = this.add
-      .text(cx, height * 0.19, 'TRAIDORES', {
-        fontFamily: FONT.family,
-        fontSize: '46px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#0b0618',
-        strokeThickness: 7,
-      })
-      .setResolution(FONT.resolution)
-      .setLetterSpacing(4)
-      .setOrigin(0.5)
-      .setAlpha(0)
-      .setScale(0.7)
-      .setDepth(5);
-    // Degradê dourado no nome — o acento da marca, usado uma vez só
-    title.setTint(GOLD_LIGHT, GOLD_LIGHT, GOLD_DARK, GOLD_DARK);
-    title.setShadow(0, 5, '#000000', 10, true, true);
-
-    // Linha divisória em fade dourado
-    const divider = this.add.graphics().setAlpha(0).setDepth(5);
-    divider.fillGradientStyle(GOLD_DARK, GOLD_DARK, GOLD_DARK, GOLD_DARK, 0, 0.75, 0, 0.75);
-    divider.fillRect(cx - 150, height * 0.245, 150, 2);
-    divider.fillGradientStyle(GOLD_DARK, GOLD_DARK, GOLD_DARK, GOLD_DARK, 0.75, 0, 0.75, 0);
-    divider.fillRect(cx, height * 0.245, 150, 2);
-
-    const intro = this.add
-      .text(
-        cx,
-        height * 0.305,
-        'Oito hóspedes. Dois são Traidores — e mudam a cada partida.\nExplore, interrogue e vote antes que a noite decida por você.',
-        {
-          fontFamily: FONT.family,
-          fontSize: '13px',
-          color: PALETTE.text.secondary,
-          lineSpacing: 7,
-          align: 'center',
-        },
-      )
-      .setResolution(FONT.resolution)
-      .setOrigin(0.5)
-      .setAlpha(0)
-      .setDepth(5);
-
-    this.tweens.add({ targets: overline, alpha: 0.85, duration: 500, delay: 150 });
-    this.tweens.add({ targets: lead, alpha: 1, duration: 500, delay: 300 });
-    this.tweens.add({
-      targets: title,
-      alpha: 1,
-      scale: 1,
-      duration: 650,
-      delay: 140,
-      ease: 'Back.easeOut',
-    });
-    this.tweens.add({ targets: divider, alpha: 1, duration: 600, delay: 650 });
-    this.tweens.add({ targets: intro, alpha: 1, duration: 500, delay: 750 });
-  }
-
-  /** Fileira de retratos dos 8 hóspedes — molduras com sombra e hover. */
-  private buildSuspectGallery(cx: number, y: number): void {
-    const gap = 86;
-    const startX = cx - ((NPC_DATA.length - 1) * gap) / 2;
-
-    NPC_DATA.forEach((npc, i) => {
-      const x = startX + i * gap;
-
-      const shadow = this.add
-        .rectangle(x + 3, y + 4, 56, 68, 0x000000, 0.45)
-        .setAlpha(0)
-        .setDepth(4);
-
-      const frame = this.add
-        .rectangle(x, y, 56, 68, 0x0d0a1e)
-        .setStrokeStyle(1, 0x5a4a2f)
-        .setAlpha(0)
-        .setDepth(5)
-        .setInteractive({ useHandCursor: true });
-
-      const portrait = this.add
-        .image(x, y, portraitKey(npc.id))
-        .setScale(2.1)
-        .setAlpha(0)
-        .setDepth(5);
-
-      const name = this.add
-        .text(x, y + 44, npc.name, {
-          fontFamily: FONT.family,
-          fontSize: '11px',
-          color: '#b8b0d8',
-        })
-        .setResolution(FONT.resolution)
-        .setOrigin(0.5, 0)
-        .setAlpha(0)
-        .setDepth(5);
-
-      this.tweens.add({
-        targets: [shadow, frame, portrait, name],
-        alpha: 1,
-        duration: 350,
-        delay: 800 + i * 80,
-      });
-
-      // Balanço sutil, dessincronizado
-      this.tweens.add({
-        targets: [shadow, frame, portrait],
-        y: '+=3',
-        duration: 1600 + i * 130,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-        delay: i * 200,
-      });
-
-      // Hover: moldura acende em dourado e o retrato se aproxima
-      frame.on('pointerover', () => {
-        frame.setStrokeStyle(2, 0xd4a848);
-        name.setColor('#f0d483');
-        this.tweens.add({ targets: portrait, scale: 2.35, duration: 150, ease: 'Quad.easeOut' });
-      });
-      frame.on('pointerout', () => {
-        frame.setStrokeStyle(1, 0x5a4a2f);
-        name.setColor('#b8b0d8');
-        this.tweens.add({ targets: portrait, scale: 2.1, duration: 150, ease: 'Quad.easeOut' });
-      });
-    });
-  }
-
-  /** Painel de controles: vidro escuro com rótulo em caixa alta. */
-  private buildControlsPanel(cx: number, width: number, height: number): void {
-    // Abaixo da galeria de retratos (nomes + flutuação de +3px terminam ~0.56h)
-    const panelY = height * 0.655;
-    const panelW = width * 0.62;
-
-    const panel = this.add
-      .rectangle(cx, panelY, panelW, 58, 0x0d0a1e, 0.68)
-      .setStrokeStyle(1, 0x3a2a5e)
-      .setAlpha(0)
-      .setDepth(4);
-
-    // Máscara atrás do rótulo para ele "sentar" sobre a borda do painel
-    const labelMask = this.add
-      .rectangle(cx, panelY - 32, 92, 12, 0x0d0a1e)
-      .setAlpha(0)
-      .setDepth(5);
-
-    const label = this.add
-      .text(cx, panelY - 32, 'CONTROLES', {
-        fontFamily: FONT.family,
-        fontSize: '9px',
-        color: '#a8853f',
-      })
-      .setResolution(FONT.resolution)
-      .setLetterSpacing(4)
-      .setOrigin(0.5)
-      .setAlpha(0)
-      .setDepth(6);
-
-    const ctrl1 = this.add
-      .text(cx, panelY - 10, 'Andar: Setas ou WASD     Interagir: E     Livro: J     Pistas: C', {
-        fontFamily: FONT.family,
-        fontSize: '13px',
-        color: PALETTE.text.secondary,
-      })
-      .setResolution(FONT.resolution)
-      .setOrigin(0.5)
-      .setAlpha(0)
-      .setDepth(5);
-
-    const ctrl2 = this.add
-      .text(cx, panelY + 14, 'Fechar painéis: ESC     Conselho: TAB', {
-        fontFamily: FONT.family,
-        fontSize: '13px',
-        color: PALETTE.text.secondary,
-      })
-      .setResolution(FONT.resolution)
-      .setOrigin(0.5)
-      .setAlpha(0)
-      .setDepth(5);
-
-    this.tweens.add({ targets: panel, alpha: 0.85, duration: 400, delay: 1000 });
-    this.tweens.add({ targets: labelMask, alpha: 1, duration: 400, delay: 1000 });
-    this.tweens.add({ targets: [label, ctrl1, ctrl2], alpha: 1, duration: 400, delay: 1000 });
-  }
-
-  /** Escolha de papel: jogar como investigador Fiel ou como um Traidor secreto. */
-  private buildRoleSelector(cx: number, height: number): void {
-    const y = height * 0.79;
-    const options: Array<{ role: PlayerRole; title: string; detail: string; x: number }> = [
-      {
-        role: 'investigator',
-        title: 'INVESTIGADOR',
-        detail: 'Descubra os Traidores',
-        x: cx - 128,
-      },
-      {
-        role: 'traitor',
-        title: 'TRAIDOR',
-        detail: 'Engane a mansao',
-        x: cx + 128,
-      },
-    ];
-
-    const boxes: Array<{
-      role: PlayerRole;
-      bg: Phaser.GameObjects.Rectangle;
-      title: Phaser.GameObjects.Text;
-      detail: Phaser.GameObjects.Text;
-    }> = [];
-
-    const refresh = () => {
-      for (const box of boxes) {
-        const selected = box.role === this.selectedPlayerRole;
-        box.bg.setFillStyle(selected ? 0x2b1632 : 0x100d20, selected ? 0.98 : 0.9);
-        box.bg.setStrokeStyle(selected ? 2 : 1, selected ? 0xd4a848 : 0x4a385f);
-        box.title.setColor(selected ? '#f0d483' : '#d8d4f0');
-        box.detail.setColor(selected ? '#e0cfa0' : '#8f89aa');
+    const clouds = layer(this, 'title-clouds', (ctx) => {
+      for (const [x, y, n] of [[30, 34, 9], [150, 52, 11], [250, 30, 8], [330, 58, 10]]) {
+        for (let i = 0; i < n; i++) {
+          const r = 3 + Math.round(Math.sin(((i + 0.5) / n) * Math.PI) * (4 + (i % 3)));
+          disc(ctx, x + i * 7, y - r + 5, r, '#1c1534');
+          rect(ctx, x + i * 7 - r + 1, y - r + 2, r, 1, '#2c2248');
+        }
+        rect(ctx, x - 3, y, n * 7, 5, '#1c1534');
       }
+    }, 420, 80);
+    this.tweens.add({ targets: clouds, x: -400, duration: 90_000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    layer(this, 'title-far', (ctx, w, h) => hill(ctx, w, h, '#1a1230', (x) => 134 + Math.sin(x / 27) * 7));
+
+    const flash = this.add.rectangle(0, 0, VIEW.w, VIEW.h, 0xbfc8ff, 0).setOrigin(0);
+    const [hx, hy] = [142 * PIXEL, 66 * PIXEL];
+    layer(this, 'title-house', (ctx) => mansion(ctx, '#0b0716', '#3c2a50'), 126, 90).setPosition(hx, hy);
+    // Oito janelas acesas, uma por hóspede. De vez em quando, uma se apaga
+    const lit = WINDOWS.filter((_, i) => ![3, 6, 9].includes(i)).map(([x, y]) => {
+      const glowing = halo(this, hx + (x + 2.5) * PIXEL, hy + (y + 4) * PIXEL, 42, '#ff9a40', 0.3);
+      const pane = this.add.rectangle(hx + x * PIXEL, hy + y * PIXEL, 5 * PIXEL, 8 * PIXEL, 0xffb560).setOrigin(0);
+      this.tweens.add({ targets: pane, alpha: 0.8, duration: 700 + ((x * 37) % 800), yoyo: true, repeat: -1 });
+      return [glowing, pane];
+    });
+    this.time.addEvent({
+      delay: 5200, loop: true,
+      callback: () => {
+        const parts = Phaser.Utils.Array.GetRandom(lit);
+        parts.forEach((part) => part.setVisible(false));
+        this.time.delayedCall(2600, () => parts.forEach((part) => part.setVisible(true)));
+      },
+    });
+    layer(this, 'title-near', (ctx, w, h) => {
+      hill(ctx, w, h, '#0a0613', (x) => 149 + Math.sin(x / 34 + 2) * 4 * Math.min(1, Math.abs(x - 205) / 90));
+      for (let y = 149; y < h; y++) rect(ctx, 202 - (y - 149) * 0.85, y, 9 + (y - 149) * 1.25, 1, y % 4 ? '#2a1a30' : '#38223a');
+      for (const [x, tall] of [[128, 50], [140, 34], [262, 62]]) pine(ctx, x, 166, tall, '#07040d');
+    });
+    const trees = layer(this, 'title-trees', (ctx) => {
+      for (const [x, tall] of [[8, 74], [30, 52], [256, 58], [282, 88]]) pine(ctx, x, PH + 4, tall, '#040208');
+    }, PW + 24, PH).setPosition(-24, 0);
+    this.tweens.add({ targets: trees, x: -44, duration: 14_000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+
+    this.fallRain();
+    // Sombra à esquerda, para o texto respirar
+    const shade = this.add.graphics();
+    shade.fillGradientStyle(0x05030b, 0x05030b, 0x05030b, 0x05030b, 0.78, 0, 0.78, 0).fillRect(0, 0, 520, VIEW.h);
+
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    this.time.addEvent({
+      delay: 11_000, loop: true, startAt: 7000,
+      callback: () => {
+        this.tweens.add({ targets: flash, fillAlpha: { from: calm ? 0.08 : 0.5, to: 0 }, duration: 620, ease: 'Expo.easeOut' });
+        this.time.delayedCall(700, () => audio.thunder());
+      },
+    });
+  }
+
+  private fallRain(): void {
+    const rain = this.add.graphics();
+    const drops = Array.from({ length: 80 }, () => ({ x: Math.random() * 900, y: Math.random() * VIEW.h, v: 9 + Math.random() * 7 }));
+    this.time.addEvent({
+      delay: 33, loop: true,
+      callback: () => {
+        rain.clear().fillStyle(0xa9b4dc, 0.2);
+        for (const d of drops) {
+          d.y += d.v * 1.6;
+          d.x -= d.v * 0.35;
+          if (d.y > VIEW.h) Object.assign(d, { y: -14, x: Math.random() * 900 });
+          rain.fillRect(Math.round(d.x / PIXEL) * PIXEL, Math.round(d.y / PIXEL) * PIXEL, PIXEL, d.v);
+        }
+      },
+    });
+  }
+
+  // --- Páginas ---
+
+  private turn(): void {
+    this.page.removeAll(true);
+    this.items = [];
+    this.focus = 0;
+    this.enter = () => this.items[this.focus]?.act();
+    this.tweens.killTweensOf(this.page);
+    this.page.setAlpha(0).setX(-14);
+    this.tweens.add({ targets: this.page, alpha: 1, x: 0, duration: 260, ease: 'Cubic.easeOut' });
+  }
+
+  private put<T extends Phaser.GameObjects.GameObject>(object: T): T {
+    this.page.add(object);
+    return object;
+  }
+
+  private showMenu(): void {
+    if (this.leaving) return;
+    this.turn();
+    const last = loadRun();
+    const saved = last?.chapter === null ? last : null;
+    const story = loadCampaign();
+    const where = !story?.exId ? 'Uma história em seis noites.' : story.ending ? 'História concluída.' : `Capítulo ${story.chapter + 1} de ${CHAPTERS.length}: ${CHAPTERS[story.chapter].title}.`;
+    this.list(saved && loadArchive() > 0 ? 222 : 238, [
+      ...(saved ? [{ text: 'Continuar', hint: `Caso avulso, dia ${saved.day}, no papel de ${saved.isPlayerTraitor() ? 'Traidor' : 'Investigador'}.`, act: () => this.go(() => resumeRun(saved)) }] : []),
+      { text: 'Campanha', hint: `${CAMPAIGN_TITLE}\n${where}`, act: () => this.openCampaign() },
+      { text: 'Caso avulso', hint: 'Oito hóspedes entre doze, um mistério novo a cada partida.', act: () => this.showCase() },
+      ...(loadArchive() > 0 ? [{ text: 'Arquivo', hint: `${loadArchive()} de ${ARCHIVE.length} documentos sobre os Velhart.`, act: () => this.showArchive(loadArchive() - 1) }] : []),
+      { text: 'Opções', hint: 'Som e controles.', act: () => this.showOptions() },
+    ]);
+  }
+
+  /** Menu em texto: a marca dourada segue o foco, e uma linha explica só o item em foco. */
+  private list(top: number, items: Item[]): void {
+    const step = 50;
+    this.marker = this.put(this.add.rectangle(LEFT + 5, top, 9, 9, UI.brass).setAngle(45));
+    this.items = items.map((item, i) => {
+      const y = top + i * step;
+      const zone = this.put(this.add.rectangle(LEFT - 14, y, 330, step - 4, 0xffffff, 0).setOrigin(0, 0.5).setInteractive({ useHandCursor: true }));
+      const name = this.put(heading(this, LEFT + 24, y, item.text, 31, UI.text).setOrigin(0, 0.5));
+      zone.on('pointerover', () => this.setFocus(i));
+      zone.on('pointerdown', () => {
+        if (this.volume.isVisible()) return;
+        this.setFocus(i);
+        audio.click();
+        item.act();
+      });
+      return { ...item, name };
+    });
+    this.hint = this.put(label(this, LEFT, top + items.length * step + 14, '', { size: 16, color: '#c9b5ac', wrap: 344 }));
+    this.setFocus(0, true);
+  }
+
+  private moveFocus(by: number): void {
+    if (this.items.length > 0) this.setFocus((this.focus + by + this.items.length) % this.items.length);
+  }
+
+  private setFocus(index: number, silent = false): void {
+    if (index === this.focus && !silent) return;
+    this.focus = index;
+    if (!silent) audio.hover();
+    this.items.forEach(({ name }, i) => {
+      name.setColor(i === index ? UI.gold : '#b8a8b4');
+      this.tweens.add({ targets: name, x: LEFT + (i === index ? 28 : 22), duration: 140, ease: 'Quad.easeOut' });
+    });
+    this.tweens.add({ targets: this.marker, y: this.items[index].name.y, duration: silent ? 1 : 140, ease: 'Quad.easeOut' });
+    this.hint.setText(this.items[index].hint);
+  }
+
+  private back(y: number): void {
+    this.put(button(this, LEFT + 46, y, 92, 32, 'Voltar', () => this.showMenu(), { size: 15 }).root);
+  }
+
+  /** Papel, dificuldade e começar: só o que um caso avulso pede. */
+  private showCase(): void {
+    if (this.leaving) return;
+    this.turn();
+    const seed = this.requested();
+    const pick = <T extends string>(y: number, name: string, options: Array<{ id: T; text: string }>, current: T, choose: (id: T) => void, about: string) => {
+      this.put(label(this, LEFT, y, name, { size: 15, color: UI.dim }));
+      const w = (344 - (options.length - 1) * 8) / options.length;
+      options.forEach(({ id, text }, i) => {
+        const option = button(this, LEFT + w / 2 + i * (w + 8), y + 42, w, 36, text, () => {
+          choose(id);
+          this.showCase();
+          this.tweens.killTweensOf(this.page);
+          this.page.setAlpha(1).setX(0);
+        }, { size: 16, tone: id === current ? 'gold' : 'plain' });
+        (option.root.list[0] as Phaser.GameObjects.Rectangle).setStrokeStyle(id === current ? 2 : 1, id === current ? 0xf0cd84 : UI.brass, id === current ? 1 : 0.4);
+        this.put(option.root);
+      });
+      this.put(label(this, LEFT, y + 66, about, { size: 15, color: '#c9b5ac', wrap: 344, lineSpacing: 0 }));
     };
+    const career = loadCareer(this.role);
+    pick(206, 'Papel', ROLES.map(({ role, title }) => ({ id: role, text: title })), this.role, (role) => { this.role = role; },
+      ROLES.find(({ role }) => role === this.role)!.text + (career.played > 0 ? ` Vitórias: ${career.won} de ${career.played}.` : ''));
+    pick(320, 'Dificuldade', DIFFICULTIES.map((id) => ({ id, text: LEVELS[id].name })), this.difficulty, (id) => {
+      this.difficulty = id;
+      saveDifficulty(id);
+    }, LEVELS[this.difficulty].text);
 
-    const label = this.add
-      .text(cx, y - 42, 'ESCOLHA SEU LADO', {
-        fontFamily: FONT.family,
-        fontSize: '10px',
-        color: '#a8853f',
-      })
-      .setResolution(FONT.resolution)
-      .setLetterSpacing(4)
-      .setOrigin(0.5)
-      .setAlpha(0)
-      .setDepth(6);
-
-    options.forEach((option, i) => {
-      const bg = this.add
-        .rectangle(option.x, y, 226, 56, 0x100d20, 0.9)
-        .setStrokeStyle(1, 0x4a385f)
-        .setAlpha(0)
-        .setDepth(5)
-        .setInteractive({ useHandCursor: true });
-
-      const title = this.add
-        .text(option.x, y - 12, option.title, {
-          fontFamily: FONT.family,
-          fontSize: '14px',
-          fontStyle: 'bold',
-          color: '#d8d4f0',
-        })
-        .setResolution(FONT.resolution)
-        .setLetterSpacing(2)
-        .setOrigin(0.5)
-        .setAlpha(0)
-        .setDepth(6);
-
-      const detail = this.add
-        .text(option.x, y + 12, option.detail, {
-          fontFamily: FONT.family,
-          fontSize: '11px',
-          color: '#8f89aa',
-        })
-        .setResolution(FONT.resolution)
-        .setOrigin(0.5)
-        .setAlpha(0)
-        .setDepth(6);
-
-      boxes.push({ role: option.role, bg, title, detail });
-
-      const select = () => {
-        this.selectedPlayerRole = option.role;
-        refresh();
-      };
-      bg.on('pointerdown', select);
-      title.setInteractive({ useHandCursor: true }).on('pointerdown', select);
-      detail.setInteractive({ useHandCursor: true }).on('pointerdown', select);
-
-      bg.on('pointerover', () => {
-        if (this.selectedPlayerRole !== option.role) bg.setStrokeStyle(1, 0x8a6d2f);
-      });
-      bg.on('pointerout', refresh);
-
-      this.tweens.add({ targets: [bg, title, detail], alpha: 1, duration: 350, delay: 1120 + i * 90 });
-    });
-
-    this.tweens.add({ targets: label, alpha: 1, duration: 350, delay: 1080 });
-    this.input.keyboard!.on('keydown-I', () => {
-      this.selectedPlayerRole = 'investigator';
-      refresh();
-    });
-    this.input.keyboard!.on('keydown-T', () => {
-      this.selectedPlayerRole = 'traitor';
-      refresh();
-    });
-    refresh();
-  }
-  /** Botão COMEÇAR: gradiente, brilho pulsante e seta direcional. */
-  private buildStartButton(cx: number, height: number): void {
-    const y = height * 0.905;
-    const btnW = 216;
-    const btnH = 46;
-
-    const glow = this.add
-      .ellipse(cx, y + 4, btnW + 40, btnH + 26, GOLD_DARK, 0.1)
-      .setAlpha(0)
-      .setDepth(4);
-
-    const bgGraphics = this.add.graphics().setAlpha(0).setDepth(5);
-    bgGraphics.fillGradientStyle(0x2a1c3e, 0x2a1c3e, 0x160e26, 0x160e26, 1);
-    bgGraphics.fillRoundedRect(cx - btnW / 2, y - btnH / 2, btnW, btnH, 10);
-    bgGraphics.lineStyle(1, 0x8a6d2f, 0.9);
-    bgGraphics.strokeRoundedRect(cx - btnW / 2, y - btnH / 2, btnW, btnH, 10);
-
-    const labelText = this.add
-      .text(cx - 10, y, 'COMEÇAR', {
-        fontFamily: FONT.family,
-        fontSize: '19px',
-        fontStyle: 'bold',
-        color: '#f0d483',
-        stroke: '#000000',
-        strokeThickness: 3,
-      })
-      .setResolution(FONT.resolution)
-      .setLetterSpacing(3)
-      .setOrigin(0.5)
-      .setAlpha(0)
-      .setDepth(6);
-
-    const arrow = this.add
-      .text(cx + labelText.width / 2 + 6, y, '→', {
-        fontFamily: FONT.family,
-        fontSize: '19px',
-        fontStyle: 'bold',
-        color: '#d4a848',
-      })
-      .setResolution(FONT.resolution)
-      .setOrigin(0, 0.5)
-      .setAlpha(0)
-      .setDepth(6);
-
-    const hitArea = this.add
-      .rectangle(cx, y, btnW, btnH, 0x000000, 0.001)
-      .setDepth(7)
-      .setInteractive({ useHandCursor: true });
-
-    this.tweens.add({ targets: [bgGraphics, labelText, arrow], alpha: 1, duration: 400, delay: 1260 });
-    this.tweens.add({
-      targets: glow,
-      alpha: { from: 0.5, to: 1 },
-      scaleX: 1.06,
-      scaleY: 1.1,
-      duration: 950,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
-      delay: 1200,
-    });
-
-    const parts = [bgGraphics, labelText, arrow];
-    hitArea.on('pointerover', () => {
-      this.tweens.add({ targets: parts, scaleX: 1.04, scaleY: 1.04, duration: 140 });
-      this.tweens.add({ targets: arrow, x: cx + labelText.width / 2 + 11, duration: 140 });
-    });
-    hitArea.on('pointerout', () => {
-      this.tweens.add({ targets: parts, scaleX: 1, scaleY: 1, duration: 140 });
-      this.tweens.add({ targets: arrow, x: cx + labelText.width / 2 + 6, duration: 140 });
-    });
-
-    const onStart = () => {
-      startNewRun(this.selectedPlayerRole);
-      fadeOutTo(this, 'GameScene');
-    };
-    hitArea.on('pointerdown', () => {
-      this.tweens.add({ targets: parts, scaleX: 0.97, scaleY: 0.97, duration: 70, yoyo: true });
-      onStart();
-    });
-    this.input.keyboard!.once('keydown-SPACE', onStart);
-    this.input.keyboard!.once('keydown-ENTER', onStart);
+    const start = () => this.begin(seed ? { seed, ...nextDocument() } : freshCase());
+    this.put(button(this, LEFT + 106, 456, 212, 46, seed ? `Jogar caso nº ${seed}` : 'Novo caso', start, { size: 20, tone: 'gold' }).root);
+    this.put(button(this, LEFT + 282, 456, 124, 46, 'Caso do Dia', () => this.begin({ seed: dailySeed(), daily: true, ...nextDocument() }), { size: 16 }).root);
+    this.back(514);
+    this.put(label(this, LEFT + 344, 506, 'O do dia é igual para todos, no Normal.', { size: 13, color: UI.dim }).setOrigin(1, 0));
+    this.enter = start;
   }
 
-  /** Hóspedes atravessam o pátio diante da mansão — a casa está viva. */
-  private spawnGuestParade(width: number, height: number): void {
-    const walkers = ['helena', 'otto', 'rosa', 'tulio', 'bento'];
-    const y = height - 26;
-
-    walkers.forEach((id, i) => {
-      const fromLeft = i % 2 === 0;
-      const sprite = this.add
-        .sprite(fromLeft ? -20 - i * 130 : width + 20 + i * 130, y, `npc-${id}-2`)
-        .setScale(1.6)
-        .setAlpha(0.88)
-        .setDepth(3)
-        .setFlipX(!fromLeft);
-
-      // Passada alternada
-      this.time.addEvent({
-        delay: 170,
-        loop: true,
-        callback: () => {
-          const next = sprite.texture.key.endsWith('-2') ? 3 : 2;
-          sprite.setTexture(`npc-${id}-${next}`);
-        },
-      });
-
-      const cross = () => {
-        const target = sprite.flipX ? -30 : width + 30;
-        this.tweens.add({
-          targets: sprite,
-          x: target,
-          duration: (Math.abs(target - sprite.x) / 34) * 1000,
-          onComplete: () => {
-            sprite.setFlipX(!sprite.flipX);
-            cross();
-          },
-        });
-      };
-      cross();
-    });
+  /** Os documentos achados nos casos avulsos, um por vez. */
+  private showArchive(index: number): void {
+    if (this.leaving) return;
+    this.turn();
+    const found = loadArchive();
+    const page = ARCHIVE[index];
+    this.put(label(this, LEFT, 206, `Arquivo Velhart, ${index + 1} de ${ARCHIVE.length}`, { size: 15, color: UI.dim }));
+    this.put(heading(this, LEFT, 228, page.title, 30));
+    this.put(label(this, LEFT, 268, page.source, { size: 15, color: '#c9b5ac' }));
+    this.put(label(this, LEFT, 300, page.text, { size: 18, wrap: 350, lineSpacing: 4 }));
+    if (index > 0) this.put(button(this, LEFT + 80, 462, 160, 34, 'Anterior', () => this.showArchive(index - 1), { size: 15 }).root);
+    if (index < found - 1) this.put(button(this, LEFT + 256, 462, 160, 34, 'Próximo', () => this.showArchive(index + 1), { size: 15 }).root);
+    this.back(514);
   }
 
-  /**
-   * Fachada da mansão como faixa de fundo no rodapé. Fica abaixo dos
-   * painéis de papel/botão (que ocupam 0.72h..0.94h) — só a silhueta e as
-   * janelas acesas aparecem, sem disputar espaço com a interface.
-   */
-  private drawMansionFacade(cx: number, height: number, width: number): void {
-    const g = this.add.graphics().setDepth(1).setAlpha(0.85);
-    const baseY = height;
-    const silY = height * 0.88;
-    const darkColor = 0x0a0716;
-
-    g.fillStyle(darkColor, 1);
-    g.fillRect(cx - 160, silY, 320, baseY - silY);
-    g.fillRect(cx - 250, silY + 24, 95, baseY - silY - 24);
-    g.fillRect(cx + 155, silY + 24, 95, baseY - silY - 24);
-    g.fillRect(cx - 32, silY - 48, 64, 48);
-    g.fillRect(cx - 226, silY - 22, 34, 22);
-    g.fillRect(cx + 192, silY - 22, 34, 22);
-    g.fillTriangle(cx, silY - 78, cx - 36, silY - 48, cx + 36, silY - 48);
-    g.fillTriangle(cx - 209, silY - 42, cx - 226, silY - 22, cx - 192, silY - 22);
-    g.fillTriangle(cx + 209, silY - 42, cx + 192, silY - 22, cx + 226, silY - 22);
-
-    // Janelas de tile iluminadas sobre a silhueta (as centrais ficam atrás
-    // do botão COMEÇAR, que tem fundo opaco — só as laterais aparecem)
-    const windows = [
-      { x: cx - 110, y: silY + 26 },
-      { x: cx - 45, y: silY + 26 },
-      { x: cx + 45, y: silY + 26 },
-      { x: cx + 110, y: silY + 26 },
-      { x: cx - 210, y: silY + 48 },
-      { x: cx + 210, y: silY + 48 },
-    ];
-
-    windows.forEach((w) => {
-      this.add.image(w.x, w.y, SHEET_KEYS.base, base(45, 3)).setScale(1.8).setDepth(2);
-      const glow = this.add
-        .circle(w.x, w.y, 26, PALETTE.atmosphere.windowLight, 0.08)
-        .setDepth(1);
-      this.tweens.add({
-        targets: glow,
-        alpha: 0.17,
-        scale: 1.2,
-        duration: 900 + Math.random() * 700,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-        delay: Math.random() * 1200,
-      });
+  private showOptions(): void {
+    if (this.leaving) return;
+    this.turn();
+    this.put(label(this, LEFT, 214, 'Controles', { size: 15, color: UI.dim }));
+    CONTROLS.forEach(([name, key], i) => {
+      const y = 238 + i * 25;
+      this.put(label(this, LEFT, y, name, { size: 17, fontStyle: 'bold' }));
+      this.put(label(this, LEFT + 120, y, key, { size: 17, color: '#c9b5ac' }));
     });
+    this.put(button(this, LEFT + 106, 440, 212, 42, 'Volume do som', () => this.volume.toggle(), { size: 17, tone: 'gold' }).root);
+    this.back(500);
+  }
 
-    // Névoa subindo da base
-    const fogG = this.add.graphics().setDepth(2);
-    fogG.fillGradientStyle(0x1a1030, 0x1a1030, 0x1a1030, 0x1a1030, 0, 0, 0.55, 0.55);
-    fogG.fillRect(0, height * 0.9, width, height * 0.1);
+  // --- Saídas ---
+
+  private openCampaign(): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    fadeOutTo(this, 'CampaignScene');
+  }
+
+  private begin(options: RunOptions): void {
+    this.go(() => startNewRun(this.role, { rules: { difficulty: options.daily ? 'normal' : this.difficulty }, ...options }), true);
+  }
+
+  private go(start: () => void, film = false): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    start();
+    if (film) playFilm(this, openingFilm(getRun()), () => fadeOutTo(this, 'GameScene'));
+    else fadeOutTo(this, 'GameScene');
   }
 }

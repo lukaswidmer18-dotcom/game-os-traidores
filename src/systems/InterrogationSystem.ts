@@ -1,220 +1,217 @@
-import { Clue } from '../data/clues';
-import { NPCData } from '../data/npcs';
-import { DialogueSystem } from './DialogueSystem';
+import { g, joinNames, nameOf, NPCData } from '../data/npcs';
+import { ALIBI_LINES, NOTHING_SEEN, OPINION_LINES, SIGHTING_LINES } from '../data/dialogues';
+import { HOSTILE_OPINION, isHostile, TIE_TALK } from '../data/relations';
+import { inRoom } from '../data/rooms';
+import type { Mood } from '../assets/portraits';
+import { TraitFact } from '../data/traits';
+import { Claim, reviseStory, secretById } from './CaseFile';
+import { RunState } from './RunState';
 
-export type QuestionId = 'alibi' | 'pressure' | 'rumor' | 'evidence' | 'alliance';
+export type QuestionId = 'alibi' | 'sighting' | 'opinion' | 'confront' | 'alliance' | 'motive' | 'us';
 
-export interface AllianceOutcome {
+/** Confiança mínima para aceitar aliança. Vale igual para Fiéis e Traidores: a resposta não denuncia o papel. */
+export const ALLIANCE_TRUST = 60;
+/** Abaixo disso a pessoa só responde ao obrigatório. */
+export const CLOSED_TRUST = 24;
+
+export interface Answer {
   text: string;
-  accepted: boolean;
-  trustDelta: number;
-  /** Traidor que aceita fingindo passa a te vigiar. */
-  threatDelta: number;
+  /** Aviso do caderno: contradição nova, história alterada, etc. */
+  note?: string;
+  /** Humor no retrato. Depende só do desfecho da conversa, nunca do papel. */
+  mood?: Mood;
+  /** Perguntas recusadas ou sem efeito não gastam ação. */
+  free?: boolean;
 }
 
-/** Confiança mínima para um Fiel aceitar a aliança. */
-export const ALLIANCE_TRUST_THRESHOLD = 60;
-
-export interface InterrogationOutcome {
-  text: string;
-  trustDelta: number;
-  suspicionDelta: number;
-  suspicionTargetId?: string;
-  suspicionTargetDelta?: number;
-  revealClueId?: string;
-  /** Quanto o jogador se expõe aos Traidores com esta abordagem (0 se o NPC é Fiel). */
-  threatDelta?: number;
+export function claimText(claim: Claim): string {
+  const company = claim.with.length > 0 ? `com ${joinNames(claim.with)}` : 'sem companhia';
+  return `${inRoom(claim.room)}, ${company}`;
 }
 
-export class InterrogationSystem {
-  constructor(private readonly dialogueSystem: DialogueSystem) {}
-
-  ask(
-    questionId: Exclude<QuestionId, 'alliance'>,
-    npc: NPCData,
-    day: number,
-    aliveNPCs: NPCData[],
-    collectedClues: Clue[],
-    lastVictimName?: string,
-  ): InterrogationOutcome {
-    const dialogue = this.dialogueSystem.getDialogue(npc.id, day);
-    const rawLines = dialogue?.lines ?? ['...'];
-    const lines = rawLines.map((line) =>
-      this.dialogueSystem.resolveTokens(line, npc.id, day, aliveNPCs),
-    );
-    const clueHint = dialogue?.clueHint;
-    const relevantClue = collectedClues.find(
-      (clue) => clue.contradictsNPC === npc.id || clue.revealsRole === npc.id,
-    );
-
-    switch (questionId) {
-      case 'alibi':
-        if (npc.role === 'traitor') {
-          return {
-            text: `${this.victimReaction(npc, lastVictimName)}${lines[0]} "Ja respondi isso antes. O problema nao esta em mim."`,
-            trustDelta: -2,
-            suspicionDelta: 6,
-            threatDelta: 4,
-          };
-        }
-        return {
-          text: `${this.victimReaction(npc, lastVictimName)}${lines[0]} ${this.personalityTag(npc.personality)}`,
-          trustDelta: 4,
-          suspicionDelta: 0,
-        };
-
-      case 'pressure':
-        if (npc.role === 'traitor') {
-          return {
-            text: `"Voce esta exagerando." ${lines[1] ?? lines[0]} A resposta sai rapida demais para soar natural.`,
-            trustDelta: -10,
-            suspicionDelta: 15,
-            threatDelta: 10,
-          };
-        }
-        return {
-          text: `"Nao gosto do tom, mas vou responder." ${lines[1] ?? lines[0]}`,
-          trustDelta: -6,
-          suspicionDelta: 4,
-        };
-
-      case 'rumor': {
-        const target = this.pickRumorTarget(npc, aliveNPCs);
-        if (!target) {
-          return {
-            text: 'Nao ha mais ninguem nesta sala para comentar.',
-            trustDelta: 0,
-            suspicionDelta: 0,
-          };
-        }
-
-        if (npc.role === 'traitor') {
-          return {
-            text:
-              `"Se quer um nome, observe ${target.name}. ` +
-              'A pessoa certa sempre fala pouco e escuta demais."',
-            trustDelta: 1,
-            suspicionDelta: 3,
-            suspicionTargetId: target.id,
-            suspicionTargetDelta: 8,
-            threatDelta: 3,
-          };
-        }
-
-        return {
-          text:
-            `"Nao confio totalmente em ${target.name}. ` +
-            'Tem algo fora do lugar no jeito dessa pessoa reagir."',
-          trustDelta: 2,
-          suspicionDelta: 0,
-          suspicionTargetId: target.id,
-          suspicionTargetDelta: 6,
-        };
-      }
-
-      case 'evidence':
-        if (relevantClue) {
-          if (npc.role === 'traitor') {
-            return {
-              text:
-                `"Isso nao prova nada." Ao ouvir sua referencia a pista, ${npc.name} perde a postura por um segundo.`,
-              trustDelta: -12,
-              suspicionDelta: 18,
-              threatDelta: 16,
-            };
-          }
-          return {
-            text:
-              `"Essa pista me coloca em situacao ruim, mas nao conta a historia toda." ${npc.name} parece ofendido(a), nao acuado(a).`,
-            trustDelta: -8,
-            suspicionDelta: 6,
-          };
-        }
-
-        if (clueHint) {
-          return {
-            text:
-              `${lines[2] ?? lines[0]} Ao insistir, ${npc.name} deixa escapar um detalhe que aponta para outro acontecimento.`,
-            trustDelta: -4,
-            suspicionDelta: 6,
-            revealClueId: clueHint,
-            threatDelta: npc.role === 'traitor' ? 6 : 0,
-          };
-        }
-
-        return {
-          text: `"Sem prova, isso e so pressao." ${npc.name} cruza os bracos e encerra o assunto.`,
-          trustDelta: -5,
-          suspicionDelta: 2,
-          threatDelta: npc.role === 'traitor' ? 4 : 0,
-        };
-    }
+/** Faz a pergunta e aplica os efeitos na partida. */
+export function ask(run: RunState, npc: NPCData, question: QuestionId): Answer {
+  run.notebook.meet(npc.id);
+  switch (question) {
+    case 'alibi': return askAlibi(run, npc);
+    case 'sighting': return askSighting(run, npc);
+    case 'opinion': return askOpinion(run, npc);
+    case 'confront': return confront(run, npc);
+    case 'alliance': return proposeAlliance(run, npc);
+    case 'motive': return askMotive(run, npc);
+    case 'us': return talkAboutUs(run, npc);
   }
+}
 
-  /**
-   * Proposta de aliança. Fiel aceita se confia em você; Traidor SEMPRE
-   * aceita — fingindo — e passa a te observar (ameaça sobe em silêncio).
-   */
-  proposeAlliance(npc: NPCData, trust: number): AllianceOutcome {
-    if (npc.role === 'traitor') {
-      return {
-        text:
-          `"Claro. Juntos descobriremos quem está por trás disso." ` +
-          `${npc.name} aperta sua mão um segundo a mais que o natural.`,
-        accepted: true,
-        trustDelta: 5,
-        threatDelta: 8,
-      };
-    }
+function askAlibi(run: RunState, npc: NPCData): Answer {
+  const claim = run.lastNight.claims[npc.id];
+  const before = run.notebook.conflictsOf(npc.id).length;
+  run.notebook.addClaim(claim);
+  run.trustSystem.changeTrust(npc.id, 2);
+  const [alone, together] = ALIBI_LINES[npc.id];
+  const text = (claim.with.length > 0 ? together : alone)
+    .replace('{onde}', inRoom(claim.room))
+    .replace('{com}', joinNames(claim.with));
+  return { text, note: conflictNote(run, npc, before) };
+}
 
-    if (trust >= ALLIANCE_TRUST_THRESHOLD) {
-      return {
-        text:
-          `"Está bem. Confio em você — vamos nos proteger." ` +
-          `${npc.name} promete vigiar o corredor à noite e votar ao seu lado.`,
-        accepted: true,
-        trustDelta: 8,
-        threatDelta: 0,
-      };
-    }
+/** Avisa quando a nova informação colide com algo já anotado. */
+export function conflictNote(run: RunState, npc: NPCData, before: number): string | undefined {
+  const conflicts = run.notebook.conflictsOf(npc.id);
+  if (conflicts.length <= before) return undefined;
+  run.stats.contradictions += conflicts.length - before;
+  const other = conflicts[conflicts.length - 1];
+  return `Contradição: esta versão não bate com a de ${nameOf(other.a === npc.id ? other.b : other.a)}.`;
+}
 
+function askSighting(run: RunState, npc: NPCData): Answer {
+  if (run.isTaken(npc.id)) return hollowAnswer(npc);
+  if (isClosed(run, npc)) return closedAnswer(npc);
+  const sighting = run.lastNight.sightings[npc.id];
+  run.trustSystem.changeTrust(npc.id, 1);
+  if (!sighting) return { text: NOTHING_SEEN[npc.id] };
+  run.notebook.addSighting(sighting);
+  return { text: sightingText(sighting.trait), note: 'Relato anotado no Livro.' };
+}
+
+export function sightingText(trait: TraitFact): string {
+  return SIGHTING_LINES[trait.kind][trait.value];
+}
+
+function askOpinion(run: RunState, npc: NPCData): Answer {
+  if (run.isTaken(npc.id)) return hollowAnswer(npc);
+  if (isClosed(run, npc)) return closedAnswer(npc);
+  const targetId = suspectOf(run, npc);
+  run.trustSystem.changeTrust(npc.id, 5);
+  run.addSuspicion(targetId, 4);
+  const line = run.rng.pick(OPINION_LINES);
+  const relation = run.relationOf(npc.id);
+  if (relation && isHostile(relation.bond) && run.bias(npc.id, targetId) > 1) {
+    run.notebook.learnBond(relation.a, relation.b);
     return {
-      text:
-        `"Aliança? Ainda não sei se posso confiar em você." ` +
-        `${npc.name} recua um passo. Conquiste mais confiança antes de propor de novo.`,
-      accepted: false,
-      trustDelta: -2,
-      threatDelta: 0,
+      mood: 'angry',
+      text: HOSTILE_OPINION[relation.bond].replace('{nome}', nameOf(targetId)).replace('{assunto}', relation.topic),
+      note: 'Há história entre os dois. Pode ser suspeita, pode ser rancor.',
+    };
+  }
+  return {
+    text: line.replace('{nome}', targetId === 'player' ? 'você' : nameOf(targetId)),
+    note: 'Opinião não é prova, mas o comentário corre pela casa.',
+  };
+}
+
+/** De quem esta pessoa desconfia em voz alta. */
+export function suspectOf(run: RunState, npc: NPCData): string {
+  const conflicts = npc.role === 'faithful'
+    ? run.notebook.conflictsOf(npc.id).map((c) => (c.a === npc.id ? c.b : c.a)).filter((id) => run.isAlive(id))
+    : [];
+  if (conflicts.length > 0) return conflicts[0];
+  const pool = run.aliveNPCs
+    .filter((n) => n.id !== npc.id && !(npc.role === 'traitor' && n.role === 'traitor'))
+    .map((n) => n.id);
+  if (run.isPlayerTraitor() && npc.role === 'faithful' && run.playerThreat >= 10) pool.push('player');
+  return run.rng.weighted(pool, (id) => (run.suspicionOf(id) + 12) * run.bias(npc.id, id));
+}
+
+/** Todos têm motivo. A resposta é a mesma para Fiéis e Traidores. */
+function askMotive(run: RunState, npc: NPCData): Answer {
+  if (run.isTaken(npc.id)) return hollowAnswer(npc);
+  if (isClosed(run, npc)) return closedAnswer(npc);
+  const grudge = run.grudgeOf(npc.id);
+  run.notebook.learnMotive(npc.id);
+  run.trustSystem.changeTrust(npc.id, 3);
+  return { mood: 'sad', text: `"${grudge.hint}"`, note: `Motivo no Livro: ${grudge.title}. Ter motivo não é ter culpa.` };
+}
+
+function talkAboutUs(run: RunState, npc: NPCData): Answer {
+  if (run.tie.npcId !== npc.id) return { text: `${npc.name} não entende a pergunta.`, free: true };
+  if (run.isTaken(npc.id)) return hollowAnswer(npc);
+  const lines = TIE_TALK[run.tie.kind];
+  run.trustSystem.changeTrust(npc.id, 14);
+  return { mood: 'sad', text: lines[(run.day - 1) % lines.length], note: 'Confia um pouco mais em você. O passado não diz quem mente hoje.' };
+}
+
+function confront(run: RunState, npc: NPCData): Answer {
+  const conflict = run.notebook.confrontable(npc.id);
+  if (!conflict) {
+    return { text: `${npc.name} espera. Você ainda não tem uma contradição para apresentar.`, free: true };
+  }
+  run.notebook.confronted.push(`${conflict.night}:${npc.id}`);
+  const otherId = conflict.a === npc.id ? conflict.b : conflict.a;
+  const other = nameOf(otherId);
+  const record = run.nights.find((n) => n.night === conflict.night)!;
+  const claim = run.notebook.claimOf(npc.id, conflict.night)!;
+  const lying = !claim.revised && record.truth[npc.id] !== claim.room;
+  run.trustSystem.changeTrust(npc.id, -6);
+
+  const holdsFirm = !lying || (npc.role === 'traitor' && run.rng.chance(run.level.nerve));
+  if (holdsFirm) {
+    if (npc.role === 'traitor') run.changeThreat(12);
+    return {
+      mood: 'angry',
+      text: `"Eu sei onde estava. Se ${other} conta outra história, pergunte a ${other} por quê." ${npc.name} sustenta o seu olhar.`,
+      note: 'Manteve a versão. Uma das duas pessoas está mentindo.',
     };
   }
 
-  /**
-   * Reação à morte da noite anterior. Fiel lamenta; Traidor finge pesar
-   * e tenta redirecionar — pista sutil de comportamento.
-   */
-  private victimReaction(npc: NPCData, victimName?: string): string {
-    if (!victimName) return '';
-    if (npc.role === 'traitor') {
-      return `"O que houve com ${victimName} foi terrível... mas note quem não parece surpreso." `;
-    }
-    return `"Ainda não acredito que perdemos ${victimName} esta noite." `;
+  const { claim: revised, verification } = reviseStory(run.rng, record, npc, run.keepers);
+  run.notebook.addClaim(revised);
+  run.notebook.verifications.push(verification);
+  if (npc.role === 'traitor') run.changeThreat(14);
+  return {
+    mood: 'nervous',
+    text: `${npc.name} olha para o chão. "Está bem. Eu menti. ${secretById(verification.secretId).confession}"`,
+    note: `Mudou a história. Vá verificar: ${inRoom(verification.room)}.`,
+  };
+}
+
+function proposeAlliance(run: RunState, npc: NPCData): Answer {
+  if (run.isTaken(npc.id)) return hollowAnswer(npc);
+  if (run.trustSystem.getTrust(npc.id) < ALLIANCE_TRUST) {
+    run.trustSystem.changeTrust(npc.id, -2);
+    return {
+      text: `"Aliança? Ainda não sei se posso confiar em você." ${npc.name} recua um passo.`,
+      note: 'Conquiste mais confiança e tente de novo amanhã.',
+    };
   }
+  run.allies.add(npc.id);
+  run.trustSystem.changeTrust(npc.id, 8);
+  if (npc.role === 'traitor') run.changeThreat(10);
+  run.logEvent(`${npc.name} aceitou uma aliança com você.`);
+  return {
+    mood: 'smile',
+    text: `"Combinado. Hoje eu voto com você." ${npc.name} aperta a sua mão.`,
+    note: `${g(npc, 'Aliado', 'Aliada')}. Se for Fiel, seguirá seu voto. Se não for...`,
+  };
+}
 
-  private personalityTag(personality: string): string {
-    const cleaned = personality.split('.').shift()?.trim() ?? personality;
-    return `A postura combina com o perfil de ${cleaned.toLowerCase()}.`;
-  }
+function isClosed(run: RunState, npc: NPCData): boolean {
+  return run.trustSystem.getTrust(npc.id) < CLOSED_TRUST;
+}
 
-  private pickRumorTarget(npc: NPCData, aliveNPCs: NPCData[]): NPCData | null {
-    const others = aliveNPCs.filter((candidate) => candidate.id !== npc.id);
-    if (others.length === 0) {
-      return null;
-    }
+/** Quem a casa tomou responde como um eco. */
+function hollowAnswer(npc: NPCData): Answer {
+  return {
+    text: `"A noite está agradável." ${npc.name} sorri para um ponto atrás de você. "A noite está agradável."`,
+    note: `A casa ficou com ${npc.name}. Só lhe resta dizer onde estava.`, free: true,
+  };
+}
 
-    if (npc.role === 'traitor') {
-      return others.find((candidate) => candidate.role === 'faithful') ?? others[0];
-    }
+function closedAnswer(npc: NPCData): Answer {
+  return { mood: 'angry', text: `"Com você eu só falo o necessário." ${npc.name} vira o rosto.`, note: 'Confiança baixa demais.', free: true };
+}
 
-    return others.find((candidate) => candidate.role === 'traitor') ?? others[0];
-  }
+/** Examina o cômodo citado numa história alterada. */
+export function verifyStory(run: RunState, verificationId: string): string {
+  const verification = run.notebook.verifications.find((v) => v.id === verificationId);
+  if (!verification) return '';
+  verification.done = true;
+  const secret = secretById(verification.secretId);
+  const name = nameOf(verification.npcId);
+  run.logEvent(
+    verification.holds
+      ? `A segunda versão de ${name} foi confirmada ${inRoom(verification.room)}.`
+      : `A segunda versão de ${name} também era mentira.`,
+  );
+  return verification.holds ? secret.found : `${secret.missing} ${name} mentiu duas vezes.`;
 }

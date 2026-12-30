@@ -1,13 +1,13 @@
 import Phaser from 'phaser';
+import { charKey, Facing } from '../assets/characterArt';
 import { SIZES } from '../design/constants';
 
-const SPEED = 120;
-type Facing = 'down' | 'up' | 'left' | 'right';
+const SPEED = 125;
+const RUN_FACTOR = 1.55;
 
 export class Player {
   readonly sprite: Phaser.Physics.Arcade.Sprite;
   private glow: Phaser.GameObjects.Arc;
-  private aura: Phaser.GameObjects.Arc;
   private shadow: Phaser.GameObjects.Ellipse;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: {
@@ -16,6 +16,9 @@ export class Player {
     left: Phaser.Input.Keyboard.Key;
     right: Phaser.Input.Keyboard.Key;
   };
+  private runKey: Phaser.Input.Keyboard.Key;
+  /** Correndo: passos mais rápidos e poeira. */
+  running = false;
   private facing: Facing = 'down';
   private walkFrame = 0;
   private walkElapsed = 0;
@@ -36,32 +39,18 @@ export class Player {
     });
 
     // Sombra no chão — aterra o personagem no cenário
-    this.shadow = scene.add.ellipse(x, y + 12, 20, 7, 0x000000, 0.32).setDepth(4);
+    this.shadow = scene.add.ellipse(x, y + 14, 20, 7, 0x000000, 0.32).setDepth(4);
 
     // Main sprite — rectangle kept for physics consistency
     this.sprite = scene.physics.add
-      .sprite(x, y, 'player-down-0')
-      .setDepth(5)
-      .setScale(1.6);
+      .sprite(x, y, charKey('player', 'down', 0))
+      .setDepth(5 + y / 10000);
     const body = this.sprite.body as Phaser.Physics.Arcade.Body;
-    body.setSize(12, 16);
+    // Só os pés colidem: a cabeça pode passar na frente da parede do fundo
+    body.setSize(12, 9).setOffset(4, 19);
     this.sprite.setCollideWorldBounds(true);
 
-    // Expanding aura ring — "sonar pulse" to show player position
-    this.aura = scene.add
-      .circle(x, y, SIZES.player + 4, 0x000000, 0)
-      .setStrokeStyle(1.5, 0xaaaaff)
-      .setAlpha(0.7)
-      .setDepth(4);
-    scene.tweens.add({
-      targets: this.aura,
-      scale: 2.2,
-      alpha: 0,
-      duration: 1400,
-      repeat: -1,
-      ease: 'Quad.easeOut',
-    });
-
+    this.runKey = scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT);
     this.cursors = scene.input.keyboard!.createCursorKeys();
     this.wasd = {
       up: scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.W),
@@ -78,7 +67,8 @@ export class Player {
   get x(): number { return this.sprite.x; }
   get y(): number { return this.sprite.y; }
 
-  update(delta: number): void {
+  /** stick: direcional virtual do celular, de -1 a 1 em cada eixo. */
+  update(delta: number, stick: { x: number; y: number } = { x: 0, y: 0 }): void {
     let vx =
       this.cursors.left.isDown || this.wasd.left.isDown
         ? -SPEED
@@ -98,21 +88,31 @@ export class Player {
       vy *= Math.SQRT1_2;
     }
 
+    if (stick.x !== 0 || stick.y !== 0) {
+      vx = stick.x * SPEED * 1.25;
+      vy = stick.y * SPEED * 1.25;
+    } else if (this.runKey.isDown) {
+      vx *= RUN_FACTOR;
+      vy *= RUN_FACTOR;
+    }
+
+    this.running = vx * vx + vy * vy > SPEED * SPEED * 1.2;
     this.updateFacing(vx, vy);
     this.body.setVelocity(vx, vy);
     this.updateTexture(delta, vx !== 0 || vy !== 0);
 
     // Keep visual effects centered on the sprite
     this.glow.setPosition(this.sprite.x, this.sprite.y);
-    this.aura.setPosition(this.sprite.x, this.sprite.y);
-    this.shadow.setPosition(this.sprite.x, this.sprite.y + 12);
+    this.sprite.setDepth(5 + this.sprite.y / 10000);
+    this.shadow.setPosition(this.sprite.x, this.sprite.y + 14);
   }
 
   freeze(): void {
     this.body.setVelocity(0, 0);
+    this.shadow.setPosition(this.sprite.x, this.sprite.y + 14);
     this.walkFrame = 0;
     this.walkElapsed = 0;
-    this.sprite.setTexture(`player-${this.facing}-0`);
+    this.sprite.setTexture(charKey('player', this.facing, 0));
   }
 
   private updateFacing(vx: number, vy: number): void {
@@ -130,17 +130,17 @@ export class Player {
     if (!moving) {
       this.walkFrame = 0;
       this.walkElapsed = 0;
-      this.sprite.setTexture(`player-${this.facing}-0`);
+      this.sprite.setTexture(charKey('player', this.facing, 0));
       return;
     }
 
     this.walkElapsed += delta;
-    if (this.walkElapsed >= 150) {
+    if (this.walkElapsed >= (this.running ? 70 : 105)) {
       this.walkElapsed = 0;
-      this.walkFrame = this.walkFrame === 0 ? 1 : 0;
+      this.walkFrame = (this.walkFrame + 1) % 4;
     }
 
-    // Frames 1 e 2 são os passos (pernas alternadas); 0 é parado
-    this.sprite.setTexture(`player-${this.facing}-${this.walkFrame + 1}`);
+    // Passo, passagem, outro passo, passagem
+    this.sprite.setTexture(charKey('player', this.facing, [1, 0, 2, 0][this.walkFrame]));
   }
 }

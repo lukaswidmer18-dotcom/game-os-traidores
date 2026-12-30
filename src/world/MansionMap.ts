@@ -1,0 +1,258 @@
+import Phaser from 'phaser';
+import { furnitureKey, rugKey } from '../assets/furnitureArt';
+import { floorKey } from '../assets/runtimeTextures';
+import {
+  DOOR_SIZE, GATED_DOORS, GatedDoor, getGatedDoorCenter, OUTDOORS, ROOMS, WALL_THICKNESS, WORLD_HEIGHT, WORLD_WIDTH,
+} from '../data/world';
+import { FLAMES, FOOTPRINT, GRAVES, LAYOUT, RUGS, WALL_PIECES } from '../data/layout';
+import { FONT } from '../design/constants';
+import { candleFlicker, roomGlow, spawnDust } from '../design/effects';
+import { LightSource, MoonBeam } from '../design/Lighting';
+import { RunState } from '../systems/RunState';
+
+const WALLPAPER: Record<string, number> = {
+  foyer: 0x4a2a3a, library: 0x2c4238, office: 0x2f3a52, hall: 0x5a2530, corridor: 0x3b2f52, kitchen: 0x5a4a38,
+  cellar: 0x33291f, council: 0x4a1620, chapel: 0x3c3a5a, master: 0x513026, basement: 0x2a2c38, crypt: 0x262230,
+  gallery: 0x5a3a2a, observatory: 0x1e2648, billiard: 0x24483a, theater: 0x4a1a26, stable: 0x4a3524, boathouse: 0x2c3a44,
+  laundry: 0x4a5a64, infirmary: 0x46605a, servants: 0x4a3c30,
+};
+
+/** Constrói a mansão: pisos, paredes com colisão, mobília e pontos de luz. */
+export class MansionMap {
+  walls!: Phaser.Physics.Arcade.StaticGroup;
+  readonly lights: LightSource[] = [];
+  readonly beams: MoonBeam[] = [];
+  /** A cena registra aqui o que nasce depois da montagem (duas câmeras). */
+  onSpawn: ((obj: Phaser.GameObjects.GameObject) => void) | null = null;
+
+  constructor(private readonly scene: Phaser.Scene, private readonly run: RunState) {}
+
+  private candle(x: number, y: number, depth = -4): void {
+    candleFlicker(this.scene, x, y);
+    const flame = this.scene.add.ellipse(x, y - 1, 3, 6, 0xffe9a0).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD);
+    this.scene.tweens.add({ targets: flame, scaleY: 0.6, scaleX: 1.3, duration: 90 + ((x * 7) % 60), yoyo: true, repeat: -1 });
+    const room = ROOMS.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    this.lights.push({ x, y, radius: 92, color: 'fire', strength: 0.95, roomId: room?.id ?? '' });
+  }
+
+  /** Brasas que sobem da lareira. */
+  private embers(x: number, y: number): void {
+    this.scene.time.addEvent({
+      delay: 260, loop: true, startAt: 200,
+      callback: () => {
+        const spark = this.scene.add.rectangle(x + Math.random() * 10 - 5, y, 1, 1, 0xffb347).setDepth(6);
+        this.onSpawn?.(spark);
+        this.scene.tweens.add({ targets: spark, y: y - 14 - Math.random() * 16, x: spark.x + Math.random() * 12 - 6, alpha: 0, duration: 900 + Math.random() * 700, onComplete: () => spark.destroy() });
+      },
+    });
+  }
+
+  buildMap(): void {
+    // Exterior: pedra escurecida — a mansão à noite em volta dos cômodos
+    this.scene.add
+      .tileSprite(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_WIDTH, WORLD_HEIGHT, furnitureKey('exterior'))
+      .setDepth(-11);
+
+    // Degradê noturno sobre o exterior: frio no topo, brasa no rodapé
+    const nightGrad = this.scene.add.graphics().setDepth(-10);
+    nightGrad.fillGradientStyle(0x05030e, 0x05030e, 0x2a1626, 0x2a1626, 0.5, 0.5, 0.35, 0.35);
+    nightGrad.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+    spawnDust(this.scene, WORLD_WIDTH, WORLD_HEIGHT, 12);
+
+    this.walls = this.scene.physics.add.staticGroup();
+
+    for (const room of ROOMS) {
+      const cx = room.x + room.w / 2;
+      const cy = room.y + room.h / 2;
+
+      this.scene.add.tileSprite(cx, cy, room.w, room.h, floorKey(room.id)).setDepth(-9);
+      this.addWallFace(room);
+      this.lights.push({ x: cx, y: cy, radius: Math.max(room.w, room.h) * 0.62, color: 'room', strength: 0.5, roomId: room.id });
+
+      roomGlow(this.scene, cx, cy, room.glowColor, Math.min(room.w, room.h) * 0.42);
+
+      this.addRoomWalls(room);
+      this.addDoorGlow(room);
+      this.decorateRoom(room);
+    }
+  }
+
+  private addRoomWalls(room: (typeof ROOMS)[number]): void {
+    const leftDoors = room.doorways.filter((door) => door.side === 'left');
+    const rightDoors = room.doorways.filter((door) => door.side === 'right');
+    const topDoors = room.doorways.filter((door) => door.side === 'top');
+    const bottomDoors = room.doorways.filter((door) => door.side === 'bottom');
+
+    this.addVerticalWall(room.x, room.y, room.h, leftDoors);
+    this.addVerticalWall(room.x + room.w, room.y, room.h, rightDoors);
+    this.addHorizontalWall(room.x, room.y, room.w, topDoors);
+    this.addHorizontalWall(room.x, room.y + room.h, room.w, bottomDoors);
+  }
+
+  private addVerticalWall(
+    x: number,
+    top: number,
+    height: number,
+    doorways: Array<{ offset: number; size?: number }>,
+  ): void {
+    const sorted = [...doorways].sort((a, b) => a.offset - b.offset);
+    let start = top;
+
+    for (const doorway of sorted) {
+      const size = doorway.size ?? DOOR_SIZE;
+      const doorTop = Phaser.Math.Clamp(top + doorway.offset - size / 2, top, top + height);
+      const doorBottom = Phaser.Math.Clamp(top + doorway.offset + size / 2, top, top + height);
+      if (doorTop > start) {
+        this.addWall(x, (start + doorTop) / 2, WALL_THICKNESS, doorTop - start);
+      }
+      start = doorBottom;
+    }
+
+    if (start < top + height) {
+      this.addWall(x, (start + top + height) / 2, WALL_THICKNESS, top + height - start);
+    }
+  }
+
+  private addHorizontalWall(
+    left: number,
+    y: number,
+    width: number,
+    doorways: Array<{ offset: number; size?: number }>,
+  ): void {
+    const sorted = [...doorways].sort((a, b) => a.offset - b.offset);
+    let start = left;
+
+    for (const doorway of sorted) {
+      const size = doorway.size ?? DOOR_SIZE;
+      const doorLeft = Phaser.Math.Clamp(left + doorway.offset - size / 2, left, left + width);
+      const doorRight = Phaser.Math.Clamp(left + doorway.offset + size / 2, left, left + width);
+      if (doorLeft > start) {
+        this.addWall((start + doorLeft) / 2, y, doorLeft - start, WALL_THICKNESS);
+      }
+      start = doorRight;
+    }
+
+    if (start < left + width) {
+      this.addWall((start + left + width) / 2, y, left + width - start, WALL_THICKNESS);
+    }
+  }
+
+  /** Papel de parede e rodapé na parede do fundo: dá profundidade ao cômodo. */
+  private addWallFace(room: (typeof ROOMS)[number]): void {
+    if (OUTDOORS.has(room.id) || room.id === 'greenhouse') return;
+    const g = this.scene.add.graphics().setDepth(-8);
+    const gaps = room.doorways.filter((d) => d.side === 'top').map((d) => d.offset).sort((a, b) => a - b);
+    const color = WALLPAPER[room.id] ?? 0x4a3340;
+    let start = 5;
+    for (const end of [...gaps.map((o) => o - DOOR_SIZE / 2), room.w - 5]) {
+      const x = room.x + start;
+      const w = end - start;
+      g.fillStyle(color, 1).fillRect(x, room.y + 5, w, 24);
+      g.fillStyle(0xffffff, 0.05);
+      for (let sx = 4; sx < w - 2; sx += 8) g.fillRect(x + sx, room.y + 5, 2, 18);
+      g.fillStyle(0x000000, 0.35).fillRect(x, room.y + 5, w, 3);
+      g.fillStyle(0x2c1a16, 1).fillRect(x, room.y + 23, w, 6);
+      g.fillStyle(0x6b432e, 1).fillRect(x, room.y + 23, w, 1);
+      g.fillStyle(0x000000, 0.28).fillRect(x, room.y + 29, w, 5);
+      start = end + DOOR_SIZE;
+    }
+  }
+
+  private addDoorGlow(room: (typeof ROOMS)[number]): void {
+    for (const doorway of room.doorways) {
+      const size = doorway.size ?? DOOR_SIZE;
+      let x: number;
+      let y: number;
+      if (doorway.side === 'left' || doorway.side === 'right') {
+        x = doorway.side === 'left' ? room.x : room.x + room.w;
+        y = room.y + doorway.offset;
+      } else {
+        x = room.x + doorway.offset;
+        y = doorway.side === 'top' ? room.y : room.y + room.h;
+      }
+
+      // Porta fechada (trancada/secreta) não ganha brilho — não denuncia o vão
+      if (this.findClosedGatedDoorAt(x, y)) continue;
+
+      if (doorway.side === 'left' || doorway.side === 'right') {
+        this.scene.add.rectangle(x, y, 8, size - 6, room.glowColor, 0.18).setDepth(-7);
+      } else {
+        this.scene.add.rectangle(x, y, size - 6, 8, room.glowColor, 0.18).setDepth(-7);
+      }
+    }
+  }
+
+  /** Porta condicionada ainda fechada cujo vão fica neste ponto global. */
+  private findClosedGatedDoorAt(x: number, y: number): GatedDoor | null {
+    for (const door of GATED_DOORS) {
+      if (this.run.openedDoors.has(door.id)) continue;
+      const center = getGatedDoorCenter(door);
+      if (Math.abs(center.x - x) < 2 && Math.abs(center.y - y) < 2) return door;
+    }
+    return null;
+  }
+
+  /** Mobília da planta (data/layout.ts): imagem ordenada por profundidade e base que bloqueia. */
+  private decorateRoom(room: (typeof ROOMS)[number]): void {
+    const rug = RUGS[room.id];
+    if (rug) this.scene.add.image(room.x + rug.x, room.y + rug.y, rugKey(this.scene, rug.w, rug.h, rug.color)).setDepth(-7.5);
+    for (const [piece, x, y] of LAYOUT[room.id] ?? []) this.place(piece, room.x + x, room.y + y);
+    if (room.id === 'cemetery') this.drawGraveyard(room);
+  }
+
+  private place(piece: string, x: number, y: number): void {
+    const wall = WALL_PIECES.has(piece);
+    this.scene.add
+      .image(x, y, furnitureKey(piece))
+      .setOrigin(0.5, 1)
+      .setDepth(wall ? -6 : 5 + (y - 14) / 10000);
+    const size = FOOTPRINT[piece];
+    if (size && !wall) {
+      this.scene.add.ellipse(x + 3, y - 1, size[0] + 8, 9, 0x05020a, 0.32).setDepth(-5.5);
+      const zone = this.scene.add.zone(x, y - size[1] / 2, size[0], size[1]);
+      this.scene.physics.add.existing(zone, true);
+      this.walls.add(zone);
+    }
+    for (const [dx, dy] of FLAMES[piece] ?? []) this.candle(x + dx, y + dy, wall ? -4 : 5 + (y - 13.9) / 10000);
+    if (piece === 'fireplace') this.embers(x, y - 24);
+    if (piece === 'window') {
+      const room = ROOMS.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+      if (room) this.beams.push({ x, y: y - 6, roomId: room.id });
+    }
+  }
+
+  /** Cemitério: um túmulo por hóspede morto, com nome. */
+  private drawGraveyard(room: (typeof ROOMS)[number]): void {
+    const dead = this.run.roster.filter((npc) => !this.run.isAlive(npc.id));
+    if (dead.length === 0) return;
+
+    dead.forEach((npc, i) => {
+      const [dx, dy] = GRAVES[i % GRAVES.length];
+      const gx = room.x + dx;
+      const gy = room.y + dy;
+      this.place('tomb', gx, gy);
+      const labelY = gy + 4;
+      this.scene.add
+        .text(gx, labelY, npc.name, {
+          fontFamily: FONT.family,
+          fontSize: '11px',
+          color: '#b8b8cc',
+          stroke: '#000000',
+          strokeThickness: 2,
+        })
+        .setResolution(FONT.resolution)
+        .setOrigin(0.5)
+        .setDepth(6);
+    });
+  }
+
+  private addWall(x: number, y: number, w: number, h: number): void {
+    const thickness = 10;
+    const wall = this.scene.add
+      .tileSprite(x, y, Math.max(w, thickness), Math.max(h, thickness), furnitureKey('wall'))
+      .setDepth(-7);
+    this.scene.physics.add.existing(wall, true);
+    this.walls.add(wall);
+  }
+}

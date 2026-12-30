@@ -1,0 +1,124 @@
+import { Rng } from '../src/core/rng';
+import { ask } from '../src/systems/InterrogationSystem';
+import { verifyStory } from '../src/systems/InterrogationSystem';
+import { accuse, alibiOptions, declareAlibi, exposeLooseEvidence, runDebate, settleVote } from '../src/systems/CouncilSystem';
+import { advanceDay, nightRisk, resolveNight } from '../src/systems/NightSystem';
+import { newCampaign, startChapter } from '../src/systems/Campaign';
+import { Difficulty } from '../src/systems/rules';
+import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
+import { computeVotes } from '../src/systems/VoteSystem';
+
+export type Bot = 'random' | 'gossip' | 'detective';
+
+/** Quão suspeita é cada pessoa usando SÓ o que está no caderno. */
+export function deduce(run: RunState, id: string): number {
+  const book = run.notebook;
+  if (book.isExposed(id)) return 100;
+  if (book.isCleared(id)) return -100;
+  let score = 0;
+  score += Math.min(2, book.conflictsOf(id).length) * 1.6;
+  if (book.claims.some((c) => c.npcId === id && c.revised)) score += 1.5;
+  const traits = run.traits[id];
+  for (const clue of run.clueSystem.getCollected()) {
+    if (clue.planted) continue; // a descrição denuncia
+    if (clue.names) score += clue.names.includes(id) ? 1.4 : -0.3;
+    for (const f of clue.traits) score += traits[f.kind] === f.value ? 0.7 : -0.5;
+  }
+  for (const s of book.sightings) {
+    const weight = s.npcId === 'player' ? 0.7 : 0.35;
+    score += traits[s.trait.kind] === s.trait.value ? weight : -weight * 0.7;
+  }
+  return score;
+}
+
+function investigate(run: RunState, bot: Bot, rng: Rng): void {
+  const npcs = rng.shuffle(run.aliveNPCs);
+  let left = run.actionsPerDay;
+  if (bot === 'random') return;
+  if (bot === 'gossip') {
+    for (const n of npcs.slice(0, left)) ask(run, n, 'opinion');
+    return;
+  }
+  // Humano atento: metade do dia em pistas e confrontos, metade em álibis
+  for (const clue of run.clueSystem.getAvailable(run.day).slice(0, 3)) {
+    run.clueSystem.collect(clue.id);
+    left--;
+  }
+  for (const n of npcs) {
+    if (left <= 0) break;
+    ask(run, n, 'alibi');
+    left--;
+    const conflict = run.notebook.conflictsOf(n.id)[0];
+    if (!conflict) continue;
+    for (const id of [conflict.a, conflict.b]) {
+      const target = run.aliveNPCs.find((x) => x.id === id);
+      if (left <= 0 || !target || !run.notebook.confrontable(id)) continue;
+      ask(run, target, 'confront');
+      left--;
+      const pending = run.notebook.verifications.find((v) => v.npcId === id && !v.done);
+      if (pending && left > 0) {
+        verifyStory(run, pending.id);
+        left--;
+      }
+    }
+  }
+}
+
+export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed })): { won: boolean; day: number; run: RunState } {
+  const rng = new Rng(seed ^ 0x5bd1e995);
+  const end = (won: boolean) => ({ won, day: run.day, run });
+
+  for (;;) {
+    let vote: string;
+    if (role === 'traitor') {
+      if (bot === 'detective') {
+        for (const clue of run.clueSystem.getAvailable(run.day).slice(0, 3)) run.clueSystem.collect(clue.id);
+        for (const n of run.getAliveFaithfulNPCs().slice(0, 5)) ask(run, n, 'alibi');
+      }
+      exposeLooseEvidence(run);
+      const options = alibiOptions(run).map((o) => o.room);
+      const taken = new Set(run.notebook.claims.filter((c) => c.night === run.lastNight.night).map((c) => c.room));
+      declareAlibi(run, bot === 'detective' ? (options.find((r) => !taken.has(r)) ?? options[0]) : rng.pick(options));
+      runDebate(run);
+      const faithful = run.getAliveFaithfulNPCs();
+      vote = bot === 'random' ? rng.pick(faithful).id
+        : [...faithful].sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0].id;
+    } else {
+      investigate(run, bot, rng);
+      runDebate(run);
+      const score = (id: string) => (bot === 'detective' ? deduce(run, id) : run.suspicionOf(id));
+      vote = bot === 'random' ? rng.pick(run.aliveNPCs).id
+        : [...run.aliveNPCs].sort((a, b) => score(b.id) - score(a.id))[0].id;
+    }
+    if (bot !== 'random') accuse(run, vote);
+    const result = computeVotes(run, vote);
+    settleVote(run, vote, result.eliminatedId);
+    if (result.eliminatedId === 'player') return end(false);
+    run.removeNPC(result.eliminatedId);
+    if (run.outcome()) return end(run.outcome() === 'victory');
+
+    const night = role === 'traitor'
+      ? resolveNight(run, { kind: 'kill', targetId: rng.pick(run.getAliveFaithfulNPCs()).id })
+      : resolveNight(run, bot === 'detective' && nightRisk(run, 'watch') < 0.15 ? { kind: 'watch' } : { kind: 'lock' });
+    if (night.playerDead) return end(false);
+    if (run.outcome()) return end(run.outcome() === 'victory');
+    if (run.day >= MAX_DAYS) return end(role === 'traitor');
+    advanceDay(run);
+  }
+}
+
+export function winRate(bot: Bot, role: PlayerRole, games: number, difficulty: Difficulty = 'normal'): number {
+  let wins = 0;
+  for (let seed = 1; seed <= games; seed++) if (play(seed, bot, role, new RunState(role, { seed, rules: { difficulty } })).won) wins++;
+  return wins / games;
+}
+
+/** Taxa de vitória do bom detetive num capítulo, com certos hóspedes já tomados. */
+export function chapterRate(chapter: number, taken: string[], games: number, bot: Bot = 'detective', difficulty: Difficulty = 'normal'): number {
+  let wins = 0;
+  for (let seed = 1; seed <= games; seed++) {
+    const run = startChapter({ ...newCampaign('davi', difficulty, seed), chapter, taken }, seed);
+    if (play(seed, bot, run.playerRole, run).won) wins++;
+  }
+  return wins / games;
+}

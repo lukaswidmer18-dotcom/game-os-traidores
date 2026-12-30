@@ -1,127 +1,59 @@
 import { NPCData } from '../data/npcs';
-import { TrustSystem } from './TrustSystem';
+import { Ballot } from './Notebook';
+import { RunState } from './RunState';
 
 export interface VoteResult {
   eliminatedId: string;
-  wasTraitor: boolean;
-  voteCounts: Map<string, number>;
+  ballots: Ballot[];
+  counts: Record<string, number>;
 }
 
 /**
- * Conselho:
- * - Jogador vota (1 voto).
- * - Aliados Fiéis seguem o voto do jogador; os demais Fiéis seguem com
- *   probabilidade proporcional à confiança, senão votam ponderado pela
- *   suspeita pública.
- * - Traidores votam taticamente: nunca no parceiro, sempre no Fiel
- *   mais suspeito — mesmo que sejam "aliados" do jogador.
- * - Empate: elimina o de maior suspeita entre os empatados.
+ * Votação do Conselho.
+ * - Aliado Fiel acompanha você; outros Fiéis podem acompanhar conforme a
+ *   confiança, senão votam ponderado pela suspeita pública.
+ * - Traidores empurram juntos o Fiel mais suspeito. Se o parceiro já está perdido, às
+ *   vezes o entrega para parecer inocente: um voto contra um Traidor não limpa
+ *   ninguém por completo.
  */
-export class VoteSystem {
-  computeVotes(
-    playerVote: string,
-    aliveNPCs: NPCData[],
-    trustSystem: TrustSystem,
-    allies: ReadonlySet<string> = new Set(),
-  ): VoteResult {
-    const votes = new Map<string, number>();
-    const addVote = (id: string) => votes.set(id, (votes.get(id) ?? 0) + 1);
+export function computeVotes(run: RunState, playerVote: string): VoteResult {
+  const ballots: Ballot[] = [{ voterId: 'player', targetId: playerVote }];
+  const top = [...run.aliveNPCs].sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0];
 
-    addVote(playerVote);
-
-    for (const voter of aliveNPCs) {
-      const target =
-        voter.role === 'traitor'
-          ? this.traitorTarget(voter, aliveNPCs, trustSystem)
-          : this.faithfulTarget(voter, aliveNPCs, trustSystem, playerVote, allies);
-
-      if (target) addVote(target);
-    }
-
-    const eliminatedId = this.resolveMostVoted(votes, trustSystem);
-    const eliminated = aliveNPCs.find((n) => n.id === eliminatedId);
-
-    return {
-      eliminatedId,
-      wasTraitor: eliminated?.role === 'traitor',
-      voteCounts: votes,
-    };
+  for (const voter of run.rng.shuffle(run.aliveNPCs)) {
+    const targetId = voter.role === 'traitor' ? traitorVote(run, voter, top) : faithfulVote(run, voter, playerVote);
+    ballots.push({ voterId: voter.id, targetId });
   }
 
-  private traitorTarget(
-    voter: NPCData,
-    aliveNPCs: NPCData[],
-    trustSystem: TrustSystem,
-  ): string | null {
-    const faithfulTargets = aliveNPCs.filter(
-      (n) => n.id !== voter.id && n.role === 'faithful',
-    );
-    if (faithfulTargets.length === 0) return null;
+  const counts: Record<string, number> = {};
+  for (const { targetId } of ballots) counts[targetId] = (counts[targetId] ?? 0) + 1;
 
-    let best = faithfulTargets[0];
-    for (const candidate of faithfulTargets) {
-      if (trustSystem.getSuspicion(candidate.id) > trustSystem.getSuspicion(best.id)) {
-        best = candidate;
-      }
-    }
-    return best.id;
-  }
+  const eliminatedId = Object.keys(counts).reduce((best, id) => {
+    if (counts[id] !== counts[best]) return counts[id] > counts[best] ? id : best;
+    return run.suspicionOf(id) > run.suspicionOf(best) ? id : best;
+  });
 
-  private faithfulTarget(
-    voter: NPCData,
-    aliveNPCs: NPCData[],
-    trustSystem: TrustSystem,
-    playerVote: string,
-    allies: ReadonlySet<string>,
-  ): string | null {
-    const candidates = aliveNPCs.filter((n) => n.id !== voter.id);
-    if (candidates.length === 0) return null;
+  return { eliminatedId, ballots, counts };
+}
 
-    const canFollowPlayer = playerVote !== voter.id &&
-      candidates.some((n) => n.id === playerVote);
+function candidatesFor(run: RunState, voter: NPCData): string[] {
+  const ids = run.aliveNPCs.filter((n) => n.id !== voter.id).map((n) => n.id);
+  return run.isPlayerTraitor() ? [...ids, 'player'] : ids;
+}
 
-    // Aliado fiel: lealdade total ao voto do jogador
-    if (canFollowPlayer && allies.has(voter.id)) {
-      return playerVote;
-    }
+function traitorVote(run: RunState, voter: NPCData, top: NPCData): string {
+  const partnerLost = top.role === 'traitor' && top.id !== voter.id && run.suspicionOf(top.id) >= 60;
+  if (partnerLost && run.rng.chance(0.5)) return top.id;
+  const faithful = run.getAliveFaithfulNPCs();
+  // Os dois empurram o mesmo nome: o Fiel que o grupo já olha torto
+  return [...faithful].sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0].id;
+}
 
-    // Confiança no jogador → chance de seguir o voto dele
-    const trust = trustSystem.getTrust(voter.id);
-    if (canFollowPlayer && Math.random() < trust / 140) {
-      return playerVote;
-    }
-
-    // Voto próprio: sorteio ponderado pela suspeita pública
-    const weights = candidates.map((n) =>
-      Math.max(5, trustSystem.getSuspicion(n.id)),
-    );
-    const totalWeight = weights.reduce((sum, w) => sum + w, 0);
-    let roll = Math.random() * totalWeight;
-
-    for (let i = 0; i < candidates.length; i++) {
-      roll -= weights[i];
-      if (roll <= 0) return candidates[i].id;
-    }
-    return candidates[candidates.length - 1].id;
-  }
-
-  private resolveMostVoted(
-    votes: Map<string, number>,
-    trustSystem: TrustSystem,
-  ): string {
-    let eliminatedId = '';
-    let maxVotes = -1;
-
-    for (const [id, count] of votes.entries()) {
-      const isTie = count === maxVotes;
-      const winsTie =
-        isTie && trustSystem.getSuspicion(id) > trustSystem.getSuspicion(eliminatedId);
-      if (count > maxVotes || winsTie) {
-        maxVotes = count;
-        eliminatedId = id;
-      }
-    }
-
-    return eliminatedId;
-  }
+function faithfulVote(run: RunState, voter: NPCData, playerVote: string): string {
+  const candidates = candidatesFor(run, voter);
+  if (run.isTaken(voter.id)) return run.rng.pick(candidates);
+  const canFollow = playerVote !== voter.id;
+  if (canFollow && run.allies.has(voter.id)) return playerVote;
+  if (canFollow && run.rng.chance(run.trustSystem.getTrust(voter.id) / 230)) return playerVote;
+  return run.rng.weighted(candidates, (id) => Math.pow(Math.max(4, run.suspicionOf(id)), 1.6) * run.bias(voter.id, id));
 }

@@ -1,0 +1,138 @@
+import Phaser from 'phaser';
+import { ROOMS } from '../data/world';
+import { VIEW } from './constants';
+
+export interface LightSource {
+  x: number;
+  y: number;
+  radius: number;
+  color: 'fire' | 'room' | 'lantern';
+  strength: number;
+  roomId: string;
+}
+
+/** Luar que entra por uma janela da parede do fundo. */
+export interface MoonBeam {
+  x: number;
+  y: number;
+  roomId: string;
+}
+
+/** Sem velas, só lareira e fogão ainda dão luz. */
+const HEARTHS = new Set(['hall', 'kitchen']);
+
+const W = 200;
+const H = 140;
+const TINT = { fire: [255, 176, 92], room: [214, 180, 170], lantern: [255, 226, 178] } as const;
+const DUSK = [112, 92, 116];
+const NIGHT = [44, 42, 84];
+
+/**
+ * Mapa de luz em baixa resolução, multiplicado sobre o mundo. Cada luz só
+ * ilumina o próprio cômodo, então as paredes de fato seguram a claridade e o
+ * resto da casa fica na penumbra.
+ */
+export class Lighting {
+  readonly image: Phaser.GameObjects.Image;
+  private readonly texture: Phaser.Textures.CanvasTexture;
+  private readonly glows: Record<keyof typeof TINT, HTMLCanvasElement>;
+  private flash = 0;
+
+  constructor(scene: Phaser.Scene, private readonly lights: LightSource[], private readonly beams: MoonBeam[] = [], private readonly dark = false) {
+    if (scene.textures.exists('lightmap')) scene.textures.remove('lightmap');
+    this.texture = scene.textures.createCanvas('lightmap', W, H)!;
+    this.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.image = scene.add
+      .image(0, 0, 'lightmap')
+      .setOrigin(0)
+      .setDisplaySize(VIEW.w, VIEW.h)
+      .setBlendMode(Phaser.BlendModes.MULTIPLY)
+      .setDepth(-50);
+    this.glows = { fire: makeGlow('fire'), room: makeGlow('room'), lantern: makeGlow('lantern') };
+  }
+
+  lightning(): void {
+    this.flash = 1;
+  }
+
+  /** progress 0 = entardecer, 1 = noite fechada. */
+  update(cam: Phaser.Cameras.Scene2D.Camera, player: { x: number; y: number }, progress: number, time: number): void {
+    const ctx = this.texture.context;
+    const view = cam.worldView;
+    const scale = W / view.width;
+    if (this.dark) progress = 1;
+    const mix = (i: number) => Math.round(DUSK[i] + (NIGHT[i] - DUSK[i]) * progress + this.flash * 130);
+    this.flash = this.flash < 0.03 ? 0 : this.flash * 0.9;
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = `rgb(${mix(0)},${mix(1)},${mix(2)})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+
+    const here = roomAt(player.x, player.y);
+    const draw = (light: LightSource, strength: number, room?: (typeof ROOMS)[number]) => {
+      const r = light.radius * scale;
+      const x = (light.x - view.x) * scale;
+      const y = (light.y - view.y) * scale;
+      if (x + r < 0 || y + r < 0 || x - r > W || y - r > H) return;
+      ctx.save();
+      if (room) {
+        ctx.beginPath();
+        ctx.rect((room.x - 5 - view.x) * scale, (room.y - 5 - view.y) * scale, (room.w + 10) * scale, (room.h + 10) * scale);
+        ctx.clip();
+      }
+      ctx.globalAlpha = Math.min(1, strength);
+      ctx.drawImage(this.glows[light.color], x - r, y - r, r * 2, r * 2);
+      ctx.restore();
+    };
+
+    this.lights.forEach((light, i) => {
+      if (this.dark && light.color === 'fire' && !HEARTHS.has(light.roomId)) return;
+      const room = ROOMS.find((candidate) => candidate.id === light.roomId);
+      const occupied = room === here;
+      const flicker = light.color === 'fire' ? 0.88 + 0.12 * Math.sin(time / 90 + i * 1.7) * Math.sin(time / 217 + i) : 1;
+      draw(light, light.strength * flicker * (occupied ? 1 : 0.42) * (this.dark && light.color === 'room' ? 0.25 : 1), room);
+    });
+    for (const beam of this.beams) {
+      const x = (beam.x - view.x) * scale;
+      const y = (beam.y - view.y) * scale;
+      const len = 96 * scale;
+      if (x < -40 || x > W + 40 || y + len < 0 || y > H) continue;
+      const power = (beam.roomId === here?.id ? 0.42 : 0.24) + this.flash * 0.6;
+      const fill = ctx.createLinearGradient(0, y, 0, y + len);
+      fill.addColorStop(0, `rgba(150,176,255,${Math.min(1, power)})`);
+      fill.addColorStop(1, 'rgba(120,146,240,0)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(x - 6 * scale, y);
+      ctx.lineTo(x + 6 * scale, y);
+      ctx.lineTo(x + 40 * scale, y + len);
+      ctx.lineTo(x + 2 * scale, y + len);
+      ctx.fill();
+    }
+    const lantern = { ...player, radius: 150, color: 'lantern' as const, strength: 1, roomId: '' };
+    if (here) draw(lantern, 0.62, here);
+    draw({ ...lantern, radius: 58 }, 0.5);
+    this.texture.refresh();
+  }
+}
+
+export function roomAt(x: number, y: number): (typeof ROOMS)[number] | undefined {
+  return ROOMS.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+}
+
+function makeGlow(kind: keyof typeof TINT): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const [r, g, b] = TINT[kind];
+  const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, `rgba(${r},${g},${b},1)`);
+  gradient.addColorStop(0.45, `rgba(${r},${g},${b},0.42)`);
+  gradient.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  return canvas;
+}

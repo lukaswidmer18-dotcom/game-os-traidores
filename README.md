@@ -1,6 +1,6 @@
 # Entre Fiéis e Traidores
 
-Jogo 2D single-player de dedução social. Você chega à Mansão Velhart com **8 hóspedes — 2 são Traidores, sorteados a cada partida**. Explore, interrogue, forme alianças, colete pistas e vote no Conselho para eliminar os Traidores antes que eles dominem a mansão (ou eliminem você).
+Jogo 2D single-player de dedução social. Você chega à Mansão Velhart com **8 hóspedes, sorteados entre 12; 2 são Traidores**. Cada noite acontece de verdade: todos estavam em algum cômodo, os culpados mentem sobre isso, e as mentiras colidem com a memória de quem estava lá.
 
 ## Stack
 
@@ -15,66 +15,125 @@ npm install
 npm run dev      # servidor local (http://localhost:5173)
 npm run build    # checagem de tipos (tsc) + build de produção em dist/
 npm run preview  # serve o build de produção
+npm test         # regras do caso e balanceamento
 ```
 
 Sem variáveis de ambiente — o jogo roda 100% no navegador, sem backend.
 
 ## Como jogar
 
-- **Setas / WASD** — andar pela mansão (exploração top-down com câmera que segue você em zoom 2x); os NPCs têm rotinas próprias: **circulam entre os cômodos pelas portas**, conversam entre si (balões "…") e param quando você se aproxima
-- A mansão tem **14 ambientes contíguos**: Foyer, Biblioteca, Escritório, Salão Principal, Corredor dos Quartos, Cozinha, Adega, Estufa, Mesa do Conselho, Jardim, **Capela, Quarto do Anfitrião** e duas áreas ocultas — o **Porão** (trancado; a chave está escondida em algum lugar da mansão) e a **Cripta** (atrás de uma passagem secreta no Conselho). As salas ocultas guardam as pistas mais fortes
-- Pegar **itens-chave** e abrir portas **não gasta ação** — explorar é sempre grátis
-- **Cutscenes** abrem cada dia (panorâmica da mansão no dia 1; descoberta do corpo nos seguintes) — **ESPAÇO** pula
-- **E** perto de um NPC — abre o interrogatório; pergunte com clique ou teclas **1-5** (álibi, pressão, pedir um nome, confrontar com pista, **propor aliança**)
-- **E** perto de um marcador dourado — examina a pista; **E** em portas trancadas/estantes suspeitas — interage
-- **J** — Livro do Investigador (Pistas / Pessoas / Diário) | **C** — abre direto nas Pistas | **ESC** — fecha painéis | **M** — liga/desliga o som
-- **6 ações por dia** (pergunta ou pista = 1 ação); esgotar as ações encerra o dia e força o Conselho
-- **Alianças**: Fiéis que confiam em você aceitam — seguem seu voto e vigiam sua porta à noite. Um Traidor **sempre aceita, fingindo** — e passa a te observar
-- **Eventos espontâneos** pontuam o dia: avistamentos, boatos, presságios e **conversas flagradas entre NPCs** entram no Diário e mexem na suspeita do grupo
-- Após 2 interrogatórios + 1 pista + 3 ações, o Conselho libera (**TAB** ou botão): vote em quem eliminar
-- **A noite é interativa**: como Fiel, escolha entre **trancar a porta** (seguro), **vigiar os corredores** (pode flagrar o assassino em ação — ou ser notado) ou **dormir**; como Traidor, **você escolhe a vítima da noite**
-- A cada noite os Traidores eliminam alguém e deixam uma **cena do crime** com pista nova no cômodo da vítima — e podem vir atrás de você se você se expor demais
-- **5 dias** para acertar os dois Traidores
-- **Áudio procedural** (WebAudio, sem assets): drones ambientes por cena, passos, rangido de portas, chimes de coleta e stingers de tensão
-
-## Mecânicas centrais
-
-| Sistema | Comportamento |
+| Tecla | Ação |
 |---|---|
-| Papéis | 8 hóspedes, 2 Traidores sorteados por partida ([RunState.ts](src/systems/RunState.ts)) |
-| Alianças | Fiel aliado vota com você e reduz risco noturno; Traidor "aliado" é espião ([InterrogationSystem.ts](src/systems/InterrogationSystem.ts)) |
-| Eventos | Avistamentos/boatos/presságios aleatórios durante o dia ([spontaneousEvents.ts](src/data/spontaneousEvents.ts)) |
-| Rotinas de NPC | NPCs viajam entre salas pelo grafo de portas e conversam quando dividem um cômodo ([world.ts](src/data/world.ts), [NPC.ts](src/entities/NPC.ts)) |
-| Salas ocultas | Porão trancado por chave e Cripta atrás de passagem secreta; estado persiste entre os dias ([world.ts](src/data/world.ts)) |
-| Noite interativa | Fiel escolhe trancar/vigiar/dormir (vigiar pode flagrar o assassino); Traidor escolhe a vítima ([NightScene.ts](src/scenes/NightScene.ts)) |
-| Áudio | Sistema procedural WebAudio: drones, passos, rangidos, chimes e stingers, sem nenhum asset ([AudioSystem.ts](src/systems/AudioSystem.ts)) |
-| Livro | Diário com pistas, leitura das pessoas e acontecimentos ([Journal.ts](src/ui/Journal.ts)) |
-| Pistas | Geradas dinamicamente apontando para os Traidores da partida; revelações fortes nos dias 2-3, escondidas nas salas ocultas ([clues.ts](src/data/clues.ts)) |
-| Persistência | Confiança, suspeita e pistas persistem entre os dias na mesma partida |
-| Votação | Fiéis votam ponderado por suspeita; quem confia em você tende a seguir seu voto; Traidores nunca votam no parceiro ([VoteSystem.ts](src/systems/VoteSystem.ts)) |
-| Risco noturno | Pressionar Traidores aumenta sua exposição — eles podem vir atrás de você à noite |
-| Diálogos | Acusações usam o token `{suspeito}`: Fiéis apontam Traidores reais, Traidores desinformam apontando Fiéis |
-| Arte | Tilesets **Kenney** (CC0) em `public/assets/`: mapa com pisos, paredes, portas e mobília reais ([tileArt.ts](src/assets/tileArt.ts)) e personagens compostos por camadas corpo+roupa+cabelo ([characterArt.ts](src/assets/characterArt.ts)); retratos da UI seguem procedurais ([portraits.ts](src/assets/portraits.ts)) |
+| Setas / WASD, Shift | andar, correr |
+| E ou Espaço | falar, examinar, continuar |
+| 1 a 7 | perguntas do interrogatório |
+| J / C | Livro (álibis, pistas, laços e motivos, votos) |
+| Tab | ir ao Conselho |
+| Q | mapa e viagem rápida |
+| M | silenciar (o botão **Som** separa música, efeitos e ambiente) |
 
-## Estrutura
+No celular: arraste no lado esquerdo para andar e use o botão **Agir**.
+
+### Investigador
+
+1. **Pergunte** onde cada um estava. O Livro monta o quadro e pinta de vermelho as versões que não cabem no mesmo cômodo.
+2. **Confronte** quem está em contradição. Quem mentiu costuma mudar a história.
+3. **Verifique** o cômodo da nova versão. Um Fiel esconde um segredo inofensivo e também mente: só o local separa vergonha de crime.
+4. **Cruze pistas com traços.** Pistas nunca dizem nomes, só cabelo, calçado, mão ou cheiro. Algumas são plantadas, e o texto delas entrega isso a quem lê com atenção.
+5. **Convença a mesa.** Acusar pesa conforme as provas do Livro. Acusar sem base custa confiança.
+6. **À noite**, tranque a porta, vigie ou proteja alguém. Cada vida salva vale um Conselho a mais.
+
+### Traidor
+
+Descubra que cômodo ficou vazio, recolha seus rastros e minta no Conselho. Se um Fiel estava onde você diz ter estado, ele se levanta. A mesa pode votar em você.
+
+### Casos
+
+Cada partida tem um número. O mesmo número gera o mesmo mistério: abra `?caso=1234` para desafiar alguém, ou jogue o **Caso do Dia**. A partida é salva no início de cada dia.
+
+### Elenco
+
+São doze convidados possíveis e oito cadeiras. Cada caso avulso sorteia quem vem; a campanha usa sempre os oito da história. Hóspede novo: ficha em `data/npcs.ts`, cabelo em `traits.ts`, falas em `dialogues.ts`, dois motivos em `motives.ts`, rosto em `assets/portraits.ts`. Os testes acusam o que faltar.
+
+### A propriedade
+
+São 25 cômodos em quatro alas: casa principal, ala leste, terrenos e área de serviço (Porão e Cripta começam fechados). O mapa (**Q**, ou toque no minimapa) mostra onde está cada hóspede e leva a qualquer cômodo já conhecido. Viajar não gasta ação.
+
+### Crimes
+
+Cinco aberturas possíveis (`src/data/crimes.ts`): cofre arrombado, veneno, incêndio, chantagem e sequestro. Cada uma tem cena, filme e uma pista própria: no incêndio um rastro some no segundo dia, no sequestro o caseiro escondido lembra do culpado. Casos novos se revezam entre elas; o número do caso sempre decide a mesma.
+
+### Arquivo Velhart
+
+A história de fundo dos casos avulsos (`src/data/archive.ts`). Cada caso esconde um documento em algum cômodo desconhecido, e o mapa diz em que ala. São doze, lidos de novo pelo menu. O último leva à Campanha.
+
+### Dificuldade
+
+Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por dia, peso das provas no Conselho, risco à noite e firmeza de quem mente. No Difícil, o Livro não pinta as contradições. O Caso do Dia é sempre Normal.
+
+### Campanha
+
+**As Meias-Noites de Velhart**: seis capítulos em que a mesma noite se repete com regras diferentes. Antes de começar, você escolhe qual dos oito já foi casado com você, e essa pessoa atravessa a história inteira.
+
+- Laços e motivos são os mesmos do primeiro ao último capítulo. O que você descobre continua no Livro: só você se lembra.
+- Perder não encerra a história: a casa toma um hóspede. Vencer dá uma lembrança ou traz alguém de volta.
+- A narração cita quem de fato era culpado, quem foi tomado e quem sobreviveu. Os três finais também.
+
+O texto está em `src/data/campaign.ts`. Nenhuma página pode supor algo que o jogo possa desmentir; os testes conferem o número de Traidores e a continuidade.
+
+### Laços
+
+Os oito formam quatro pares por caso: uma rixa, uma amizade e dois entre romance, casamento e separação. Um hóspede tem ainda uma história com você (casamento secreto, separação ou romance antigo). Nada disso depende do papel. Rivais e ex-casais se acusam por rancor, quem ama defende, e isso pesa nos votos.
+
+### Motivos e confissões
+
+Cada hóspede tem duas histórias possíveis contra Velhart (`src/data/motives.ts`), uma por caso. Todos têm motivo, Fiéis inclusive: pergunte, e o Livro anota. Motivo só vale na mesa somado a uma contradição. Quando um Traidor cai, ele conta a história inteira, citando o crime, o álibi falso e quem podia desmenti-lo (`src/systems/confession.ts`), sem nunca apontar o cúmplice.
+
+## Arquitetura
 
 ```
 src/
-  scenes/    BootScene, ExplorationScene (andar/investigar), CouncilScene
-             (votação), NightScene (eliminação noturna), GameOverScene
-  systems/   RunState (estado da partida), TrustSystem, ClueSystem,
-             DialogueSystem, InterrogationSystem, VoteSystem, CutscenePlayer,
-             AudioSystem (som procedural WebAudio)
-  data/      NPCs, diálogos, pistas (gerador), acontecimentos, dias, mapa (world)
-  assets/    arte do jogo: mapeamento dos tilesets Kenney (tileArt),
-             composição de personagens (characterArt) e retratos (portraits)
-public/
-  assets/    spritesheets Kenney CC0 (créditos em public/assets/README.md)
-  entities/  Player (andar/colisão) e NPC (sprites no mapa)
-  ui/        HUD, DialogueBox, CluePanel, InterrogationPanel
-  design/    paleta e efeitos visuais
+  core/      rng: gerador com semente
+  audio/     som sintetizado: dsp (filtros, cordas, sinos), samples (receitas dos
+             instrumentos, passos e ruídos), score (música que muda com a cena)
+  data/      campanha, elenco, falas, traços, segredos, pistas, motivos, laços,
+             mapa (world) e planta da mobília (layout)
+  systems/   regras puras, sem Phaser
+             CaseFile (simula a noite, álibis, contradições), Notebook (o que o jogador sabe),
+             InterrogationSystem, CouncilSystem, VoteSystem, NightSystem, RunState, SaveSystem,
+             rules (o que um capítulo pode mudar), Campaign (progresso e desfechos)
+             e os que usam o navegador: AudioSystem, CutscenePlayer
+  world/     MansionMap (pisos, paredes, mobília, luz), DoorLeaves (portas),
+             Weather (chuva), nav (desvio de móveis e paredes)
+  design/    paleta, efeitos, Lighting (mapa de luz por cômodo)
+  cinematics/ paint (pintura em pixel), shots (planos), memories (lembranças),
+             confession (cena falada), films (quais planos tocam quando),
+             narration (páginas da campanha), stages (cenários e atos animados),
+             stagecraft (câmera, camadas, chuva) e backdrops (as pinturas, em peças)
+  ui/        kit (texto, painel, botão), HUD, Livro, interrogatório, toque,
+             LivePortrait (pisca, fala, muda de humor), clash (tela da contradição), SoundPanel
+  scenes/    Boot, Campaign, Exploration, Council, Night, GameOver, Cinematic (toca filmes por cima),
+             Transition (íris entre cenas)
+tests/       regras do caso + robôs que jogam milhares de partidas
 ```
 
-## Testes
+Duas regras que os testes protegem:
 
-Lógica de jogo (sorteio de papéis, geração de pistas, votação, tokens de diálogo) é pura e desacoplada do Phaser. Não há test runner configurado ainda; a validação atual é o `tsc` no build. Sugestão futura: adicionar Vitest para os módulos de `src/systems/`.
+- **Nada na interface revela o papel.** Falas, alianças e eventos usam o mesmo texto para Fiéis e Traidores.
+- **Deduzir tem de valer mais que chutar.** Taxa de vitória dos robôs em 4 mil partidas:
+
+| Robô | Investigador | Traidor |
+|---|---|---|
+| ao acaso | 10,3% | 14,3% |
+| segue boatos | 12,6% | 27,8% |
+| deduz / cuida do álibi | 73,3% | 75,1% |
+
+O robô que deduz vence 82% no Fácil e 66% no Difícil.
+
+Os números que controlam isso estão em `CaseFile.ts`, `CouncilSystem.ts` e `NightSystem.ts`. Mudou algum, rode `npm test`.
+
+## Créditos
+
+Fontes IM Fell English SC e Alegreya Sans (OFL). Personagens, retratos, mobília, cenas ilustradas, pisos, música e efeitos são gerados por código.
+
+Quem ativa "reduzir movimento" no sistema joga sem tremores de câmera nem clarões de tela.

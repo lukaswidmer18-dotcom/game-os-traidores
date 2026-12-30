@@ -1,0 +1,144 @@
+import { randomSeed, Rng } from '../core/rng';
+import { Chapter, CHAPTERS, Ending, Page, Story, takenPage } from '../data/campaign';
+import { nameOf, NPC_DATA } from '../data/npcs';
+import { RunState } from './RunState';
+import { Boon, BOONS, Difficulty, LEVELS } from './rules';
+
+/**
+ * Progresso da campanha. A história segue mesmo na derrota: quem perde um
+ * capítulo deixa um hóspede para a casa; quem vence escolhe uma lembrança ou
+ * traz alguém de volta.
+ */
+export interface CampaignState {
+  /** Semente da história: laços e motivos são os mesmos do começo ao fim. */
+  seed: number;
+  /** Com quem o jogador foi casado. Nulo até ele escolher. */
+  exId: string | null;
+  difficulty: Difficulty;
+  chapter: number;
+  results: Array<'won' | 'lost'>;
+  /** Traidores de cada capítulo já jogado. */
+  culprits: string[][];
+  /** O ex ainda estava na casa ao fim do último capítulo. */
+  exHere: boolean;
+  taken: string[];
+  boons: Boon[];
+  /** Só o jogador se lembra: laços e motivos descobertos atravessam a meia-noite. */
+  knownBonds: string[];
+  knownMotives: string[];
+  knownRooms: string[];
+  /** Capítulo recém-terminado, cuja cena ainda não foi vista. */
+  aftermath: 'won' | 'lost' | null;
+  /** Lembranças oferecidas à espera de escolha. */
+  offer: Boon[] | null;
+  ending: Ending | null;
+  /** Caso já contabilizado: a tela final pode ser refeita sem contar em dobro. */
+  lastSeed: number;
+}
+
+export const FINALE = CHAPTERS.length - 1;
+/** Depois do capítulo 4 o jogador se lembra de ter lido os oito envelopes. */
+const ENVELOPES_READ = 4;
+
+export function newCampaign(exId: string | null = null, difficulty: Difficulty = 'normal', seed = randomSeed()): CampaignState {
+  return {
+    seed, exId, difficulty, chapter: 0, results: [], culprits: [], exHere: true, taken: [], boons: [], knownBonds: [], knownMotives: [], knownRooms: [],
+    aftermath: null, offer: null, ending: null, lastSeed: 0,
+  };
+}
+
+export function startChapter(state: CampaignState, seed = randomSeed()): RunState {
+  const { role, rules } = CHAPTERS[state.chapter];
+  const run = new RunState(role, {
+    seed, chapter: state.chapter, story: { seed: state.seed, exId: state.exId ?? NPC_DATA[0].id },
+    rules: { ...rules, difficulty: state.difficulty, taken: [...state.taken], boons: [...state.boons] },
+  });
+  for (const id of state.knownBonds) if (!run.notebook.bonds.includes(id)) run.notebook.bonds.push(id);
+  const motives = state.chapter >= ENVELOPES_READ ? NPC_DATA.map((n) => n.id) : state.knownMotives;
+  for (const id of motives) run.notebook.learnMotive(id);
+  for (const id of state.knownRooms ?? []) run.visited.add(id);
+  return run;
+}
+
+/** Contabiliza o capítulo e devolve o novo estado. Chamar duas vezes para o mesmo caso não muda nada. */
+export function finishChapter(state: CampaignState, run: RunState, won: boolean): CampaignState {
+  if (run.chapter !== state.chapter || state.lastSeed === run.seed || state.ending) return state;
+  const rng = new Rng(run.seed ^ 0x51ed270b);
+  const traitors = run.roster.filter((n) => n.role === 'traitor').map((n) => n.id);
+  // Quem saiu pelo Conselho confessou, e a confissão conta o motivo
+  const confessed = traitors.filter((id) => !run.isAlive(id));
+  const next: CampaignState = {
+    ...state, lastSeed: run.seed, results: [...state.results, won ? 'won' : 'lost'], aftermath: won ? 'won' : 'lost',
+    culprits: [...state.culprits, traitors],
+    exHere: state.exId !== null && run.isAlive(state.exId),
+    knownBonds: [...new Set([...state.knownBonds, ...run.notebook.bonds])],
+    knownMotives: [...new Set([...state.knownMotives, ...run.notebook.motives, ...confessed])],
+    knownRooms: [...new Set([...(state.knownRooms ?? []), ...run.visited])],
+  };
+  if (state.chapter === FINALE) return next;
+
+  next.chapter++;
+  if (won) {
+    const free = (Object.keys(BOONS) as Boon[]).filter((b) => !state.boons.includes(b));
+    next.offer = rng.shuffle(free).slice(0, 2);
+    if (next.offer.length === 0 && state.taken.length === 0) next.offer = null;
+  } else {
+    // A casa nunca toca no ex: guarda essa pessoa para o fim da história
+    const left = NPC_DATA.map((n) => n.id).filter((id) => !state.taken.includes(id) && id !== state.exId);
+    next.taken = [...state.taken, rng.pick(left)];
+  }
+  return next;
+}
+
+/** O que a narração pode citar. */
+export function storyOf(state: CampaignState): Story {
+  const ex = NPC_DATA.find((n) => n.id === state.exId) ?? NPC_DATA[0];
+  return {
+    ex, taken: state.taken, exHere: state.exHere,
+    culprits: state.culprits[state.culprits.length - 1] ?? [],
+    won: state.results[state.results.length - 1] === 'won',
+    someone: (...prefer) => nameOf([...prefer, ...NPC_DATA.map((n) => n.id)].find((id) => id !== ex.id && !state.taken.includes(id)) ?? ex.id),
+  };
+}
+
+export function aftermathPages(state: CampaignState): Page[] {
+  const chapter = CHAPTERS[state.results.length - 1];
+  const story = storyOf(state);
+  if (state.aftermath === 'won') return chapter.won(story);
+  const pages = chapter.lost(story);
+  if (state.results.length === CHAPTERS.length) return pages;
+  const id = state.taken[state.taken.length - 1];
+  return [...pages, takenPage(id, NPC_DATA.find((n) => n.id === id)!, state.taken.length === 1)];
+}
+
+const NUMBERS = ['zero', 'uma', 'duas', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez'];
+
+/** Troca {acoes} pelo número real, que depende da dificuldade e das lembranças. */
+export function withActions(text: string, actions: number): string {
+  const word = NUMBERS[actions] ?? `${actions}`;
+  return text.replace(/^\{acoes\}/, word[0].toUpperCase() + word.slice(1)).replace('{acoes}', word);
+}
+
+export function chapterActions(state: CampaignState, chapter: Chapter = CHAPTERS[state.chapter]): number {
+  return (chapter.rules.actions ?? 7) + LEVELS[state.difficulty].actions + (state.boons.includes('hour') ? 1 : 0);
+}
+
+export function takeBoon(state: CampaignState, boon: Boon): CampaignState {
+  if (!state.offer?.includes(boon)) return state;
+  return { ...state, boons: [...state.boons, boon], offer: null };
+}
+
+export function rescue(state: CampaignState, npcId: string): CampaignState {
+  if (!state.offer || !state.taken.includes(npcId)) return state;
+  return { ...state, taken: state.taken.filter((id) => id !== npcId), offer: null };
+}
+
+export function chooseEnding(state: CampaignState, ending: 'truth' | 'host'): CampaignState {
+  const won = state.chapter === FINALE && state.results[FINALE] === 'won';
+  return won && !state.ending ? { ...state, ending } : state;
+}
+
+/** Refaz só a última noite, com tudo que se trouxe até ela. */
+export function retryFinale(state: CampaignState): CampaignState {
+  return { ...state, results: state.results.slice(0, FINALE), culprits: state.culprits.slice(0, FINALE), aftermath: null, offer: null, ending: null, lastSeed: 0 };
+}

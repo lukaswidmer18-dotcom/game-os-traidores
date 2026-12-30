@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { NPCData } from '../data/npcs';
-import { SIZES } from '../design/constants';
+import { charKey, Facing } from '../assets/characterArt';
+import { FONT, SIZES } from '../design/constants';
 
-const INTERACT_RADIUS = 40;
 const WANDER_SPEED = 34; // px/s — passo calmo de quem conversa pela casa
 const WANDER_MARGIN = 22; // distância mínima das paredes
 
@@ -31,6 +31,8 @@ export class NPC {
   private wanderTween: Phaser.Tweens.Tween | null = null;
   private walkEvent: Phaser.Time.TimerEvent | null = null;
   private walkStep = 0;
+  private facing: Facing = 'down';
+  private breath = false;
 
   /** Sala onde o NPC está (atualizada ao viajar entre cômodos). */
   roomId = '';
@@ -39,7 +41,10 @@ export class NPC {
   private travelQueue: Array<{ x: number; y: number }> = [];
   private travelDone: (() => void) | null = null;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, data: NPCData) {
+  constructor(
+    scene: Phaser.Scene, x: number, y: number, data: NPCData,
+    private readonly findPath: (from: { x: number; y: number }, to: { x: number; y: number }) => Array<{ x: number; y: number }>,
+  ) {
     this.data = data;
     this.scene = scene;
     this.baseX = x;
@@ -60,29 +65,29 @@ export class NPC {
     });
 
     // Sombra no chão — mesma linguagem visual do jogador
-    this.shadow = scene.add.ellipse(x, y + 12, 20, 7, 0x000000, 0.3).setDepth(4);
+    this.shadow = scene.add.ellipse(x, y + 14, 20, 7, 0x000000, 0.3).setDepth(4);
 
     this.sprite = scene.add
-      .sprite(x, y, `npc-${data.id}-0`)
-      .setScale(1.6)
-      .setDepth(5);
+      .sprite(x, y, charKey(data.id, 'down', 0))
+      .setDepth(5 + y / 10000);
 
-    // Respiração parado (frames 0/1); pausa enquanto anda (frames 2/3)
+    // Respiração de meio pixel enquanto parado
     this.idleEvent = scene.time.addEvent({
       delay: 420 + Math.random() * 260,
       loop: true,
       callback: () => {
         if (this.walkEvent) return;
-        const nextFrame = this.sprite.texture.key.endsWith('-0') ? 1 : 0;
-        this.sprite.setTexture(`npc-${this.data.id}-${nextFrame}`);
+        this.breath = !this.breath;
+        this.sprite.setOrigin(0.5, this.breath ? 0.5 : 0.483);
       },
     });
 
     // Name label above
     this.label = scene.add
-      .text(x, y - SIZES.npc - 10, data.name, {
-        fontFamily: 'Verdana, "Segoe UI", sans-serif',
-        fontSize: '11px',
+      .text(x, y - SIZES.npc - 4, data.name, {
+        fontFamily: FONT.family,
+        fontSize: '13px',
+        fontStyle: 'bold',
         color: '#ffffff',
         stroke: '#000000',
         strokeThickness: 3,
@@ -143,7 +148,7 @@ export class NPC {
     }
 
     const dist = Phaser.Math.Distance.Between(this.sprite.x, this.sprite.y, next.x, next.y);
-    this.sprite.setFlipX(next.x < this.sprite.x);
+    this.face(next.x - this.sprite.x, next.y - this.sprite.y);
     this.startWalkAnim();
 
     this.wanderTween = this.scene.tweens.add({
@@ -173,53 +178,48 @@ export class NPC {
     const b = this.wanderBounds;
     const tx = b.x + WANDER_MARGIN + Math.random() * (b.w - WANDER_MARGIN * 2);
     const ty = b.y + WANDER_MARGIN + Math.random() * (b.h - WANDER_MARGIN * 2);
-    const dist = Phaser.Math.Distance.Between(this.sprite.x, this.sprite.y, tx, ty);
+    this.travelAlong(this.findPath(this, { x: tx, y: ty }), b);
+  }
 
-    this.sprite.setFlipX(tx < this.sprite.x);
-    this.startWalkAnim();
+  /** Vira o corpo na direção do deslocamento. */
+  face(dx: number, dy: number): void {
+    this.facing = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
+    if (!this.walkEvent) this.sprite.setTexture(charKey(this.data.id, this.facing, 0));
+  }
 
-    this.wanderTween = this.scene.tweens.add({
-      targets: this.sprite,
-      x: tx,
-      y: ty,
-      duration: (dist / WANDER_SPEED) * 1000,
-      ease: 'Sine.easeInOut',
-      onUpdate: () => this.syncParts(),
-      onComplete: () => {
-        this.stopWalkAnim();
-        this.syncParts();
-        this.scheduleNextWander();
-      },
-    });
+  /** Nome visível só para quem está na luz. */
+  setLit(lit: boolean): void {
+    this.label.setAlpha(lit ? 1 : 0);
   }
 
   private startWalkAnim(): void {
     this.stopWalkAnim();
     this.walkEvent = this.scene.time.addEvent({
-      delay: 160,
+      delay: 130,
       loop: true,
       callback: () => {
-        this.walkStep = this.walkStep === 0 ? 1 : 0;
-        this.sprite.setTexture(`npc-${this.data.id}-${2 + this.walkStep}`);
+        this.walkStep = (this.walkStep + 1) % 4;
+        this.sprite.setTexture(charKey(this.data.id, this.facing, [1, 0, 2, 0][this.walkStep]));
       },
     });
-    this.sprite.setTexture(`npc-${this.data.id}-2`);
+    this.sprite.setTexture(charKey(this.data.id, this.facing, 1));
   }
 
   private stopWalkAnim(): void {
     if (!this.walkEvent) return;
     this.walkEvent.destroy();
     this.walkEvent = null;
-    this.sprite.setTexture(`npc-${this.data.id}-0`);
+    this.sprite.setTexture(charKey(this.data.id, this.facing, 0));
   }
 
   /** Glow, nome e anel acompanham o corpo; posição de interação idem. */
   private syncParts(): void {
     this.baseX = this.sprite.x;
     this.baseY = this.sprite.y;
+    this.sprite.setDepth(5 + this.sprite.y / 10000);
     this.glow.setPosition(this.sprite.x, this.sprite.y);
-    this.shadow.setPosition(this.sprite.x, this.sprite.y + 12);
-    this.label.setPosition(this.sprite.x, this.sprite.y - SIZES.npc - 10);
+    this.shadow.setPosition(this.sprite.x, this.sprite.y + 14);
+    this.label.setPosition(this.sprite.x, this.sprite.y - SIZES.npc - 4);
     this.proximityRing.setPosition(this.sprite.x, this.sprite.y);
   }
 
@@ -265,20 +265,6 @@ export class NPC {
     }
     if (!this.wanderBounds) return;
     this.scheduleNextWander();
-  }
-
-  isNearPlayer(px: number, py: number): boolean {
-    const dx = this.baseX - px;
-    const dy = this.baseY - py;
-    return Math.sqrt(dx * dx + dy * dy) <= INTERACT_RADIUS;
-  }
-
-  setVisible(visible: boolean): void {
-    this.sprite.setVisible(visible);
-    this.glow.setVisible(visible);
-    this.shadow.setVisible(visible);
-    this.label.setVisible(visible);
-    this.proximityRing.setVisible(visible);
   }
 
   destroy(): void {

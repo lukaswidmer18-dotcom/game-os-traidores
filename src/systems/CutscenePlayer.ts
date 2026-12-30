@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { FONT } from '../design/constants';
+import { FONT, VIEW } from '../design/constants';
 
 export interface CutsceneStep {
   /** Move a câmera até o ponto (coordenadas de mundo). */
@@ -44,22 +44,21 @@ export class CutscenePlayer {
 
     this.finished = false;
     this.onDone = onDone;
-    const { width, height } = this.scene.scale;
+    const { w: width, h: height } = VIEW;
 
     this.topBar = this.scene.add
-      .rectangle(width / 2, -BAR_H / 2, width, BAR_H, 0x000000, 0.94)
+      .rectangle(width / 2, -BAR_H / 2, width, BAR_H, 0x000000, 1)
       .setScrollFactor(0)
       .setDepth(30);
     this.bottomBar = this.scene.add
-      .rectangle(width / 2, height + BAR_H / 2, width, BAR_H, 0x000000, 0.94)
+      .rectangle(width / 2, height + BAR_H / 2, width, BAR_H, 0x000000, 1)
       .setScrollFactor(0)
       .setDepth(30);
     this.caption = this.scene.add
       .text(width / 2, height - BAR_H / 2, '', {
-        fontFamily: FONT.family,
-        fontSize: '14px',
+        fontFamily: FONT.title,
+        fontSize: '19px',
         color: '#e8ddb8',
-        fontStyle: 'italic',
         align: 'center',
         wordWrap: { width: width * 0.8 },
       })
@@ -68,13 +67,12 @@ export class CutscenePlayer {
       .setScrollFactor(0)
       .setDepth(31);
     this.skipHint = this.scene.add
-      .text(width - 14, BAR_H / 2, 'ESPAÇO pular', {
+      .text(width - 14, BAR_H / 2, 'Espaço ou toque: pular', {
         fontFamily: FONT.family,
-        fontSize: '10px',
+        fontSize: '13px',
         color: '#87849f',
       })
       .setResolution(FONT.resolution)
-      .setLetterSpacing(1)
       .setOrigin(1, 0.5)
       .setScrollFactor(0)
       .setDepth(31);
@@ -90,9 +88,12 @@ export class CutscenePlayer {
 
     this.skipKey = this.scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.skipKey.on('down', () => this.finish());
+    this.scene.input.once('pointerdown', this.skip);
 
     this.runStep(steps, 0);
   }
+
+  private readonly skip = () => this.finish();
 
   private runStep(steps: CutsceneStep[], index: number): void {
     if (this.finished) return;
@@ -134,8 +135,9 @@ export class CutscenePlayer {
     if (this.finished) return;
     this.finished = true;
 
-    const { height } = this.scene.scale;
+    const { h: height } = VIEW;
     this.skipKey?.destroy();
+    this.scene.input.off('pointerdown', this.skip);
     this.skipKey = null;
 
     const parts = [this.topBar, this.bottomBar, this.caption, this.skipHint].filter(

@@ -1,0 +1,467 @@
+import { describe, expect, it } from 'vitest';
+import { PLANTED_TELL } from '../src/data/clues';
+import { ALIBI_LINES, GREETINGS, NOTHING_SEEN } from '../src/data/dialogues';
+import { CRIME_ORDER, CRIMES } from '../src/data/crimes';
+import { findConflicts } from '../src/systems/CaseFile';
+import { ALLIANCE_TRUST, ask, verifyStory } from '../src/systems/InterrogationSystem';
+import { computeVotes } from '../src/systems/VoteSystem';
+import { nightRisk, resolveNight } from '../src/systems/NightSystem';
+import { RunState } from '../src/systems/RunState';
+import { MEMORIES } from '../src/cinematics/memories';
+import { MOTIVES } from '../src/data/motives';
+import { GUEST_POOL, nameOf, NPC_DATA } from '../src/data/npcs';
+import { confessionOf } from '../src/systems/confession';
+import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, WINGS } from '../src/data/world';
+import { NavGrid } from '../src/world/nav';
+import { CHAPTERS, ENDINGS } from '../src/data/campaign';
+import { aftermathPages, chooseEnding, finishChapter, FINALE, newCampaign, rescue, startChapter, storyOf, takeBoon } from '../src/systems/Campaign';
+import { chapterRate, play, winRate } from './bots';
+
+const SEEDS = Array.from({ length: 400 }, (_, i) => i + 1);
+const cases = () => SEEDS.map((seed) => new RunState('investigator', { seed }));
+
+describe('o caso é justo', () => {
+  it('a mesma semente gera o mesmo mistério', () => {
+    expect(JSON.stringify(new RunState('investigator', { seed: 77 }))).toBe(JSON.stringify(new RunState('investigator', { seed: 77 })));
+  });
+
+  it('só o culpado, o cúmplice e quem guarda segredo mentem', () => {
+    for (const run of cases()) {
+      const { claims, truth } = run.lastNight;
+      for (const npc of run.roster) {
+        if (npc.role === 'faithful' && !run.keepers.some((k) => k.npcId === npc.id)) expect(claims[npc.id].room).toBe(truth[npc.id]);
+      }
+    }
+  });
+
+  it('toda contradição envolve ao menos um mentiroso', () => {
+    for (const run of cases()) {
+      const { claims } = run.lastNight;
+      const liar = (id: string) => run.npc(id)!.role === 'traitor' || run.keepers.some((k) => k.npcId === id);
+      for (const c of findConflicts(Object.values(claims))) expect(liar(c.a) || liar(c.b)).toBe(true);
+    }
+  });
+
+  it('pista não plantada sempre descreve o culpado; plantada nunca, e tem o sinal no texto', () => {
+    for (const run of cases()) {
+      resolveNight(run, { kind: 'lock' });
+      for (const clue of run.clueSystem.all().filter((c) => c.night >= 0)) {
+        for (const fact of clue.traits) {
+          expect(run.traits[clue.ownerId][fact.kind] === fact.value).toBe(!clue.planted);
+        }
+        expect(clue.description.includes(PLANTED_TELL)).toBe(clue.planted);
+      }
+    }
+  });
+});
+
+describe('o interrogatório não entrega o papel', () => {
+  it('o álibi usa as mesmas palavras para Fiéis e Traidores', () => {
+    const shapes = { faithful: new Set<string>(), traitor: new Set<string>() };
+    for (const run of cases()) {
+      const npc = run.npc('davi');
+      if (!npc) continue;
+      const { text } = ask(run, npc, 'alibi');
+      shapes[npc.role].add(run.lastNight.claims.davi.with.length > 0 ? 'com' : text.split('.')[1]);
+    }
+    expect(shapes.traitor).toEqual(shapes.faithful);
+  });
+
+  it('a aliança depende só da confiança', () => {
+    for (const run of cases().slice(0, 100)) {
+      for (const npc of run.aliveNPCs) {
+        const enough = run.trustSystem.getTrust(npc.id) >= ALLIANCE_TRUST;
+        ask(run, npc, 'alliance');
+        expect(run.allies.has(npc.id)).toBe(enough);
+      }
+    }
+  });
+
+  it('a verificação confirma o Fiel com segredo e derruba o Traidor', () => {
+    let checked = 0;
+    for (const run of cases()) {
+      for (const npc of run.aliveNPCs) ask(run, npc, 'alibi');
+      for (const npc of run.aliveNPCs) ask(run, npc, 'confront');
+      for (const v of run.notebook.verifications) {
+        verifyStory(run, v.id);
+        expect(run.notebook.isExposed(v.npcId)).toBe(run.npc(v.npcId)!.role === 'traitor');
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
+});
+
+describe('conselho e noite', () => {
+  it('o aliado Fiel acompanha o voto e ninguém vota em si', () => {
+    for (const run of cases().slice(0, 100)) {
+      const [ally, target] = run.getAliveFaithfulNPCs();
+      run.allies.add(ally.id);
+      const { ballots } = computeVotes(run, target.id);
+      expect(ballots.find((b) => b.voterId === ally.id)!.targetId).toBe(target.id);
+      expect(ballots.every((b) => b.voterId !== b.targetId)).toBe(true);
+      expect(ballots).toHaveLength(9);
+    }
+  });
+
+  it('proteger a vítima certa salva a vida dela', () => {
+    let saves = 0;
+    for (const run of cases()) {
+      const target = run.getAliveFaithfulNPCs()[0].id;
+      const result = resolveNight(run, { kind: 'guard', targetId: target });
+      expect(run.isAlive(target)).toBe(result.saved || result.victimId !== target);
+      if (result.saved) saves++;
+    }
+    expect(saves).toBeGreaterThan(20);
+  });
+
+  it('a primeira noite nunca mata o jogador, e porta trancada é sempre segura', () => {
+    const run = new RunState('investigator', { seed: 5 });
+    run.playerThreat = 100;
+    expect(nightRisk(run, 'watch')).toBe(0);
+    run.day = 3;
+    expect(nightRisk(run, 'watch')).toBeGreaterThan(0);
+    expect(nightRisk(run, 'lock')).toBe(0);
+  });
+});
+
+describe('confissões', () => {
+  it('todo hóspede tem dois motivos, com pintura própria', () => {
+    const run = new RunState('investigator', { seed: 1 });
+    for (const m of Object.values(MOTIVES)) for (const gr of m.grudges) expect(MEMORIES[gr.art]).toBeTypeOf('function');
+    expect(run.roster).toHaveLength(8);
+    expect(Object.keys(MOTIVES).sort()).toEqual(GUEST_POOL.map((n) => n.id).sort());
+  });
+
+  it('cita os fatos da partida e nunca o nome do cúmplice livre', () => {
+    for (const run of cases()) {
+      resolveNight(run, { kind: 'lock' });
+      const [caught, partner] = run.getAliveTraitorNPCs();
+      run.removeNPC(caught.id);
+      const speech = confessionOf(run, caught.id, false).map((b) => b.text).join(' ');
+      expect(speech).not.toContain(nameOf(partner.id));
+      const crime = run.nights.filter((n) => n.culpritId === caught.id).pop();
+      if (crime?.victimId) expect(speech).toContain(nameOf(crime.victimId));
+    }
+  });
+});
+
+describe('salvar e continuar', () => {
+  it('a partida restaurada segue exatamente igual', () => {
+    const run = new RunState('investigator', { seed: 1234 });
+    ask(run, run.npc('rosa')!, 'alibi');
+    resolveNight(run, { kind: 'watch' });
+    const copy = RunState.fromJSON(JSON.stringify(run));
+    expect(JSON.stringify(copy)).toBe(JSON.stringify(run));
+    expect(computeVotes(copy, 'otto')).toEqual(computeVotes(run, 'otto'));
+  });
+});
+
+describe('balanceamento', () => {
+  it('deduzir vale muito mais do que chutar', () => {
+    const luck = winRate('random', 'investigator', 1500);
+    const skill = winRate('detective', 'investigator', 1500);
+    expect(luck).toBeLessThan(0.17);
+    expect(skill).toBeGreaterThan(0.62);
+    expect(skill).toBeLessThan(0.85);
+  });
+
+  it('o Traidor cuidadoso vence mais que o descuidado, mas não sempre', () => {
+    const careless = winRate('random', 'traitor', 1500);
+    const careful = winRate('detective', 'traitor', 1500);
+    expect(careful).toBeGreaterThan(careless + 0.25);
+    expect(careful).toBeLessThan(0.9);
+  });
+
+  it('nenhuma partida trava', () => {
+    for (const seed of SEEDS) expect(play(seed, 'detective').day).toBeLessThanOrEqual(5);
+  });
+});
+
+describe('a mansão é percorrível', () => {
+  const open = new Set(GATED_DOORS.map((d) => d.id));
+  const reachable = (nav: NavGrid, to: { x: number; y: number }) => nav.path(PLAYER_SPAWN, to).length > 0;
+
+  it('com portas abertas, chega-se a todo cômodo, pista, chave e alavanca, mesmo com o cemitério cheio', () => {
+    for (const graves of [0, 8]) {
+      const nav = new NavGrid(open, graves);
+      expect(nav.isFree(PLAYER_SPAWN)).toBe(true);
+      const targets = [...Object.values(CLUE_POSITIONS), ...KEY_ITEMS, ...SECRET_LEVERS, ...ROOMS.map((r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 }))];
+      for (const t of targets) {
+        const spot = nav.nearestFree(t);
+        expect(Math.hypot(spot.x - t.x, spot.y - t.y)).toBeLessThan(34);
+        expect(reachable(nav, spot)).toBe(true);
+      }
+    }
+  });
+
+  it('nenhum canto livre fica isolado', () => {
+    const nav = new NavGrid(open, 8);
+    for (const room of ROOMS) {
+      for (let x = room.x + 20; x < room.x + room.w - 20; x += 24) {
+        for (let y = room.y + 40; y < room.y + room.h - 24; y += 24) {
+          if (nav.isFree({ x, y })) expect(reachable(nav, { x, y }), `${room.id} ${x - room.x},${y - room.y}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('Porão e Cripta continuam fechados até serem abertos', () => {
+    const nav = new NavGrid();
+    for (const id of ['basement', 'crypt']) {
+      const r = ROOMS.find((room) => room.id === id)!;
+      expect(nav.path(PLAYER_SPAWN, { x: r.x + 60, y: r.y + 90 })).toEqual([]);
+    }
+  });
+});
+
+describe('laços entre hóspedes', () => {
+  it('ligam os oito em quatro pares e não dependem do papel', () => {
+    let withTraitor = 0;
+    for (const run of cases()) {
+      const people = run.relations.flatMap((r) => [r.a, r.b]);
+      expect(new Set(people).size).toBe(8);
+      expect(run.relations.filter((r) => ['lovers', 'married', 'divorced'].includes(r.bond))).toHaveLength(2);
+      withTraitor += people.filter((id) => run.npc(id)!.role === 'traitor').length;
+    }
+    // Todos têm um laço, então os 2 Traidores também: o laço não distingue ninguém
+    expect(withTraitor / SEEDS.length).toBe(2);
+  });
+});
+
+describe('motivos e passado do jogador', () => {
+  it('Fiéis e Traidores respondem ao motivo com o mesmo texto', () => {
+    const said: Record<string, Set<string>> = { faithful: new Set(), traitor: new Set() };
+    for (const run of cases()) {
+      const npc = run.npc('otto');
+      if (!npc) continue;
+      said[npc.role].add(ask(run, npc, 'motive').text);
+    }
+    expect(said.faithful).toEqual(said.traitor);
+    expect(said.faithful.size).toBe(2);
+  });
+
+  it('quem tem história com o jogador é Traidor tanto quanto qualquer outro', () => {
+    const guilty = cases().filter((run) => run.npc(run.tie.npcId)!.role === 'traitor').length / SEEDS.length;
+    expect(guilty).toBeGreaterThan(0.19);
+    expect(guilty).toBeLessThan(0.31);
+  });
+});
+
+describe('elenco', () => {
+  it('senta oito dos doze, todos aparecem, e nenhuma cor de cabelo isola alguém', () => {
+    const seen: Record<string, number> = {};
+    for (const run of cases()) {
+      expect(new Set(run.roster.map((n) => n.id)).size).toBe(8);
+      for (const n of run.roster) seen[n.id] = (seen[n.id] ?? 0) + 1;
+      const hair = run.roster.map((n) => run.traits[n.id].hair);
+      for (const h of new Set(hair)) expect(hair.filter((x) => x === h).length).toBeGreaterThan(1);
+      expect(new Set(hair).size).toBe(3);
+    }
+    expect(Object.keys(seen)).toHaveLength(GUEST_POOL.length);
+    for (const count of Object.values(seen)) expect(count / SEEDS.length).toBeGreaterThan(0.5);
+  });
+
+  it('todo convidado possível tem falas, álibis e cinco saudações', () => {
+    for (const { id } of GUEST_POOL) {
+      expect(GREETINGS[id], id).toHaveLength(5);
+      expect(ALIBI_LINES[id], id).toHaveLength(2);
+      expect(NOTHING_SEEN[id], id).toBeTruthy();
+    }
+  });
+
+  it('a campanha usa sempre os oito da história, e saves antigos ainda abrem', () => {
+    const story = startChapter(newCampaign('rosa'), 3);
+    expect(story.roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+    const { cast, ...old } = JSON.parse(JSON.stringify(new RunState('investigator', { seed: 9, cast: NPC_DATA.map((n) => n.id) })));
+    expect(cast).toHaveLength(8);
+    expect(RunState.fromJSON(JSON.stringify(old)).roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+  });
+});
+
+describe('crimes e arquivo', () => {
+  it('cada crime acontece no próprio cômodo, e suas pistas descrevem o culpado', () => {
+    for (const crime of CRIME_ORDER) {
+      for (const seed of SEEDS.slice(0, 120)) {
+        const run = new RunState('investigator', { seed, crime });
+        const { culpritId, crimeRoom, claims } = run.lastNight;
+        expect(crimeRoom).toBe(CRIMES[crime].room);
+        // Ninguém inocente passou a noite na cena
+        for (const c of Object.values(claims)) expect(c.room === crimeRoom && c.npcId !== culpritId).toBe(false);
+        const kinds: string[] = [];
+        for (const clue of run.clueSystem.all().filter((c) => c.night === 0 && !c.planted)) {
+          if (clue.names) expect(clue.names).toContain(culpritId);
+          for (const f of clue.traits) {
+            expect(run.traits[culpritId][f.kind]).toBe(f.value);
+            kinds.push(f.kind);
+          }
+        }
+        if (crime === 'poison' || crime === 'arson') expect(new Set(kinds).size).toBe(kinds.length);
+      }
+    }
+  });
+
+  it('o rastro do incêndio some no segundo dia', () => {
+    const run = new RunState('investigator', { seed: 4, crime: 'arson' });
+    expect(run.clueSystem.getAvailable(1).map((c) => c.id)).toContain('clue_trail_0');
+    expect(run.clueSystem.getAvailable(2).map((c) => c.id)).not.toContain('clue_trail_0');
+  });
+
+  it('nenhum crime é muito mais fácil ou mais difícil que os outros', () => {
+    for (const crime of CRIME_ORDER) {
+      let wins = 0;
+      for (let seed = 1; seed <= 800; seed++) if (play(seed, 'detective', 'investigator', new RunState('investigator', { seed, crime })).won) wins++;
+      expect(wins / 800, crime).toBeGreaterThan(0.66);
+      expect(wins / 800, crime).toBeLessThan(0.85);
+    }
+  });
+
+  it('o documento fica num cômodo ainda desconhecido, e tudo sobrevive ao salvamento', () => {
+    for (const seed of SEEDS.slice(0, 100)) {
+      const run = new RunState('investigator', { seed, document: 3 });
+      expect(run.visited.has(run.document!.room)).toBe(false);
+      expect(WINGS.filter((w) => w.rooms.includes(run.document!.room))).toHaveLength(1);
+      run.visited.add('lake');
+      const copy = RunState.fromJSON(JSON.stringify(run));
+      expect(JSON.stringify(copy)).toBe(JSON.stringify(run));
+      expect(copy.document).toEqual(run.document);
+    }
+    expect(startChapter(newCampaign('rosa'), 5)).toMatchObject({ crime: 'theft', document: null });
+  });
+});
+
+describe('dificuldade', () => {
+  it('não muda o mistério, só a margem de erro', () => {
+    for (const seed of SEEDS.slice(0, 50)) {
+      const [easy, hard] = (['easy', 'hard'] as const).map((difficulty) => new RunState('investigator', { seed, rules: { difficulty } }));
+      expect(easy.nights).toEqual(hard.nights);
+      expect(easy.roster).toEqual(hard.roster);
+      expect(easy.actionsPerDay - hard.actionsPerDay).toBe(2);
+    }
+  });
+
+  it('fácil é mais fácil e difícil é mais difícil, sem ser impossível', () => {
+    const [easy, normal, hard] = (['easy', 'normal', 'hard'] as const).map((d) => winRate('detective', 'investigator', 1500, d));
+    expect(easy).toBeGreaterThan(normal + 0.04);
+    expect(normal).toBeGreaterThan(hard + 0.04);
+    expect(hard).toBeGreaterThan(0.4);
+  });
+});
+
+describe('a história da campanha acompanha o jogo', () => {
+  const ALL = SEEDS.slice(0, 60);
+
+  it('o número de Traidores do texto é o do caso', () => {
+    for (let chapter = 0; chapter < CHAPTERS.length; chapter++) {
+      const run = startChapter({ ...newCampaign('davi'), chapter }, 9 + chapter);
+      if (run.isPlayerTraitor()) continue;
+      const { opening, changes } = CHAPTERS[chapter];
+      const text = [opening, ...changes].join(' ').toLowerCase();
+      const count = run.getAliveTraitorNPCs().length;
+      expect(/um dos oito hóspedes é o traidor/.test(text)).toBe(count === 1);
+      expect(/dois( dos)? traidores|agora são dois/.test(text)).toBe(count === 2);
+    }
+  });
+
+  it('laços, motivos e ex são os mesmos do primeiro ao último capítulo', () => {
+    let state = newCampaign('cassia');
+    const first = startChapter(state, 1);
+    for (let i = 0; i < CHAPTERS.length; i++) {
+      const run = startChapter(state, 50 + i);
+      expect(run.relations).toEqual(first.relations);
+      expect(run.tie).toEqual({ npcId: 'cassia', kind: 'ex' });
+      for (const n of run.roster) expect(run.grudgeOf(n.id)).toEqual(first.grudgeOf(n.id));
+      state = { ...finishChapter(state, run, i % 2 === 0), offer: null };
+    }
+  });
+
+  it('o que se descobre atravessa a meia-noite, e o ex nunca é tomado', () => {
+    for (const seed of ALL) {
+      let state = newCampaign('otto');
+      const run = startChapter(state, seed);
+      run.notebook.learnBond(run.relations[0].a, run.relations[0].b);
+      ask(run, run.npc('rosa')!, 'motive');
+      state = finishChapter(state, run, false);
+      for (let i = 1; i < FINALE; i++) {
+        const next = startChapter(state, seed * 100 + i);
+        expect(next.notebook.bonds).toContain(run.relations[0].a);
+        expect(next.notebook.motives).toContain('rosa');
+        state = finishChapter(state, next, false);
+      }
+      expect(state.taken).not.toContain('otto');
+    }
+  });
+
+  it('nenhuma página fica com buraco, seja quem for o ex, o culpado ou o tomado', () => {
+    for (const seed of ALL) {
+      for (const ex of ['helena', 'bento', 'tulio', 'rosa']) {
+        let state = newCampaign(ex);
+        for (let i = 0; i < CHAPTERS.length; i++) {
+          const intro = CHAPTERS[i].intro(storyOf(state));
+          const run = startChapter(state, seed * 31 + i);
+          const { won } = play(seed + i, 'detective', run.playerRole, run);
+          state = finishChapter(state, run, won);
+          for (const page of [...intro, ...aftermathPages(state)]) {
+            const need = ['table.taken', 'stairs.taken', 'dawn.culprit', 'dark.face'].includes(page.scene);
+            if (need) expect(page.who?.length, page.scene).toBeGreaterThan(0);
+            expect(page.text).not.toMatch(/undefined|\{|\}|^ | {2}/);
+          }
+          state = { ...state, offer: null, aftermath: null };
+        }
+        for (const e of Object.values(ENDINGS)) for (const page of e.pages(storyOf(state))) expect(page.text).not.toMatch(/undefined|\{|\}/);
+      }
+    }
+  });
+});
+
+describe('campanha', () => {
+  it('perder entrega um hóspede à casa e a história segue até o fim', () => {
+    let state = newCampaign();
+    for (let i = 0; i < FINALE; i++) {
+      state = finishChapter(state, startChapter(state, 100 + i), false);
+      expect(state.chapter).toBe(i + 1);
+      expect(new Set(state.taken).size).toBe(i + 1);
+    }
+    state = finishChapter(state, startChapter(state, 200), false);
+    expect(state.chapter).toBe(FINALE);
+    expect(state.results).toHaveLength(CHAPTERS.length);
+    expect(chooseEnding(state, 'truth').ending).toBeNull();
+  });
+
+  it('o mesmo caso não conta duas vezes', () => {
+    const state = newCampaign();
+    const run = startChapter(state, 7);
+    const once = finishChapter(state, run, true);
+    expect(finishChapter(once, run, true)).toEqual(once);
+  });
+
+  it('vencer oferece lembrança ou resgate, nunca os dois', () => {
+    let state = newCampaign();
+    state = finishChapter(state, startChapter(state, 1), false);
+    state = finishChapter(state, startChapter(state, 2), true);
+    expect(state.offer).toHaveLength(2);
+    const saved = rescue(state, state.taken[0]);
+    expect(saved.taken).toEqual([]);
+    expect(takeBoon(saved, state.offer![0])).toEqual(saved);
+    expect(takeBoon(state, state.offer![0]).boons).toEqual([state.offer![0]]);
+  });
+
+  it('cada capítulo aplica as próprias regras e sobrevive ao salvamento', () => {
+    for (let chapter = 0; chapter < CHAPTERS.length; chapter++) {
+      const run = startChapter({ ...newCampaign(), chapter, taken: ['rosa', 'davi'], boons: ['hour', 'friend', 'memory', 'bonds'] }, 40 + chapter);
+      const rules = CHAPTERS[chapter].rules;
+      expect(run.getAliveTraitorNPCs()).toHaveLength(rules.traitors ?? (run.isPlayerTraitor() ? 1 : 2));
+      expect(run.keepers).toHaveLength(rules.keepers ?? 1);
+      expect(run.actionsPerDay).toBe((rules.actions ?? 7) + 1);
+      expect(run.allies.size).toBe(1);
+      expect(run.isTaken([...run.allies][0])).toBe(false);
+      expect(JSON.stringify(RunState.fromJSON(JSON.stringify(run)))).toBe(JSON.stringify(run));
+    }
+  });
+
+  it('o primeiro capítulo é o mais ameno e nenhum é impossível, mesmo com três tomados', () => {
+    const rates = CHAPTERS.map((_, i) => chapterRate(i, [], 500));
+    for (const rate of rates.slice(1)) expect(rates[0]).toBeGreaterThan(rate);
+    for (let i = 0; i < CHAPTERS.length; i++) expect(chapterRate(i, ['helena', 'otto', 'rosa'], 500)).toBeGreaterThan(0.4);
+  });
+});

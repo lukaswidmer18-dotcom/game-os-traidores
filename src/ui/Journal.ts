@@ -1,296 +1,246 @@
 import Phaser from 'phaser';
 import { portraitKey } from '../assets/portraits';
+import { clueOrigin } from '../data/clues';
+import { g, nameOf } from '../data/npcs';
+import { bondLabel, tieLabel } from '../data/relations';
+import { roomShort } from '../data/rooms';
+import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
+import { UI, VIEW } from '../design/constants';
+import { audio } from '../systems/AudioSystem';
 import { RunState } from '../systems/RunState';
-import { FONT } from '../design/constants';
+import { button, heading, label, panel } from './kit';
 
-const BOOK_W = 700;
-const BOOK_H = 490;
+export type JournalTab = 'board' | 'clues' | 'people' | 'diary';
 
-export type JournalTab = 'clues' | 'people' | 'diary';
-
-const TABS: Array<{ id: JournalTab; label: string }> = [
-  { id: 'clues', label: '[1] Pistas' },
-  { id: 'people', label: '[2] Pessoas' },
-  { id: 'diary', label: '[3] Diário' },
+const TABS: Array<{ id: JournalTab; text: string }> = [
+  { id: 'board', text: '1  Quadro de álibis' },
+  { id: 'clues', text: '2  Pistas e relatos' },
+  { id: 'people', text: '3  Laços e motivos' },
+  { id: 'diary', text: '4  Diário e votos' },
 ];
+const KEYS = ['ONE', 'TWO', 'THREE', 'FOUR'];
+const X = 24;
+const Y = 24;
+const W = VIEW.w - 48;
+const H = VIEW.h - 48;
+const TRAIT_SHORT: Record<string, string> = {
+  escuro: 'cabelo escuro', castanho: 'cabelo castanho', grisalho: 'cabelo grisalho', botas: 'botas', sapatos: 'sapatos',
+  destra: 'mão direita', canhota: 'mão esquerda', tabaco: 'tabaco', lavanda: 'lavanda', canela: 'canela',
+};
 
-/**
- * Livro do Investigador: pistas coletadas, leitura das pessoas
- * (aliança, confiança em você, suspeita do grupo) e diário de
- * acontecimentos. Reconstruído a cada abertura (ver InterrogationPanel).
- */
+/** O caderno do jogador. Mostra o que foi dito, e pinta de vermelho o que não fecha. */
 export class Journal {
-  private container: Phaser.GameObjects.Container | null = null;
-  private backdrop: Phaser.GameObjects.Rectangle | null = null;
-  private contentGroup: Phaser.GameObjects.Container | null = null;
-  private tabButtons = new Map<JournalTab, Phaser.GameObjects.Text>();
-  private activeTab: JournalTab = 'clues';
+  private root: Phaser.GameObjects.Container | null = null;
+  private shade: Phaser.GameObjects.Rectangle | null = null;
+  private handlers: Array<() => void> = [];
+  private tab: JournalTab = 'board';
+  private page = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly width: number,
-    private readonly height: number,
     private readonly run: RunState,
-    /** Cena com câmera dupla registra os objetos recém-criados como UI. */
-    private readonly onBuilt?: (objs: Phaser.GameObjects.GameObject[]) => void,
+    private readonly claimUI: (objs: Phaser.GameObjects.GameObject[]) => void = () => {},
+    private readonly depth = 24,
   ) {}
 
-  open(tab: JournalTab = 'clues'): void {
+  isVisible(): boolean {
+    return this.root !== null;
+  }
+
+  open(tab: JournalTab = this.tab): void {
     this.close();
-    this.activeTab = tab;
-    this.build();
+    this.tab = tab;
+    this.page = 0;
+    this.shade = this.scene.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x05020a, 0.7).setOrigin(0).setDepth(this.depth).setInteractive();
+    this.claimUI([this.shade]);
+    KEYS.forEach((key, i) => {
+      const handler = () => this.show(TABS[i].id);
+      this.scene.input.keyboard!.on(`keydown-${key}`, handler);
+      this.handlers.push(() => this.scene.input.keyboard!.off(`keydown-${key}`, handler));
+    });
+    this.render();
+    audio.page();
   }
 
   close(): void {
-    if (!this.container && !this.backdrop) return;
-    this.unbindHotkeys();
-    this.container?.destroy(true);
-    this.container = null;
-    this.contentGroup = null;
-    this.backdrop?.destroy();
-    this.backdrop = null;
-    this.tabButtons.clear();
+    this.handlers.forEach((off) => off());
+    this.handlers = [];
+    this.root?.destroy(true);
+    this.shade?.destroy();
+    this.root = this.shade = null;
   }
 
-  isVisible(): boolean {
-    return this.container !== null;
+  private show(tab: JournalTab, page = 0): void {
+    audio.page();
+    this.tab = tab;
+    this.page = page;
+    this.render();
   }
 
-  private build(): void {
-    const cx = this.width / 2;
-    const cy = this.height / 2;
-
-    this.backdrop = this.scene.add
-      .rectangle(cx, cy, this.width, this.height, 0x000000, 0.72)
-      .setDepth(24)
-      .setInteractive();
-
-    const book = this.scene.add
-      .rectangle(0, 0, BOOK_W, BOOK_H, 0x171226, 0.98)
-      .setStrokeStyle(2, 0x8a6d2f);
-
-    // Lombada central — sensação de livro aberto
-    const spine = this.scene.add.rectangle(0, 0, 2, BOOK_H - 24, 0x2c2244, 0.8);
-
-    const titleLabel = this.run.isPlayerTraitor() ? 'LIVRO DO TRAIDOR' : 'LIVRO DO INVESTIGADOR';
-    const title = this.scene.add
-      .text(-BOOK_W / 2 + 20, -BOOK_H / 2 + 14, titleLabel, {
-        fontFamily: FONT.family,
-        fontSize: '16px',
-        color: '#e8d9a8',
-        fontStyle: 'bold',
-      })
-      .setResolution(FONT.resolution);
-
-    const closeHint = this.scene.add
-      .text(BOOK_W / 2 - 14, -BOOK_H / 2 + 16, '[J] fechar', {
-        fontFamily: FONT.family,
-        fontSize: '11px',
-        color: '#9a98b8',
-      })
-      .setResolution(FONT.resolution)
-      .setOrigin(1, 0);
-
-    const children: Phaser.GameObjects.GameObject[] = [book, spine, title, closeHint];
-
+  private render(): void {
+    this.root?.destroy(true);
+    this.root = this.scene.add.container(0, 0, [panel(this.scene, X, Y, W, H, 1)]).setDepth(this.depth + 1);
+    this.put(heading(this.scene, X + 20, Y + 10, this.run.isPlayerTraitor() ? 'Livro do Traidor' : 'Livro do Investigador', 24));
+    this.put(button(this.scene, X + W - 62, Y + 26, 96, 26, 'J  Fechar', () => this.close(), { size: 14 }).root);
     TABS.forEach((tab, i) => {
-      const button = this.scene.add
-        .text(-BOOK_W / 2 + 20 + i * 130, -BOOK_H / 2 + 44, tab.label, {
-          fontFamily: FONT.family,
-          fontSize: '12px',
-          color: '#d8d4f0',
-          backgroundColor: '#241c40',
-          padding: { x: 10, y: 5 },
-        })
-        .setResolution(FONT.resolution)
-        .setInteractive({ useHandCursor: true });
+      const b = button(this.scene, X + 108 + i * 182, Y + 60, 174, 28, tab.text, () => this.show(tab.id), {
+        size: 15, tone: tab.id === this.tab ? 'gold' : 'plain',
+      });
+      if (tab.id !== this.tab) b.root.setAlpha(0.72);
+      this.put(b.root);
+    });
+    if (this.tab === 'board') this.renderBoard();
+    if (this.tab === 'clues') this.renderClues();
+    if (this.tab === 'people') this.renderPeople();
+    if (this.tab === 'diary') this.renderDiary();
+    this.claimUI([this.root]);
+  }
 
-      button.on('pointerdown', () => this.switchTab(tab.id));
-      this.tabButtons.set(tab.id, button);
-      children.push(button);
+  private put<T extends Phaser.GameObjects.GameObject>(object: T): T {
+    this.root!.add(object);
+    return object;
+  }
+
+  private renderBoard(): void {
+    const { run, scene } = this;
+    const book = run.notebook;
+    const nights = run.nights.map((n) => n.night).slice(-3);
+    const colX = (i: number) => X + 316 + i * 142;
+    const top = Y + 104;
+    const rowH = 43;
+
+    this.put(label(scene, X + 20, top - 20, 'Toque no retrato para marcar', { size: 13, color: UI.dim }));
+    this.put(label(scene, X + 188, top - 20, 'Traços', { size: 14, color: UI.dim }));
+    nights.forEach((n, i) => this.put(label(scene, colX(i), top - 20, n === 0 ? 'Véspera' : `Noite ${n}`, { size: 14, color: UI.gold, fontStyle: 'bold' })));
+
+    run.roster.forEach((npc, r) => {
+      const y = top + r * rowH;
+      const alive = run.isAlive(npc.id);
+      const mark = book.markOf(npc.id);
+      const line = scene.add.rectangle(X + 12, y, W - 24, rowH - 3, r % 2 ? 0x1e1426 : 0x24182c).setOrigin(0);
+      this.put(line);
+      const color = { none: 0x5d4a58, suspect: 0xd8483c, clear: 0x6fae6a }[mark];
+      const frame = this.put(scene.add.rectangle(X + 34, y + 20, 32, 38, 0x0c0712).setStrokeStyle(mark === 'none' ? 1 : 3, color));
+      const face = this.put(scene.add.image(X + 34, y + 20, portraitKey(npc.id)).setScale(0.58));
+      if (!alive) face.setTint(0x55505c);
+      else if (run.isTaken(npc.id)) face.setTint(0x7c86a8);
+      frame.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+        book.cycleMark(npc.id);
+        this.render();
+      });
+
+      this.put(label(scene, X + 60, y + 2, npc.name, { size: 17, fontStyle: 'bold', color: alive ? UI.text : '#7d7280' }));
+      const revealed = !alive ? this.fate(npc.id) : run.isTaken(npc.id) ? g(npc, 'Tomado pela casa', 'Tomada pela casa') : run.allies.has(npc.id) ? g(npc, 'Aliado', 'Aliada')
+        : mark === 'suspect' ? 'Suspeito para você'.replace('Suspeito', g(npc, 'Suspeito', 'Suspeita')) : mark === 'clear' ? 'Confiável para você' : '';
+      const relation = book.bonds.includes(npc.id) ? run.relationOf(npc.id) : undefined;
+      const status = revealed || (relation ? bondLabel(relation, npc.id) : '');
+      const fateColor = revealed.includes('Traidor') ? UI.danger : alive ? UI.dim : '#8d8090';
+      this.put(label(scene, X + 60, y + 21, status, { size: 13, color: fateColor }));
+
+      const known = book.hasMet(npc.id) || !alive;
+      const traits = known ? TRAIT_KINDS.map((k) => TRAIT_SHORT[run.traits[npc.id][k]]) : ['ainda não', 'conversou'];
+      this.put(label(scene, X + 188, y + 1, known ? `${traits[0]}\n${traits[1]}, ${traits[3]}\n${traits[2]}` : 'Converse para\nobservar', {
+        size: 12, color: known ? '#d9c7b4' : '#75687a', lineSpacing: -4,
+      }));
+
+      nights.forEach((night, i) => {
+        const claim = book.claimOf(npc.id, night);
+        if (!claim) {
+          const died = run.nights.find((n) => n.victimId === npc.id);
+          const gone = !alive && night >= (died?.night ?? run.notebook.councils.find((c) => c.eliminatedId === npc.id)?.day ?? 99);
+          this.put(label(scene, colX(i), y + 10, gone ? '✝' : '?', { size: 15, color: '#6a5c70' }));
+          return;
+        }
+        const clashes = book.conflictsOf(npc.id).filter((c) => c.night === night);
+        if (clashes.length > 0 && run.level.guidance) this.put(scene.add.rectangle(colX(i) - 6, y + 1, 137, rowH - 5, 0x6d1f24, 0.8).setOrigin(0).setStrokeStyle(1, 0xd8483c));
+        const check = book.verifications.find((v) => v.npcId === npc.id && v.night === night);
+        this.put(label(scene, colX(i), y + 2, `${roomShort(claim.room)}${check?.done ? (check.holds ? ' ✓' : ' ✗') : claim.revised ? ' *' : ''}`, {
+          size: 15, fontStyle: 'bold', color: check?.done ? (check.holds ? UI.good : UI.danger) : UI.text,
+        }));
+        const detail = clashes.length > 0 && run.level.guidance
+          ? `${claim.with.length > 0 ? `com ${claim.with.map(nameOf).join(', ')} ` : ''}≠ ${[...new Set(clashes.map((c) => nameOf(c.a === npc.id ? c.b : c.a)))].join(', ')}`
+          : claim.with.length > 0 ? `com ${claim.with.map(nameOf).join(', ')}` : 'sem companhia';
+        this.put(label(scene, colX(i), y + 20, detail, { size: detail.length > 22 ? 11 : 13, color: clashes.length > 0 && run.level.guidance ? '#ffc3b8' : UI.dim }));
+      });
     });
 
-    this.container = this.scene.add.container(cx, cy, children).setDepth(25);
-    if (this.backdrop) {
-      this.onBuilt?.([this.backdrop, this.container]);
-    }
-    this.bindHotkeys();
-    this.renderTab();
+    this.put(label(scene, X + 20, Y + H - 30,
+      `${run.level.guidance ? 'Vermelho: versões que não cabem juntas.' : 'Difícil: as contradições não são pintadas.'}   * mudou a história   ✓ confirmado no local   ✗ mentiu de novo`,
+      { size: 13, color: UI.dim }));
   }
 
-  private bindHotkeys(): void {
-    this.scene.input.keyboard!.on('keydown-ONE', () => this.switchTab('clues'));
-    this.scene.input.keyboard!.on('keydown-TWO', () => this.switchTab('people'));
-    this.scene.input.keyboard!.on('keydown-THREE', () => this.switchTab('diary'));
+  private fate(id: string): string {
+    if (this.run.nights.some((n) => n.victimId === id)) return 'Morreu à noite: Fiel';
+    return this.run.npc(id)!.role === 'traitor' ? 'Eliminado: Traidor' : 'Eliminado: Fiel';
   }
 
-  private unbindHotkeys(): void {
-    this.scene.input.keyboard!.off('keydown-ONE');
-    this.scene.input.keyboard!.off('keydown-TWO');
-    this.scene.input.keyboard!.off('keydown-THREE');
-  }
-
-  private switchTab(tab: JournalTab): void {
-    if (!this.isVisible()) return;
-    this.activeTab = tab;
-    this.renderTab();
-  }
-
-  private renderTab(): void {
-    if (!this.container) return;
-
-    for (const [id, button] of this.tabButtons.entries()) {
-      button.setBackgroundColor(id === this.activeTab ? '#3f2f6a' : '#241c40');
-      button.setColor(id === this.activeTab ? '#ffe9b0' : '#d8d4f0');
-    }
-
-    this.contentGroup?.destroy(true);
-    this.contentGroup = this.scene.add.container(0, 0);
-    this.container.add(this.contentGroup);
-
-    switch (this.activeTab) {
-      case 'clues':
-        this.renderClues();
-        break;
-      case 'people':
-        this.renderPeople();
-        break;
-      case 'diary':
-        this.renderDiary();
-        break;
-    }
+  /** Quem é quem: o laço de cada um e o que Velhart lhe fez. Nada aqui prova culpa. */
+  private renderPeople(): void {
+    const { run, scene } = this;
+    const book = run.notebook;
+    run.roster.forEach((npc, i) => {
+      const y = Y + 84 + i * 47;
+      this.put(scene.add.rectangle(X + 12, y, W - 24, 44, i % 2 ? 0x1e1426 : 0x24182c).setOrigin(0));
+      this.put(scene.add.rectangle(X + 34, y + 22, 32, 38, 0x0c0712).setStrokeStyle(1, UI.brass, 0.7));
+      const face = this.put(scene.add.image(X + 34, y + 22, portraitKey(npc.id)).setScale(0.58));
+      if (!run.isAlive(npc.id)) face.setTint(0x55505c);
+      this.put(label(scene, X + 60, y + 11, npc.name, { size: 17, fontStyle: 'bold' }));
+      const mine = run.tie.npcId === npc.id;
+      const bond = book.bonds.includes(npc.id) ? bondLabel(run.relationOf(npc.id)!, npc.id) : '';
+      this.put(label(scene, X + 134, y + (mine && bond ? 3 : 12), [mine ? tieLabel(run.tie.kind, npc) : '', bond].filter(Boolean).join('\n') || 'Laço desconhecido', {
+        size: 14, color: mine ? UI.gold : bond ? UI.text : '#75687a', lineSpacing: -2,
+      }));
+      const known = book.motives.includes(npc.id);
+      const grudge = run.grudgeOf(npc.id);
+      this.put(label(scene, X + 312, y + (known ? 3 : 12), known ? `${grudge.title}. ${grudge.hint}` : 'Motivo desconhecido', {
+        size: known ? 13 : 14, color: known ? '#d9c7b4' : '#75687a', wrap: 424, lineSpacing: -2,
+      }));
+    });
+    this.put(label(scene, X + 20, Y + H - 30, 'Todos têm um motivo contra Velhart. Motivo sozinho não prova nada: some-o a uma contradição.', { size: 13, color: UI.dim }));
   }
 
   private renderClues(): void {
-    const clues = this.run.clueSystem.getCollected();
-    const startY = -BOOK_H / 2 + 86;
-
-    if (clues.length === 0) {
-      this.addText(-BOOK_W / 2 + 24, startY, 'Nenhuma pista anotada ainda.', '#8886a6', 12);
-      return;
-    }
-
-    let y = startY;
-    for (const clue of clues) {
-      const t = this.addText(-BOOK_W / 2 + 24, y, `• ${clue.description}`, '#c8dcf8', 12, BOOK_W - 60);
-      y += t.height + 10;
-      if (y > BOOK_H / 2 - 40) break;
-    }
-  }
-
-  private renderPeople(): void {
-    const cellW = 168;
-    const cellH = 172;
-    const cols = 4;
-    const startX = -BOOK_W / 2 + 24 + 60;
-    const startY = -BOOK_H / 2 + 96 + 40;
-
-    this.run.roster.forEach((npc, i) => {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const x = startX + col * cellW;
-      const y = startY + row * cellH;
-      const alive = this.run.isAlive(npc.id);
-      const ally = this.run.allies.has(npc.id);
-
-      const frame = this.scene.add
-        .rectangle(x, y - 24, 46, 57, 0x0d0a1e)
-        .setStrokeStyle(1, ally ? 0xd8b860 : alive ? 0x5a4a78 : 0x3a3040);
-      const portrait = this.scene.add
-        .image(x, y - 24, portraitKey(npc.id))
-        .setScale(1.7);
-      if (!alive) portrait.setTint(0x555560);
-
-      const name = this.addText(
-        x,
-        y + 12,
-        `${alive ? '' : '✝ '}${npc.name}${ally ? ' ✦' : ''}`,
-        alive ? (ally ? '#ffe9b0' : '#e8e4ff') : '#77707e',
-        13,
-      ).setOrigin(0.5, 0);
-      name.setFontStyle('bold');
-
-      const reading = alive
-        ? this.describePerson(npc.id)
-        : 'Eliminado(a).';
-      this.addText(x, y + 32, reading, alive ? '#a89ec8' : '#5f5868', 10, cellW - 20)
-        .setOrigin(0.5, 0)
-        .setAlign('center');
-
-      this.contentGroup!.add([frame, portrait]);
-    });
-
-    // Sobre voce
-    const allies = this.run.roster.filter(
-      (n) => this.run.allies.has(n.id) && this.run.isAlive(n.id),
-    ).length;
-    const threat =
-      this.run.playerThreat >= 40 ? 'ALTO' : this.run.playerThreat >= 18 ? 'medio' : 'baixo';
-    const partner = this.run.getAliveTraitorNPCs()[0];
-    const selfLine = this.run.isPlayerTraitor()
-      ? `Sobre voce -- papel: Traidor   |   parceiro: ${partner?.name ?? 'sozinho'}`
-      : `Sobre voce -- aliados: ${allies}   |   risco noturno: ${threat}`;
-    this.addText(
-      0,
-      BOOK_H / 2 - 34,
-      selfLine,
-      '#e8d9a8',
-      12,
-    ).setOrigin(0.5, 0);
+    const { run } = this;
+    const clues = run.clueSystem.getCollected();
+    const entries = [
+      ...clues.map((c) => ({ title: `Pista, ${clueOrigin(c)}`, text: c.description, color: UI.gold as string })),
+      ...run.notebook.sightings.map((s) => ({
+        title: `${s.npcId === 'player' ? 'Você viu' : `Relato de ${nameOf(s.npcId)}`}, ${s.night === 0 ? 'véspera' : `noite ${s.night}`}`,
+        text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
+        color: UI.text as string,
+      })),
+    ].reverse();
+    this.paged(entries, 'Nenhuma pista ainda. Procure os pontos dourados pela casa e pergunte o que as pessoas viram.');
   }
 
   private renderDiary(): void {
-    const startY = -BOOK_H / 2 + 86;
-    const entries = this.run.eventLog.slice(-12);
+    const { run } = this;
+    const votes = run.notebook.councils.map((c) => ({
+      day: c.day,
+      title: `Dia ${c.day}, Conselho: saiu ${nameOf(c.eliminatedId)}`,
+      text: c.ballots.map((b) => `${nameOf(b.voterId)} → ${nameOf(b.targetId)}`).join('   '),
+      color: UI.gold as string,
+    }));
+    const events = run.eventLog.map((e) => ({ day: e.day, title: `Dia ${e.day}`, text: e.text, color: UI.dim as string }));
+    this.paged([...votes, ...events].sort((a, b) => b.day - a.day), 'Nada digno de nota até agora.');
+  }
 
+  private paged(entries: Array<{ title: string; text: string; color: string }>, empty: string): void {
+    const top = Y + 92;
     if (entries.length === 0) {
-      this.addText(-BOOK_W / 2 + 24, startY, 'Nada digno de nota até agora.', '#8886a6', 12);
+      this.put(label(this.scene, X + 22, top, empty, { size: 16, color: UI.dim, wrap: W - 50 }));
       return;
     }
-
-    let y = startY;
-    for (const entry of entries) {
-      const t = this.addText(
-        -BOOK_W / 2 + 24,
-        y,
-        `Dia ${entry.day} — ${entry.text}`,
-        '#d0c8e8',
-        12,
-        BOOK_W - 60,
-      );
-      y += t.height + 8;
-      if (y > BOOK_H / 2 - 30) break;
+    const size = 6;
+    const pages = Math.ceil(entries.length / size);
+    let y = top;
+    for (const entry of entries.slice(this.page * size, this.page * size + size)) {
+      this.put(label(this.scene, X + 22, y, entry.title, { size: 14, color: entry.color, fontStyle: 'bold' }));
+      const text = this.put(label(this.scene, X + 22, y + 17, entry.text, { size: 15, wrap: W - 50, lineSpacing: 0 }));
+      y += 25 + text.height;
     }
-  }
-
-  private describePerson(npcId: string): string {
-    const trust = this.run.trustSystem.getTrust(npcId);
-    const suspicion = this.run.trustSystem.getSuspicion(npcId);
-    const trustLabel =
-      trust >= 70 ? 'confia em você' : trust >= 40 ? 'neutro com você' : 'desconfia de você';
-    const suspLabel =
-      suspicion >= 60 ? 'muito suspeito' : suspicion >= 35 ? 'observado' : 'considerado confiável';
-    return `${trustLabel}\n${suspLabel} pelo grupo`;
-  }
-
-  private addText(
-    x: number,
-    y: number,
-    text: string,
-    color: string,
-    size: number,
-    wrapWidth?: number,
-  ): Phaser.GameObjects.Text {
-    const t = this.scene.add
-      .text(x, y, text, {
-        fontFamily: FONT.family,
-        fontSize: `${size}px`,
-        color,
-        lineSpacing: 4,
-        ...(wrapWidth ? { wordWrap: { width: wrapWidth } } : {}),
-      })
-      .setResolution(FONT.resolution);
-    this.contentGroup!.add(t);
-    return t;
+    if (pages > 1) {
+      this.put(button(this.scene, X + W - 100, Y + H - 26, 160, 28, `Página ${this.page + 1} de ${pages}  →`, () => this.show(this.tab, (this.page + 1) % pages), { size: 14 }).root);
+    }
   }
 }

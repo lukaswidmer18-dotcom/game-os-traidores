@@ -10,13 +10,14 @@ import { playFilm } from './CinematicScene';
 import { audio } from '../systems/AudioSystem';
 import {
   accuse, alibiOptions, answerDefense, answerNoProof, declareAlibi, defend, Evidence, evidenceAgainst, exposeLooseEvidence, interrupt, interruptions, INTERRUPTIONS,
-  lastWord, presentProof, PROOFS, replica, Reply, runDebate, settleVote, Speech, takeSides,
+  lastWord, presentProof, PROOFS, replica, Reply, runDebate, settleVote, Speech, takeMemory, takeSides,
 } from '../systems/CouncilSystem';
 import { councilNote } from '../systems/Guide';
 import { notesFor } from '../systems/SaveSystem';
 import { NoteSlip } from '../ui/NoteSlip';
 import { portraitKey } from '../assets/portraits';
 import { NODS, SWITCHES } from '../data/council';
+import { rememberCouncil } from '../systems/Memory';
 import { getRun, RunState } from '../systems/RunState';
 import { Table, VoteResult } from '../systems/VoteSystem';
 import { Journal } from '../ui/Journal';
@@ -62,6 +63,8 @@ export class CouncilScene extends Phaser.Scene {
   /** Acusação em curso: contra quem, e quais provas já foram à mesa. */
   private case: { id: string; shown: string[] } | null = null;
   private picks: Array<() => void> = [];
+  private defended?: string;
+  private blamed?: string;
   private slip: NoteSlip | null = null;
 
   constructor() {
@@ -81,6 +84,7 @@ export class CouncilScene extends Phaser.Scene {
     this.words = INTERRUPTIONS;
     this.case = null;
     this.picks = [];
+    this.defended = this.blamed = undefined;
     ensurePortraits(this);
     useLogicalView(this.cameras.main);
     audio.startAmbient('council');
@@ -436,8 +440,14 @@ export class CouncilScene extends Phaser.Scene {
       });
     }
     if (open && !this.case) {
-      if (evidence.length === 0) this.put(button(this, x, DOCK.y + 26, 176, 30, 'Acusar sem provas', () => this.speakOut(() => accuse(this.run, id).text, () => answerNoProof(this.run, id)), { size: 15 }).root);
-      this.put(button(this, x, DOCK.y + 62, 176, 30, 'Defender', () => this.speakOut(() => defend(this.run, id), () => answerDefense(this.run, id)), { size: 15 }).root);
+      if (evidence.length === 0) this.put(button(this, x, DOCK.y + 26, 176, 30, 'Acusar sem provas', () => this.speakOut(() => {
+        this.blamed = id;
+        return accuse(this.run, id).text;
+      }, () => answerNoProof(this.run, id)), { size: 15 }).root);
+      this.put(button(this, x, DOCK.y + 62, 176, 30, 'Defender', () => this.speakOut(() => {
+        this.defended = id;
+        return defend(this.run, id);
+      }, () => answerDefense(this.run, id)), { size: 15 }).root);
     }
     this.put(button(this, x, DOCK.y + 103, 176, 38, `Votar em ${npc.name}`, () => this.callVote(id), { size: 17, tone: 'red' }).root);
   }
@@ -452,7 +462,8 @@ export class CouncilScene extends Phaser.Scene {
     if (shown.length >= PROOFS) this.spoke = true;
     audio.knock(2 + shown.length);
     this.cameras.main.shake(90 + shown.length * 40, 0.002 + shown.length * 0.001);
-    const side = shown.length === 1 ? takeSides(this.run, id) : null;
+    // Primeiro quem tem laço com o acusado; depois, quem tem contas com você
+    const side = shown.length === 1 ? takeSides(this.run, id) : shown.length === 2 ? takeMemory(this.run, id) : null;
     const back = () => {
       this.calm();
       this.renderTurn(this.spoke ? 'Você mostrou o que tinha. Agora, vote.' : undefined);
@@ -570,6 +581,7 @@ export class CouncilScene extends Phaser.Scene {
       portrait.setMood(traitor ? 'smile' : 'sad');
       settleVote(this.run, playerVote, id);
       this.run.removeNPC(id);
+      rememberCouncil(this.run, { accusedId: this.case?.id ?? this.blamed, defendedId: this.defended, votedId: playerVote, outId: id });
       this.run.logEvent(`O Conselho eliminou ${npc.name}: era ${traitor ? 'Traidor' : 'Fiel'}.`);
       this.cameras.main.flash(260, traitor ? 60 : 130, traitor ? 120 : 10, 30);
       this.cameras.main.shake(240, 0.006);

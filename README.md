@@ -109,6 +109,10 @@ Trancar a porta, sair pela casa ou começar a noite ao lado de alguém. Quem sai
 
 Regras em `src/systems/NightSystem.ts` (`planNight`, `finishNight`), cena em `src/scenes/NightWalkScene.ts`.
 
+### Hóspedes que se lembram
+
+Quem você salvou ou defendeu fica devendo, e volta com uma informação. Quem você acusou, encurralou ou ajudou a condenar guarda mágoa: não acompanha o seu voto, desfaz a aliança e fala contra você no Conselho, até ouvir "Errei com você." Está tudo em `src/systems/Memory.ts` e aparece na aba de laços do Livro.
+
 ### Dificuldade
 
 Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por dia, peso das provas no Conselho, risco à noite e firmeza de quem mente. No Difícil, o Livro não pinta as contradições. O Caso do Dia é sempre Normal.

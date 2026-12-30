@@ -1,5 +1,6 @@
 import { NPCData } from '../data/npcs';
 import { Ballot } from './Notebook';
+import { feels } from './Memory';
 import { RunState } from './RunState';
 
 export interface VoteResult {
@@ -90,7 +91,8 @@ export class Table {
       const voter = run.npc(id)!;
       const said = this.leaning(id);
       const follows = voter.role === 'faithful' && !run.isTaken(id) && playerVote !== id
-        && (run.allies.has(id) || this.tempers[id].follow < run.trustSystem.getTrust(id) / 230);
+        // Quem guarda mágoa não acompanha
+        && feels(run, id) !== 'hurt' && (run.allies.has(id) || this.tempers[id].follow < run.trustSystem.getTrust(id) / 230);
       const targetId = follows ? playerVote : this.mind(voter);
       ballots.push(said !== null && said !== targetId ? { voterId: id, targetId, said } : { voterId: id, targetId });
     }

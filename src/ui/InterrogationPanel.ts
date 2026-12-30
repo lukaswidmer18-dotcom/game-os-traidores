@@ -7,6 +7,8 @@ import { UI, VIEW, WIDE } from '../design/constants';
 import { CHAPTERS } from '../data/campaign';
 import { ECHOES, REPLIES, Reply } from '../data/confidences';
 import { Answer, pendingConfidence, QuestionId } from '../systems/InterrogationSystem';
+import { AMENDS } from '../data/memories';
+import { Amends, makeAmends, memoryGreeting, owesTalk } from '../systems/Memory';
 import { repliesTo, ReplyId, Visit } from '../systems/Visits';
 import { RunState } from '../systems/RunState';
 import { LivePortrait } from './LivePortrait';
@@ -109,6 +111,7 @@ export class InterrogationPanel {
     this.claimUI([this.shade, this.root]);
     this.refresh();
     if (visit) this.hearVisit(visit);
+    else if (owesTalk(this.run, npc.id) && !this.run.isTaken(npc.id)) this.settleScore(npc);
     else this.speak(`"${this.greeting(npc)}"`);
   }
 
@@ -135,7 +138,7 @@ export class InterrogationPanel {
       const echo = run.story?.echo;
       return (echo && ECHOES[run.chapter][echo]) || CHAPTERS[run.chapter].greeting;
     }
-    return GREETINGS[npc.id][run.day - 1];
+    return memoryGreeting(run, npc.id) ?? GREETINGS[npc.id][run.day - 1];
   }
 
   close(): void {
@@ -192,6 +195,13 @@ export class InterrogationPanel {
     })));
     respond(false);
     this.show(this.callbacks.hearVisit(visit));
+  }
+
+  /** A pessoa guarda mágoa: antes das perguntas, o assunto entre vocês. */
+  private settleScore(npc: NPCData): void {
+    this.portrait.setMood('angry');
+    this.speak(`"${memoryGreeting(this.run, npc.id)}"`);
+    this.offer((Object.keys(AMENDS) as Amends[]).map((how) => ({ label: AMENDS[how].label, pick: () => this.show({ ...makeAmends(this.run, npc.id, how), free: true }) })));
   }
 
   /** Troca o menu de perguntas por respostas, até uma ser escolhida. */

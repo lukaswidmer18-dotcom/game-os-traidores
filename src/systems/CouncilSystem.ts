@@ -7,6 +7,7 @@ import {
 } from '../data/council';
 import { findConflicts, reviseStory, secretById } from './CaseFile';
 import { suspectOf } from './InterrogationSystem';
+import { memorySide } from './Memory';
 import { RunState } from './RunState';
 
 export interface Speech {
@@ -296,6 +297,14 @@ export function takeSides(run: RunState, npcId: string): Reply | null {
   const hostile = isHostile(relation.bond);
   run.addSuspicion(npcId, hostile ? 6 : -6);
   return { speakerId: other, targetId: npcId, mood: hostile ? 'angry' : 'sad', text: run.rng.pick(hostile ? SIDE.rival : SIDE.friend) };
+}
+
+/** A memória do que o jogador fez também toma partido. */
+export function takeMemory(run: RunState, npcId: string): Reply | null {
+  const side = memorySide(run, npcId);
+  if (!side) return null;
+  run.addSuspicion(npcId, side.delta);
+  return { speakerId: side.speakerId, targetId: side.delta > 0 ? npcId : undefined, mood: side.mood, text: side.text };
 }
 
 export function answerNoProof(run: RunState, npcId: string): Reply {

@@ -1,13 +1,14 @@
 import { Rng } from '../src/core/rng';
 import { ask } from '../src/systems/InterrogationSystem';
 import { verifyStory } from '../src/systems/InterrogationSystem';
-import { accuse, alibiOptions, declareAlibi, evidenceAgainst, exposeLooseEvidence, presentProof, PROOFS, replica, runDebate, settleVote, takeSides } from '../src/systems/CouncilSystem';
+import { accuse, alibiOptions, declareAlibi, evidenceAgainst, exposeLooseEvidence, presentProof, PROOFS, replica, runDebate, settleVote, takeMemory, takeSides } from '../src/systems/CouncilSystem';
 import { advanceDay, nightRisk, resolveNight } from '../src/systems/NightSystem';
 import { newCampaign, startChapter } from '../src/systems/Campaign';
 import { Difficulty } from '../src/systems/rules';
 import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
 import { Chat, drawChat, overhear } from '../src/systems/Household';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
+import { rememberCouncil } from '../src/systems/Memory';
 import { computeVotes, Table } from '../src/systems/VoteSystem';
 
 export type Bot = 'random' | 'gossip' | 'detective';
@@ -126,12 +127,14 @@ export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', 
       else {
         proofs.forEach((proof, i) => presentProof(run, vote, proof, i));
         takeSides(run, vote);
+        if (proofs.length > 1) takeMemory(run, vote);
       }
     }
     const result = computeVotes(run, vote, table);
     settleVote(run, vote, result.eliminatedId);
     if (result.eliminatedId === 'player') return end(false);
     run.removeNPC(result.eliminatedId);
+    rememberCouncil(run, { accusedId: bot === 'random' ? undefined : vote, votedId: vote, outId: result.eliminatedId });
     if (run.outcome()) return end(run.outcome() === 'victory');
 
     const night = role === 'traitor'

@@ -13,6 +13,7 @@ import { GUEST_POOL, nameOf, NPC_DATA } from '../src/data/npcs';
 import { confessionOf } from '../src/systems/confession';
 import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, WINGS } from '../src/data/world';
 import { NavGrid } from '../src/world/nav';
+import { feels, makeAmends, memoryGreeting, memoryLine, owesTalk, remember, rememberCouncil } from '../src/systems/Memory';
 import { evidenceAgainst, interrupt, interruptions, lastWord, presentProof, PROOFS, replica, runDebate, takeSides } from '../src/systems/CouncilSystem';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
 import { LAYOUT } from '../src/data/layout';
@@ -295,6 +296,50 @@ describe('elenco', () => {
     const { cast, ...old } = JSON.parse(JSON.stringify(new RunState('investigator', { seed: 9, cast: NPC_DATA.map((n) => n.id) })));
     expect(cast).toHaveLength(8);
     expect(RunState.fromJSON(JSON.stringify(old)).roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+  });
+});
+
+describe('hóspedes que se lembram', () => {
+  it('mágoa fecha o voto e a aliança; desculpa abre de novo', () => {
+    const run = new RunState('investigator', { seed: 3 });
+    const { id } = run.getAliveFaithfulNPCs()[0];
+    run.allies.add(id);
+    remember(run, id, 'accused');
+    expect(feels(run, id)).toBe('hurt');
+    expect(run.allies.has(id)).toBe(false);
+    run.day = 2;
+    expect(owesTalk(run, id)).toBe(true);
+    makeAmends(run, id, 'sorry');
+    expect(feels(run, id)).toBeNull();
+    expect(RunState.fromJSON(JSON.stringify(run)).memories[id]).toEqual(run.memories[id]);
+  });
+
+  it('quem foi salvo vem pagar o favor uma vez, seja qual for o papel', () => {
+    const paid = { faithful: 0, traitor: 0 };
+    for (let seed = 1; seed <= 300; seed++) {
+      const run = new RunState('investigator', { seed });
+      const npc = run.aliveNPCs[seed % 8];
+      remember(run, npc.id, 'saved');
+      const visit = drawVisit(run, { made: 0, visitors: [] });
+      if (visit?.npcId !== npc.id || !visit.debt) continue;
+      paid[npc.role]++;
+      expect(visit.text).not.toMatch(/[{}]|undefined/);
+      hearVisit(run, visit);
+      expect(run.memories[npc.id].paid).toBe(true);
+      expect(drawVisit(run, { made: 0, visitors: [] })?.debt).toBeUndefined();
+    }
+    expect(paid.faithful).toBeGreaterThan(20);
+    expect(paid.traitor).toBeGreaterThan(5);
+  });
+
+  it('condenar um inocente magoa quem gostava dele', () => {
+    const run = new RunState('investigator', { seed: 11 });
+    const relation = run.relations.find((r) => r.bond === 'friends')!;
+    const [out, friend] = run.npc(relation.a)!.role === 'faithful' ? [relation.a, relation.b] : [relation.b, relation.a];
+    run.removeNPC(out);
+    rememberCouncil(run, { votedId: out, outId: out });
+    expect(memoryLine(run, friend)).toContain(nameOf(out));
+    expect(memoryGreeting(run, friend)).not.toMatch(/[{}]|undefined/);
   });
 });
 

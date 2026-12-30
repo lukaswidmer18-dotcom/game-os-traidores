@@ -1,6 +1,7 @@
 import { g, joinNames, nameOf, NPCData } from '../data/npcs';
 import { TRAIT_KINDS, TRAIT_LABEL, TraitKind } from '../data/traits';
 import { findConflicts, NightRecord } from './CaseFile';
+import { remember } from './Memory';
 import { RunState } from './RunState';
 
 export type NightAction =
@@ -60,6 +61,7 @@ export function resolveNight(run: RunState, action: NightAction): NightResult {
     message = `${partner ? `Você e ${partner.name} conduzem` : 'Você conduz'} ${target.name} para longe dos outros. ${gone}`;
   } else if (saved) {
     run.stats.saved++;
+    remember(run, target.id, 'saved');
     run.trustSystem.changeTrust(target.id, 30);
     run.changeThreat(12);
     message =
@@ -133,6 +135,7 @@ export function finishNight(run: RunState, plan: NightPlan, deeds: NightDeeds): 
     if (run.isPlayerTraitor()) parts.push('O galo cantou antes de você chegar. Ninguém morreu esta noite, e amanhã vão perguntar por quê.');
     else {
       run.stats.saved++;
+      remember(run, victimId, 'saved');
       run.trustSystem.changeTrust(victimId, 30);
       run.changeThreat(12);
       parts.push(`O vulto fugiu. ${victim.name} está ${g(victim, 'vivo', 'viva')}, e sabe a quem deve isso.`);

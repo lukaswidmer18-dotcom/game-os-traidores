@@ -7,6 +7,7 @@ import { inRoom, roomShort } from '../data/rooms';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
+import { memoryLine } from '../systems/Memory';
 import { RunState } from '../systems/RunState';
 import { button, heading, label, panel } from './kit';
 
@@ -187,8 +188,8 @@ export class Journal {
       this.put(label(scene, X + 60, y + 11, npc.name, { size: 17, fontStyle: 'bold' }));
       const mine = run.tie.npcId === npc.id;
       const bond = book.bonds.includes(npc.id) ? bondLabel(run.relationOf(npc.id)!, npc.id) : '';
-      this.put(label(scene, X + 134, y + (mine && bond ? 3 : 12), [mine ? tieLabel(run.tie.kind, npc) : '', bond].filter(Boolean).join('\n') || 'Laço desconhecido', {
-        size: 14, color: mine ? UI.gold : bond ? UI.text : '#75687a', lineSpacing: -2,
+      this.put(label(scene, X + 134, y + ([mine, bond, memoryLine(run, npc.id)].filter(Boolean).length > 1 ? 2 : 12), [mine ? tieLabel(run.tie.kind, npc) : '', bond, memoryLine(run, npc.id)].filter(Boolean).slice(0, 3).join('\n') || 'Laço desconhecido', {
+        size: 13, wrap: 172, color: mine ? UI.gold : bond ? UI.text : '#75687a', lineSpacing: -4,
       }));
       const known = book.motives.includes(npc.id);
       const grudge = run.grudgeOf(npc.id);

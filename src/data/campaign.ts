@@ -1,15 +1,34 @@
 import type { PlayerRole } from '../systems/RunState';
 import type { Rules } from '../systems/rules';
+import { g, joinNames, nameOf, NPCData } from './npcs';
 
 /**
  * As Meias-Noites de Velhart. A casa repete a mesma noite até alguém contar a
- * verdade, e só o jogador se lembra. Quem abriu o cofre foi ele.
+ * verdade, e só o jogador se lembra. Quem abriu o cofre foi ele, para proteger
+ * a pessoa com quem foi casado.
+ *
+ * Regra da casa: nenhum texto daqui pode supor algo que o jogo pode desmentir.
+ * Quantos Traidores há, quantas ações existem, quem caiu e quem foi tomado
+ * vêm de `Story` ou dos marcadores {acoes}.
  */
 export type Backdrop = 'letter' | 'clock' | 'mirror' | 'dark' | 'envelopes' | 'host' | 'sunrise';
 
 export interface Page {
   art: Backdrop;
   text: string;
+}
+
+/** O que a história sabe sobre o que já aconteceu nesta campanha. */
+export interface Story {
+  ex: NPCData;
+  /** Traidores do capítulo anterior (ou do que acabou de terminar, no desfecho). */
+  culprits: string[];
+  won: boolean;
+  /** O ex ainda estava na casa quando o capítulo terminou. */
+  exHere: boolean;
+  taken: string[];
+  /** Primeiro nome da lista que ainda está livre e não é o ex. */
+  someone(...prefer: string[]): string;
 }
 
 export interface Chapter {
@@ -19,14 +38,22 @@ export interface Chapter {
   rules: Partial<Rules>;
   /** O que muda nas regras, em uma linha cada. */
   changes: string[];
+  /** Legenda da câmera na primeira manhã. */
+  morning: string;
   /** Substitui o resumo do primeiro dia. */
   opening: string;
-  intro: Page[];
-  won: Page[];
-  lost: Page[];
+  /** Abre o segundo dia: a história continua dentro da casa. */
+  second: string;
+  /** Primeira fala do ex neste capítulo. */
+  greeting: string;
+  intro(s: Story): Page[];
+  won(s: Story): Page[];
+  lost(s: Story): Page[];
 }
 
 export const CAMPAIGN_TITLE = 'As Meias-Noites de Velhart';
+
+const he = (npc: NPCData): string => g(npc, 'ele', 'ela');
 
 export const CHAPTERS: Chapter[] = [
   {
@@ -34,23 +61,28 @@ export const CHAPTERS: Chapter[] = [
     epigraph: 'Uma carta sem assinatura sempre foi escrita por alguém.',
     role: 'investigator',
     rules: { traitors: 1, actions: 8, plants: 'never' },
-    changes: ['Um só Traidor entre os oito', 'Nenhuma pista plantada', 'Oito ações por dia'],
+    changes: ['Um só Traidor entre os oito', 'Nenhuma pista plantada', '{acoes} ações por dia'],
+    morning: 'De manhã, o cofre do Escritório estava vazio. E a estrada, debaixo d\'água.',
     opening:
-      'O cofre do anfitrião foi arrombado na véspera, e um dos oito hóspedes é o Traidor. Pergunte onde cada um estava: quem mente deixa duas histórias que não cabem no mesmo cômodo.',
-    intro: [
+      'O cofre do anfitrião foi arrombado na véspera, e um dos oito hóspedes é o Traidor. Um só. Pergunte onde cada um estava: quem mente deixa duas histórias que não cabem no mesmo cômodo.',
+    second: 'A carta dizia que haveria um crime. Não dizia que haveria outro na noite seguinte.',
+    greeting: 'Não sabia que você vinha. Se soubesse, eu não teria vindo.',
+    // As duas primeiras páginas vêm antes da chegada à mansão; o resto, já à mesa
+    intro: (s) => [
       { art: 'letter', text: 'A carta chegou sem assinatura. "Venha à Mansão Velhart. Haverá um crime, e só você saberá explicá-lo."' },
       { art: 'letter', text: 'A letra era firme. Parecia familiar, como parecem familiares as coisas que esquecemos de propósito.' },
       { art: 'clock', text: 'No saguão, um relógio de pé. Você reparou nele antes de reparar em qualquer pessoa.' },
+      { art: 'clock', text: `Depois, pelo reflexo no vidro, reparou em ${s.ex.name}. Vocês foram casados por seis anos. O dedo ainda tinha a marca da aliança.` },
     ],
-    won: [
-      { art: 'sunrise', text: 'O culpado saiu pela porta da frente. Atrás das cortinas, o céu começou a clarear.' },
+    won: (s) => [
+      { art: 'sunrise', text: `${joinNames(s.culprits)} confessou e saiu pela porta da frente. Atrás das cortinas, o céu começou a clarear.` },
       { art: 'clock', text: 'Então o relógio bateu doze vezes. Os ponteiros correram para trás. A chuva voltou a cair, de baixo para cima e depois do jeito certo.' },
-      { art: 'dark', text: 'Quando você abriu os olhos, os oito estavam à mesa do jantar. Todos vivos. Alguém disse "bem-vindo", como se fosse a primeira vez.' },
+      { art: 'dark', text: 'Quando você abriu os olhos, os oito estavam à mesa do jantar. Todos vivos. Alguém disse "boa noite", como se fosse a primeira vez.' },
     ],
-    lost: [
-      { art: 'dark', text: 'A última luz da casa se apagou, e você ainda não tinha um nome.' },
+    lost: (s) => [
+      { art: 'dark', text: `A última luz da casa se apagou. Era ${joinNames(s.culprits)}. Você soube tarde demais.` },
       { art: 'clock', text: 'Então o relógio bateu doze vezes. Os ponteiros correram para trás, sem pressa, como quem já fez isso muitas vezes.' },
-      { art: 'dark', text: 'Os oito estavam à mesa do jantar outra vez. Mas uma das cadeiras olhava para você sem piscar.' },
+      { art: 'dark', text: 'Os oito estavam à mesa do jantar outra vez. Vivos. Ou quase.' },
     ],
   },
   {
@@ -58,20 +90,36 @@ export const CHAPTERS: Chapter[] = [
     epigraph: 'Ninguém se lembra. É assim que a casa os mantém educados.',
     role: 'investigator',
     rules: {},
-    changes: ['Dois Traidores, que se protegem', 'Pistas podem ser plantadas'],
+    changes: ['Agora são dois Traidores, que se protegem', 'Pistas podem ser plantadas', '{acoes} ações por dia'],
+    morning: 'O mesmo cofre. A mesma chuva. Só você já tinha visto aquilo.',
     opening:
-      'A mesma véspera, o mesmo cofre, mas os culpados mudaram: agora são dois. Só você se lembra da outra noite. Cruze os álibis e desconfie de quem confirma a história de alguém depressa demais.',
-    intro: [
-      { art: 'clock', text: 'Você contou a eles o que tinha acontecido. Riram com gentileza. Rosa pôs a mão na sua testa.' },
-      { art: 'dark', text: 'Os rostos eram os mesmos. A culpa, não. Quem tinha matado na outra noite agora servia o chá.' },
-      { art: 'clock', text: 'A casa não escolhe os maus. Ela empresta a raiva a alguém e observa o que acontece.' },
-    ],
-    won: [
-      { art: 'sunrise', text: 'Dois culpados, duas confissões. Você anotou os motivos no punho da camisa, para não perdê-los.' },
+      'A mesma véspera, o mesmo cofre, mas a culpa mudou de lugar: agora são dois. Só você se lembra da outra noite. Cruze os álibis e desconfie de quem confirma a história de alguém depressa demais.',
+    second: 'Você tentou avisar que haveria uma morte. Agora olham para você de outro jeito.',
+    greeting: 'Você me olha como se já tivesse me visto hoje.',
+    intro: (s) => {
+      const [name] = s.culprits.map(nameOf);
+      const isEx = s.culprits.includes(s.ex.id);
+      const gone = s.culprits.some((id) => s.taken.includes(id));
+      return [
+        { art: 'clock', text: `Você contou a eles o que tinha acontecido. Riram com gentileza. ${s.someone('rosa', 'otto', 'tulio')} pôs a mão na sua testa.` },
+        {
+          art: 'dark',
+          text: isEx
+            ? `Na outra noite, a culpa era de ${name}. Seis anos de casamento, e você não tinha percebido. Nesta, ${name} só perguntou se você tinha feito boa viagem.`
+            : `Na outra noite, a culpa era de ${name}. ${gone ? `Nesta, ${name} sorria para o prato vazio.` : `Nesta, ${name} servia o chá e perguntava se você queria açúcar.`}`,
+        },
+        { art: 'clock', text: 'A casa não escolhe os maus. Ela empresta a raiva a alguém e observa o que acontece. Desta vez, emprestou a dois.' },
+      ];
+    },
+    won: (s) => [
+      { art: 'sunrise', text: `Duas confissões: ${joinNames(s.culprits)}. Você anotou os nomes no punho da camisa, para não perdê-los.` },
+      s.exHere
+        ? { art: 'mirror', text: `Antes da meia-noite, ${s.ex.name} parou ao seu lado. "Você sempre soube quando os outros mentiam. Nunca disse quando era você."` }
+        : { art: 'mirror', text: `A cadeira de ${s.ex.name} estava vazia. Você ficou olhando para ela mais tempo do que pretendia.` },
       { art: 'clock', text: 'Doze batidas. Quando a chuva recomeçou, a tinta ainda estava no punho. Nem tudo volta.' },
     ],
-    lost: [
-      { art: 'dark', text: 'Eles venceram, e mesmo assim não pareciam felizes. Pareciam aliviados de terminar.' },
+    lost: (s) => [
+      { art: 'dark', text: `Eram ${joinNames(s.culprits)}. Venceram, e mesmo assim não pareciam felizes. Pareciam aliviados de terminar.` },
       { art: 'clock', text: 'Doze batidas. A casa recolocou cada um no seu lugar. Quase todos.' },
     ],
   },
@@ -80,19 +128,22 @@ export const CHAPTERS: Chapter[] = [
     epigraph: 'No escuro, a verdade tem cheiro.',
     role: 'investigator',
     rules: { dark: true },
-    changes: ['A casa está às escuras', 'Pistas só aparecem de perto', 'O mapa não mostra os hóspedes'],
+    changes: ['A casa está às escuras', 'Pistas só aparecem de perto', 'O mapa não mostra os hóspedes', '{acoes} ações por dia'],
+    morning: 'O cofre estava vazio de novo. Desta vez, foi preciso tatear para saber.',
     opening:
-      'As velas não acendem. Leve sua lanterna a cada cômodo: as pistas só brilham quando você está perto, e o mapa não diz onde estão as pessoas. Escute os passos.',
-    intro: [
-      { art: 'dark', text: 'Desta vez as velas não acenderam. Túlio tentou três fósforos e pediu desculpas ao quarto.' },
+      'As velas não acendem, e outra vez há dois Traidores entre os oito. Leve sua lanterna a cada cômodo: as pistas só brilham quando você está perto, e o mapa não diz onde estão as pessoas. Escute os passos.',
+    second: 'Você se pegou desviando de um móvel antes de iluminá-lo. Quantas vezes já andou por aqui?',
+    greeting: 'Você anda por esta casa no escuro como quem mora nela.',
+    intro: (s) => [
+      { art: 'dark', text: `Desta vez as velas não acenderam. ${s.someone('tulio', 'rosa', 'bento')} tentou três fósforos e pediu desculpas ao quarto.` },
       { art: 'dark', text: 'Você já conhecia a planta de cor. Sabia quantos passos separam a Biblioteca da Capela. Sabia porque já os tinha contado, correndo.' },
       { art: 'mirror', text: 'No escuro, o espelho do Foyer mostrou alguém de luvas. Você olhou para as próprias mãos.' },
     ],
-    won: [
-      { art: 'envelopes', text: 'Atrás do cofre aberto havia um fundo falso. Oito envelopes, oito nomes. Estavam vazios, mas você sabia o que diziam.' },
+    won: (s) => [
+      { art: 'envelopes', text: `Atrás do cofre aberto havia um fundo falso. Oito envelopes, oito nomes. Um deles era o de ${s.ex.name}. Estavam vazios, mas você sabia o que diziam.` },
       { art: 'clock', text: 'Doze batidas. Você pensou, com clareza: eu já segurei esses envelopes.' },
     ],
-    lost: [
+    lost: () => [
       { art: 'dark', text: 'Você errou no escuro, e o escuro não pediu desculpas.' },
       { art: 'mirror', text: 'Antes das doze batidas, o vulto do espelho tirou uma das luvas. A mão era igual à sua.' },
     ],
@@ -102,23 +153,24 @@ export const CHAPTERS: Chapter[] = [
     epigraph: 'A luva serviu.',
     role: 'traitor',
     rules: {},
-    changes: ['A casa emprestou a raiva a você', 'Você precisa de um álibi', 'A mesa pode votar em você'],
+    changes: ['A casa emprestou a raiva a você', 'Você precisa de um álibi', 'A mesa pode votar em você', '{acoes} ações por dia'],
+    morning: 'O cofre estava vazio. Desta vez, você sabia onde estavam as luvas.',
     opening:
       'Desta vez o cofre foi aberto pela sua mão, e a casa espera que você termine o que começou. Descubra que cômodo ficou vazio na véspera: esse será o seu álibi. Recolha os rastros antes do Conselho.',
-    intro: [
+    second: 'Ninguém desconfia de como foi fácil. Você, sim.',
+    greeting: 'Por que você está de luvas? Aqui dentro não faz frio.',
+    intro: () => [
       { art: 'mirror', text: 'Você acordou de luvas. O cofre já estava aberto, e o segredo ainda estava na ponta dos seus dedos.' },
       { art: 'envelopes', text: 'Quatro à direita, dois à esquerda, cinco à direita. Ninguém tinha lhe contado a combinação nesta noite. Nem nas outras.' },
       { art: 'mirror', text: 'A casa não estava pedindo que você descobrisse o culpado. Estava pedindo que se lembrasse.' },
     ],
-    won: [
+    won: (s) => [
       { art: 'host', text: 'No silêncio que sobrou, você lembrou. O velho Velhart, sentado diante do relógio, contratando você: "Abra o meu cofre e queime o que está dentro."' },
-      { art: 'envelopes', text: 'Oito envelopes, com o que ele tinha feito a cada um dos oito convidados. Você leu o primeiro. E não conseguiu queimar.' },
-      { art: 'clock', text: 'Doze batidas.' },
+      ...remember(s),
     ],
-    lost: [
+    lost: (s) => [
       { art: 'host', text: 'Quando apontaram para você, a lembrança veio inteira. Velhart diante do relógio: "Abra o meu cofre e queime o que está dentro."' },
-      { art: 'envelopes', text: 'Oito envelopes, com o que ele tinha feito a cada um. Você devia ter gritado isso na mesa. Só conseguiu olhar para as luvas.' },
-      { art: 'clock', text: 'Doze batidas.' },
+      ...remember(s),
     ],
   },
   {
@@ -126,21 +178,31 @@ export const CHAPTERS: Chapter[] = [
     epigraph: 'Uma mentira por vergonha faz o mesmo barulho que uma mentira por sangue.',
     role: 'investigator',
     rules: { keepers: 2, plants: 'always' },
-    changes: ['Dois inocentes escondem segredos', 'Sempre há uma pista plantada por noite'],
+    changes: ['Você já sabe o motivo de cada um', 'Dois inocentes escondem segredos', 'Sempre há uma pista plantada por noite', '{acoes} ações por dia'],
+    morning: 'O cofre estava vazio. Os envelopes estavam com você desde o começo.',
     opening:
-      'Mais gente mente esta noite, e nem todos por maldade. Quando alguém mudar a própria história, vá ao cômodo e verifique: só o lugar separa a vergonha do crime.',
-    intro: [
+      'São dois Traidores, como sempre, mas hoje mais gente mente, e nem todos por maldade. Quando alguém mudar a própria história, vá ao cômodo e verifique: só o lugar separa a vergonha do crime.',
+    second: 'Você leu o que Velhart fez a cada um deles. É difícil acusar alguém depois disso. Acuse mesmo assim.',
+    greeting: 'Você está com cara de quem tem uma coisa para me dizer. Diga amanhã.',
+    intro: (s) => [
       { art: 'envelopes', text: 'Agora você sabia o que cada um tinha perdido. Era mais difícil interrogá-los assim.' },
       { art: 'host', text: 'Lembrou também do resto: Velhart se levantando da cadeira ao ver os envelopes inteiros na sua mão. O rosto dele. A mão no peito.' },
       { art: 'clock', text: 'O velho caiu contra o relógio. O pêndulo parou. Era meia-noite. É meia-noite desde então.' },
+      { art: 'mirror', text: `Você quis contar tudo a ${s.ex.name} antes do jantar. ${s.ex.name} pediu que esperasse até amanhã. Não ia haver amanhã.` },
     ],
-    won: [
-      { art: 'dark', text: 'Ninguém matou Velhart. Ele morreu de medo de ser lido.' },
-      { art: 'clock', text: 'E a casa, que sempre obedeceu ao dono, parou de contar as horas para que ninguém chegasse a ler. Doze batidas.' },
+    won: (s) => [
+      s.exHere
+        ? { art: 'mirror', text: `Você contou a ${s.ex.name} por que foi embora. ${s.ex.name} ouviu até o fim, e segurou a sua mão onde ficava a aliança.` }
+        : { art: 'mirror', text: `${s.ex.name} já não estava na casa. Você contou à cadeira vazia por que foi embora, e prometeu contar de novo.` },
+      { art: 'dark', text: 'Ninguém matou Velhart. Ele morreu de medo de ser lido. E a casa, que sempre obedeceu ao dono, parou as horas para que ninguém chegasse a ler.' },
+      { art: 'clock', text: s.exHere
+        ? `Doze batidas. ${s.ex.name} soltou a sua mão e perguntou se vocês precisavam mesmo se sentar perto.`
+        : `Doze batidas. ${s.ex.name} estava de volta à mesa, e não tinha ouvido nada.` },
     ],
-    lost: [
+    lost: (s) => [
       { art: 'dark', text: 'Você defendeu quem devia acusar. Talvez porque já não soubesse mais querer mal a nenhum deles.' },
-      { art: 'clock', text: 'Ninguém tinha matado Velhart. Ele morreu de medo de ser lido, e a casa parou as horas junto com ele. Doze batidas.' },
+      { art: 'dark', text: 'Ninguém tinha matado Velhart. Ele morreu de medo de ser lido, e a casa parou as horas para que ninguém chegasse a ler.' },
+      { art: 'clock', text: `Doze batidas. Você ainda não tinha contado nada a ${s.ex.name}.` },
     ],
   },
   {
@@ -148,24 +210,46 @@ export const CHAPTERS: Chapter[] = [
     epigraph: 'Toda noite acaba quando alguém diz o que fez.',
     role: 'investigator',
     rules: { actions: 6, keepers: 2 },
-    changes: ['Só seis ações por dia', 'Dois inocentes escondem segredos', 'O desfecho decide a casa'],
+    changes: ['Só {acoes} ações por dia', 'Dois Traidores e dois inocentes com segredos', 'O desfecho decide a casa'],
+    morning: 'O cofre estava vazio. O relógio, atrasado. Pela primeira vez, a casa parecia cansada.',
     opening:
-      'O relógio está no fim da corda. Seis ações por dia, e nenhuma para desperdiçar. Encontre os dois, e a casa terá de escutar você.',
-    intro: [
+      'O relógio está no fim da corda. São {acoes} ações por dia, e nenhuma para desperdiçar. Encontre os dois Traidores, e a casa terá de escutar você.',
+    second: 'O tique do saguão falhou uma vez, e todos os retratos piscaram. Falta pouco.',
+    greeting: 'Sonhei que você me pedia desculpas. Era um sonho tão comprido.',
+    intro: (s) => [
       { art: 'clock', text: 'O tique veio mais lento. A mola está gasta: a casa só consegue repetir a noite mais uma vez.' },
-      { art: 'envelopes', text: 'Os oito envelopes estavam no seu bolso ao acordar. Cheios. Era a primeira vez que voltavam com você.' },
+      { art: 'envelopes', text: `Os oito envelopes estavam no seu bolso ao acordar. Cheios. O de ${s.ex.name} estava por cima.` },
       { art: 'host', text: 'No alto da escada, a cadeira de Velhart estava virada para o relógio. Vazia. Quase convidando.' },
     ],
-    won: [
-      { art: 'host', text: 'Os dois últimos confessaram. O relógio marcava um minuto para a meia-noite, e esperou.' },
+    won: (s) => [
+      { art: 'host', text: `${joinNames(s.culprits)} confessaram. O relógio marcava um minuto para a meia-noite, e esperou. Quem tinha caído naquela noite estava de volta à mesa.` },
       { art: 'envelopes', text: 'Nas suas mãos, a verdade de cada um deles. À sua frente, a cadeira e a chave que dá corda ao relógio.' },
     ],
-    lost: [
+    lost: () => [
       { art: 'dark', text: 'A mola arrebentou no meio da nona batida. As outras três nunca vieram.' },
       { art: 'mirror', text: 'Na parede da escada há oito retratos. Se você olhar bem, há um prego novo, e uma moldura do seu tamanho.' },
     ],
   },
 ];
+
+/** O coração da história: vale para quem venceu e para quem perdeu o capítulo 4. */
+function remember(s: Story): Page[] {
+  return [
+    { art: 'envelopes', text: 'Oito envelopes, com o que ele tinha feito a cada um dos oito convidados. Você leu todos. E não conseguiu queimar nenhum.' },
+    { art: 'letter', text: `O de ${s.ex.name} foi o último. Anos antes, Velhart tinha dado a escolha a você: sumir da vida de ${s.ex.name}, ou ver aquilo no jornal. Você sumiu. ${s.ex.name} nunca soube por quê.` },
+    { art: 'clock', text: 'Doze batidas.' },
+  ];
+}
+
+/** Página acrescentada quando a derrota custa um hóspede. */
+export function takenPage(id: string, npc: NPCData, first: boolean): Page {
+  return {
+    art: 'mirror',
+    text: first
+      ? `Só ${nameOf(id)} não levantou os olhos do prato. "A noite está agradável", disse, para ninguém. A casa tinha ficado com ${he(npc)}. Na escada, um retrato novo.`
+      : `Na escada havia mais um retrato. À mesa, ${nameOf(id)} sorria para um ponto atrás de você. "A noite está agradável."`,
+  };
+}
 
 export type Ending = 'truth' | 'host' | 'ninth';
 
@@ -174,32 +258,36 @@ export const ENDING_CHOICES: Record<'truth' | 'host', { title: string; text: str
   host: { title: 'Dar corda no relógio', text: 'Sente-se na cadeira. A casa solta os oito, até os que já tinha tomado, e fica com você.' },
 };
 
-export const ENDINGS: Record<Ending, { title: string; pages: (taken: string[]) => Page[] }> = {
+export const ENDINGS: Record<Ending, { title: string; pages(s: Story): Page[] }> = {
   truth: {
     title: 'O Amanhecer',
-    pages: (taken) => [
+    pages: ({ taken, ex }) => [
       { art: 'envelopes', text: 'Você disse em voz alta: "Fui eu quem abriu o cofre." Depois entregou os envelopes, um por um, olhando nos olhos de cada um.' },
+      { art: 'letter', text: `${ex.name} leu o seu duas vezes. "Você podia ter me contado", disse. Você podia. Era a única coisa que a casa queria ouvir.` },
       { art: 'clock', text: 'O pêndulo se mexeu. Meia-noite e um. Ninguém ali tinha ouvido um som tão bonito.' },
       taken.length > 0
         ? { art: 'sunrise', text: `A tempestade passou. Na parede da escada, ${taken.length === 1 ? 'um retrato continuou olhando' : `${taken.length} retratos continuaram olhando`} para a porta aberta.` }
         : { art: 'sunrise', text: 'A tempestade passou. Os oito saíram juntos, e nenhum retrato ficou olhando para trás.' },
+      { art: 'sunrise', text: `Na estrada, ${ex.name} esperou por você. Não disse nada. Mas esperou.` },
     ],
   },
   host: {
     title: 'O Novo Anfitrião',
-    pages: (taken) => [
+    pages: ({ taken, ex }) => [
       { art: 'host', text: 'A cadeira ainda estava quente. Você girou a chave até a mola gemer.' },
       { art: 'sunrise', text: taken.length > 0
         ? 'Lá embaixo, a porta se abriu. Saíram oito pessoas, piscando para o sol, inclusive as que a casa tinha guardado. Nenhuma se lembrou do seu nome.'
         : 'Lá embaixo, a porta se abriu. Saíram oito pessoas, piscando para o sol. Nenhuma se lembrou do seu nome.' },
+      { art: 'sunrise', text: `No portão, ${ex.name} parou e olhou para a marca no dedo, tentando se lembrar de quê. Depois seguiu com os outros.` },
       { art: 'letter', text: 'Você esperou a chuva voltar. Então molhou a pena e escreveu, com a sua letra firme: "Venha à Mansão Velhart. Haverá um crime, e só você saberá explicá-lo."' },
       { art: 'letter', text: 'Não assinou.' },
     ],
   },
   ninth: {
     title: 'O Nono Retrato',
-    pages: () => [
+    pages: ({ ex }) => [
       { art: 'mirror', text: 'Do lado de dentro da moldura dá para ver o Foyer inteiro. O tapete. A porta. O relógio, parado.' },
+      { art: 'mirror', text: `Uma vez, ${ex.name} parou diante de você e franziu a testa. Depois endireitou a moldura e foi embora.` },
       { art: 'letter', text: 'Às vezes chega alguém com uma carta na mão. Você tenta avisar. A boca é só tinta.' },
     ],
   },

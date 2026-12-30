@@ -26,8 +26,8 @@ Sem variáveis de ambiente — o jogo roda 100% no navegador, sem backend.
 |---|---|
 | Setas / WASD, Shift | andar, correr |
 | E ou Espaço | falar, examinar, continuar |
-| 1 a 5 | perguntas do interrogatório |
-| J / C | Livro (quadro de álibis / pistas) |
+| 1 a 7 | perguntas do interrogatório |
+| J / C | Livro (álibis, pistas, laços e motivos, votos) |
 | Tab | ir ao Conselho |
 | M | silenciar (o botão **Som** separa música, efeitos e ambiente) |
 
@@ -50,19 +50,27 @@ Descubra que cômodo ficou vazio, recolha seus rastros e minta no Conselho. Se u
 
 Cada partida tem um número. O mesmo número gera o mesmo mistério: abra `?caso=1234` para desafiar alguém, ou jogue o **Caso do Dia**. A partida é salva no início de cada dia.
 
+### Dificuldade
+
+Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por dia, peso das provas no Conselho, risco à noite e firmeza de quem mente. No Difícil, o Livro não pinta as contradições. O Caso do Dia é sempre Normal.
+
 ### Campanha
 
-**As Meias-Noites de Velhart**: seis capítulos em que a mesma noite se repete com regras diferentes (casa às escuras, um capítulo como Traidor, dois inocentes com segredos). Perder não encerra a história: a casa toma um hóspede, que passa a responder sem dizer nada nos capítulos seguintes. Vencer dá uma lembrança (vantagem permanente) ou traz alguém de volta. Há três finais. O progresso fica salvo separado das partidas avulsas.
+**As Meias-Noites de Velhart**: seis capítulos em que a mesma noite se repete com regras diferentes. Antes de começar, você escolhe qual dos oito já foi casado com você, e essa pessoa atravessa a história inteira.
 
-O texto e as regras de cada capítulo estão em `src/data/campaign.ts`; as opções disponíveis, em `src/systems/rules.ts`.
+- Laços e motivos são os mesmos do primeiro ao último capítulo. O que você descobre continua no Livro: só você se lembra.
+- Perder não encerra a história: a casa toma um hóspede. Vencer dá uma lembrança ou traz alguém de volta.
+- A narração cita quem de fato era culpado, quem foi tomado e quem sobreviveu. Os três finais também.
+
+O texto está em `src/data/campaign.ts`. Nenhuma página pode supor algo que o jogo possa desmentir; os testes conferem o número de Traidores e a continuidade.
 
 ### Laços
 
-Três pares de hóspedes têm história: uma rixa, uma amizade e um romance, sorteados por caso e sem relação com o papel. Rivais se acusam por rancor, quem ama defende sem explicar por quê, e isso pesa nos votos. Você descobre os laços perguntando, flagrando conversas e ouvindo o Conselho.
+Os oito formam quatro pares por caso: uma rixa, uma amizade e dois entre romance, casamento e separação. Um hóspede tem ainda uma história com você (casamento secreto, separação ou romance antigo). Nada disso depende do papel. Rivais e ex-casais se acusam por rancor, quem ama defende, e isso pesa nos votos.
 
-### Confissões
+### Motivos e confissões
 
-Quando um Traidor cai, ele conta por quê. Cada hóspede tem um motivo próprio (`src/data/motives.ts`) e a fala cita o crime, o álibi falso e quem podia desmenti-lo naquela partida (`src/systems/confession.ts`), sem nunca apontar o cúmplice. Se os Traidores vencem o investigador, um deles se explica antes do fim.
+Cada hóspede tem duas histórias possíveis contra Velhart (`src/data/motives.ts`), uma por caso. Todos têm motivo, Fiéis inclusive: pergunte, e o Livro anota. Motivo só vale na mesa somado a uma contradição. Quando um Traidor cai, ele conta a história inteira, citando o crime, o álibi falso e quem podia desmenti-lo (`src/systems/confession.ts`), sem nunca apontar o cúmplice.
 
 ## Arquitetura
 
@@ -98,9 +106,11 @@ Duas regras que os testes protegem:
 
 | Robô | Investigador | Traidor |
 |---|---|---|
-| ao acaso | 10,0% | 12,0% |
-| segue boatos | 12,6% | 26,3% |
-| deduz / cuida do álibi | 72,9% | 71,7% |
+| ao acaso | 10,5% | 13,9% |
+| segue boatos | 12,3% | 28,0% |
+| deduz / cuida do álibi | 72,5% | 74,7% |
+
+O robô que deduz vence 81% no Fácil e 65% no Difícil.
 
 Os números que controlam isso estão em `CaseFile.ts`, `CouncilSystem.ts` e `NightSystem.ts`. Mudou algum, rode `npm test`.
 

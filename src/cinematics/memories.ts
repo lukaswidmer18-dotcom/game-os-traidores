@@ -233,6 +233,92 @@ const watch = (ctx: Ctx): void => {
   for (let i = 0; i < 24; i++) disc(ctx, 76 - i * 3, Math.round(14 + Math.sin(i / 3) * 4), 1, i % 2 ? P : L);
 };
 
+/** Vestido de noiva sozinho diante da janela. */
+const wedding = (ctx: Ctx): void => {
+  dither(ctx, 0, 0, 112, 98, ['#3a2018', '#5a3424', '#4a2c20']);
+  rect(ctx, 62, 8, 40, 58, D);
+  dither(ctx, 65, 11, 34, 52, ['#c89258', '#e6bd7c', '#fff0c4']);
+  rect(ctx, 81, 11, 2, 52, D);
+  rect(ctx, 65, 36, 34, 2, D);
+  for (let y = 0; y < 34; y++) rect(ctx, 58 - y, 63 + y, 34 + y * 0.4, 1, y % 3 ? '#6b4630' : '#7a5238');
+  rect(ctx, 0, 84, 112, 14, D);
+  // Manequim, corpete e saia
+  rect(ctx, 34, 24, 4, 8, M);
+  disc(ctx, 36, 23, 3, L);
+  for (let y = 0; y < 18; y++) rect(ctx, 36 - 8 + Math.abs(y - 1) * 0.22, 31 + y, 16 - Math.abs(y - 1) * 0.44, 1, y % 5 ? W : P);
+  for (let y = 0; y < 40; y++) {
+    const half = 5 + y * 0.52;
+    rect(ctx, 36 - half, 49 + y, half * 2, 1, W);
+    for (const k of [-0.6, -0.15, 0.4]) rect(ctx, 36 + half * k, 49 + y, 1, 1, P);
+    rect(ctx, 36 + half - 3, 49 + y, 3, 1, L);
+  }
+  for (let y = 0; y < 60; y++) if (y % 2) rect(ctx, 24 - y * 0.22, 28 + y, 3, 1, P);
+  // Buquê caído
+  for (let i = 0; i < 7; i++) disc(ctx, 76 + (i * 5) % 14, 86 + (i % 3) * 2, 2, i % 2 ? '#8a2c20' : '#b04a30');
+  for (let i = 0; i < 10; i++) rect(ctx, 88 + i, 88 + i * 0.3, 2, 1, M);
+};
+
+/** Cova rasa no alto do morro, ao entardecer. */
+const grave = (ctx: Ctx): void => {
+  dither(ctx, 0, 0, 112, 74, SKY);
+  disc(ctx, 84, 46, 9, W);
+  hill(ctx, 112, 98, M, (x) => 62 + Math.sin(x / 26 + 0.6) * 5);
+  hill(ctx, 112, 98, D, (x) => 76 + Math.sin(x / 19 + 2.1) * 4);
+  for (let i = 0; i < 20; i++) rect(ctx, 14 + i * 0.3, 24 + i * 3, 4 + i * 0.05, 3, D);
+  for (const [dx, dy, n] of [[-12, 20, 12], [6, 12, 14], [-6, 34, 8]]) for (let i = 0; i < n; i++) rect(ctx, 17 + dx * (i / n) + dy * 0.1, 24 + dy - i, 2, 1, D);
+  rect(ctx, 53, 54, 18, 28, D);
+  disc(ctx, 62, 54, 9, D);
+  rect(ctx, 55, 55, 14, 27, L);
+  disc(ctx, 62, 55, 7, L);
+  rect(ctx, 66, 54, 3, 28, M);
+  for (let y = 0; y < 8; y++) rect(ctx, 46 - y, 82 + y, 34 + y * 2, 1, '#4a2c20');
+  figure(ctx, 88, 86, 36, D, true);
+  for (let i = 0; i < 5; i++) disc(ctx, 56 + i * 3, 82 - (i % 2), 1, i % 2 ? W : '#b04a30');
+};
+
+/** Plataforma vazia, trem partindo. */
+const train = (ctx: Ctx): void => {
+  dither(ctx, 0, 0, 112, 98, ['#4a2a1e', '#8a5836', '#c89258']);
+  for (let i = 0; i < 26; i++) disc(ctx, 18 + i * 3.4, 22 - Math.sin(i / 4) * 6 - i * 0.3, 3 + (i % 4), i % 2 ? P : '#d8a868');
+  rect(ctx, 0, 40, 74, 30, D);
+  for (let i = 0; i < 4; i++) {
+    rect(ctx, 4 + i * 18, 45, 12, 11, L);
+    rect(ctx, 5 + i * 18, 46, 10, 9, W);
+  }
+  // Rosto pequeno na última janela
+  disc(ctx, 64, 52, 3, M);
+  rect(ctx, 62, 55, 5, 1, M);
+  rect(ctx, 0, 62, 74, 2, L);
+  for (let i = 0; i < 6; i++) disc(ctx, 8 + i * 12, 71, 4, '#1c0f0c');
+  rect(ctx, 0, 76, 112, 2, L);
+  for (let x = 0; x < 112; x += 7) rect(ctx, x, 78, 4, 2, D);
+  rect(ctx, 0, 82, 112, 16, M);
+  rect(ctx, 0, 82, 112, 1, P);
+  rect(ctx, 100, 18, 3, 66, D);
+  rect(ctx, 92, 18, 14, 3, D);
+  glow(ctx, 95, 25, 12, '#ffd890', 0.8);
+  figure(ctx, 86, 92, 26, D);
+};
+
+/** Papel com selo e a mão que assina. */
+const contract = (ctx: Ctx): void => {
+  dither(ctx, 0, 0, 112, 98, ['#3a2018', '#5a3424', '#2a1712']);
+  for (let y = 0; y < 78; y++) rect(ctx, 16 + y * 0.08, 10 + y, 66, 1, y === 0 || y === 77 ? L : y > 60 ? '#dcb070' : P);
+  rect(ctx, 30, 17, 36, 3, D);
+  for (let i = 0; i < 8; i++) rect(ctx, 23, 26 + i * 5, 52 - (i * 13) % 17, 1, M);
+  rect(ctx, 24, 78, 34, 1, D);
+  for (let i = 0; i < 24; i++) rect(ctx, 26 + i, 74 + Math.sin(i * 0.9) * 3, 1, 2, '#1c0f0c');
+  disc(ctx, 72, 74, 8, '#6a1c14');
+  disc(ctx, 72, 74, 6, '#a03a28');
+  disc(ctx, 71, 73, 3, '#6a1c14');
+  for (let i = 0; i < 26; i++) rect(ctx, 52 + i * 0.8, 72 - i, 2, 1, D);
+  for (let y = 0; y < 18; y++) rect(ctx, 60 + y * 0.4, 54 + y * 0.7, 20 + y, 1, L);
+  for (const y of [58, 62]) rect(ctx, 62, y, 9, 1, M);
+  for (let y = 0; y < 32; y++) rect(ctx, 80 + y * 0.3, 48 + y, 32, 1, D);
+  rect(ctx, 80, 48, 3, 26, W);
+};
+
 export const MEMORIES: Record<string, (ctx: Ctx) => void> = {
   helena: attic, bento: cards, marina: factory, davi: cell, cassia: gate, otto: field, rosa: sickbed, tulio: watch,
+  wedding, grave, train, contract,
 };

@@ -22,6 +22,8 @@ export class Notebook {
   marks: Record<string, Mark> = {};
   /** Laços já percebidos, por um dos dois ids. */
   bonds: string[] = [];
+  /** Pessoas cujo motivo contra Velhart já se conhece. */
+  motives: string[] = [];
   councils: Array<{ day: number; eliminatedId: string; ballots: Ballot[] }> = [];
 
   addClaim(claim: Claim): void {
@@ -69,6 +71,10 @@ export class Notebook {
     if (this.bonds.includes(a)) return false;
     this.bonds.push(a, b);
     return true;
+  }
+
+  learnMotive(npcId: string): void {
+    if (!this.motives.includes(npcId)) this.motives.push(npcId);
   }
 
   hasMet(npcId: string): boolean {

@@ -6,9 +6,10 @@ import { LAYOUT, RUGS } from '../data/layout';
 import { ensureFurniture, furnitureKey } from '../assets/furnitureArt';
 import { g as inflect, nameOf, NPCData } from '../data/npcs';
 import { inRoom } from '../data/rooms';
-import { BOND_EVENT } from '../data/relations';
+import { BOND_EVENT, TIE_GRIEF, TIE_INTRO } from '../data/relations';
 import { generateSpontaneousEvent } from '../data/spontaneousEvents';
 import { CHAPTERS } from '../data/campaign';
+import { withActions } from '../systems/Campaign';
 import { STORY_DAYS } from '../data/storyDays';
 import {
   buildRoomGraph, CLUE_POSITIONS, DOOR_SIZE, GATED_DOORS, GatedDoor, getGatedDoorCenter, getNPCSpawnPosition,
@@ -196,7 +197,7 @@ export class ExplorationScene extends Phaser.Scene {
       const partner = this.run.isPlayerTraitor() ? this.run.getAliveTraitorNPCs()[0] : undefined;
       this.dialogueBox.show(
         this.run.isPlayerTraitor() ? 'Voz interior' : 'O que se sabe',
-        (this.run.day === 1 && this.run.chapter !== null ? CHAPTERS[this.run.chapter].opening : this.run.isPlayerTraitor() ? story.traitor : story.investigator) +
+        this.briefing(this.run.isPlayerTraitor() ? story.traitor : story.investigator) +
           (partner && this.run.day === 1 ? ` ${partner.name} é ${inflect(partner, 'seu cúmplice', 'sua cúmplice')}.` : ''),
       );
     };
@@ -212,7 +213,7 @@ export class ExplorationScene extends Phaser.Scene {
       cam.stopFollow();
       cam.setZoom(WORLD_ZOOM * 0.65).centerOn(656, 224);
       this.cutscene.play([
-        { caption: 'De manhã, o cofre do Escritório estava vazio. E a estrada, debaixo d\'água.', panTo: { ...scene, duration: 1800 }, zoomTo: { zoom: WORLD_ZOOM, duration: 1800 }, hold: 1500 },
+        { caption: this.run.chapter === null ? 'De manhã, o cofre do Escritório estava vazio. E a estrada, debaixo d\'água.' : CHAPTERS[this.run.chapter].morning, panTo: { ...scene, duration: 1800 }, zoomTo: { zoom: WORLD_ZOOM, duration: 1800 }, hold: 1500 },
         home,
       ], begin);
       return;
@@ -227,6 +228,18 @@ export class ExplorationScene extends Phaser.Scene {
       { caption: `${victim.name} foi ${inflect(victim, 'encontrado', 'encontrada')} sem vida ${inRoom(room.id)}.`, panTo: { ...scene, duration: 1600 }, hold: 1700 },
       home,
     ], begin);
+  }
+
+  /** O texto que abre o dia: o capítulo, o laço do jogador e quem se perdeu. */
+  private briefing(plain: string): string {
+    const { run } = this;
+    const chapter = run.chapter === null ? null : CHAPTERS[run.chapter];
+    const { npcId, kind } = run.tie;
+    if (run.day === 1) return chapter ? withActions(chapter.opening, run.actionsPerDay) : `${plain} ${TIE_INTRO[kind].replace('{nome}', nameOf(npcId))}`;
+    const parts = [plain];
+    if (chapter && run.day === 2) parts.unshift(chapter.second);
+    if (run.lastNight.victimId === npcId && !run.isPlayerTraitor()) parts.unshift(TIE_GRIEF[kind].replace('{nome}', nameOf(npcId)));
+    return parts.join(' ');
   }
 
   private showBanner(): void {
@@ -699,6 +712,7 @@ export class ExplorationScene extends Phaser.Scene {
         ? 'Recolha os rastros dourados: o que sobrar vai à mesa do Conselho.'
         : 'Descubra em quem o grupo já não confia. É essa pessoa que deve cair.';
     }
+    if (!this.run.level.guidance) return 'Compare as versões no Livro. Ninguém vai fazer isso por você.';
     const pending = book.verifications.find((v) => !v.done);
     if (pending) return `Verifique ${inRoom(pending.room)}: a nova história de ${nameOf(pending.npcId)} é verdade?`;
     const open = this.run.aliveNPCs.find((n) => book.confrontable(n.id));

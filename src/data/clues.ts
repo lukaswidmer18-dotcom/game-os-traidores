@@ -85,7 +85,7 @@ export function generateHiddenClues(rng: Rng, npcs: NPCData[], traits: Record<st
       id: 'clue_ritual', room: 'basement', night: -1, planted: false, ownerId: first,
       traits: [ka, kb].map((kind) => ({ kind, value: traits[first][kind] })),
       dayAvailable: 2, collected: false,
-      description: `Um manto negro dobrado atrás dos caixotes, de um dos Traidores. Junto dele: ${cloak}`,
+      description: `Um manto negro dobrado atrás dos caixotes, de quem jurou lealdade e mentiu. Junto dele: ${cloak}`,
     },
     {
       id: 'clue_crypt', room: 'crypt', night: -1, planted: false, ownerId: second, traits: [], names,

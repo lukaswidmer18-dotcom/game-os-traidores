@@ -1,5 +1,5 @@
 import { nameOf } from '../data/npcs';
-import { BOND_DEFENSE } from '../data/relations';
+import { BOND_DEFENSE, isHostile, partnerIn, TIE_DEFENSE } from '../data/relations';
 import { inRoom } from '../data/rooms';
 import { TRAIT_LABEL } from '../data/traits';
 import { findConflicts } from './CaseFile';
@@ -61,15 +61,24 @@ export function runDebate(run: RunState, count = 3): Speech[] {
   // Quem ama ou deve amizade ao mais visado tenta segurar a mesa
   const accused = [...run.aliveNPCs].sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0];
   const relation = run.relationOf(accused.id);
-  const ally = relation && relation.bond !== 'rivals' ? (relation.a === accused.id ? relation.b : relation.a) : null;
+  const ally = relation && !isHostile(relation.bond) ? partnerIn(relation, accused.id) : null;
   if (relation && ally && run.isAlive(ally) && !run.isTaken(ally) && !spoken.has(ally) && speeches.length < count && run.rng.chance(0.6)) {
     spoken.add(ally);
     run.notebook.learnBond(relation.a, relation.b);
     run.addSuspicion(accused.id, -8);
     speeches.push({
       speakerId: ally, targetId: accused.id, testimony: false, defense: true,
-      text: BOND_DEFENSE[relation.bond as 'friends' | 'lovers'].replace('{nome}', accused.name),
+      text: BOND_DEFENSE[relation.bond as 'friends' | 'lovers' | 'married'].replace('{nome}', accused.name),
     });
+  }
+
+  // Quem ama o jogador Traidor também o defende
+  const { npcId: lover, kind } = run.tie;
+  if (run.isPlayerTraitor() && kind !== 'ex' && run.playerThreat >= 35 && run.isAlive(lover) && !run.isTaken(lover) && !spoken.has(lover)
+    && speeches.length < count && run.rng.chance(0.6)) {
+    spoken.add(lover);
+    run.changeThreat(-8);
+    speeches.push({ speakerId: lover, targetId: 'player', testimony: false, defense: true, text: TIE_DEFENSE });
   }
 
   for (const speaker of run.rng.shuffle(run.aliveNPCs)) {
@@ -100,6 +109,7 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
       out.push({ text: 'Mudou a própria história', weight: 10 });
     }
   }
+  if (out.length > 0 && book.motives.includes(npcId)) out.push({ text: `Tinha motivo: ${run.grudgeOf(npcId).title.toLowerCase()}`, weight: 6 });
   const traits = run.traits[npcId];
   let physical = 0;
   for (const clue of run.clueSystem.getCollected()) {
@@ -116,7 +126,7 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
 /** Discurso do jogador contra alguém. Acusar sem base custa credibilidade. */
 export function accuse(run: RunState, npcId: string): { text: string; strength: number } {
   const evidence = evidenceAgainst(run, npcId);
-  const strength = Math.min(55, evidence.reduce((sum, e) => sum + e.weight, 0));
+  const strength = Math.min(55, Math.round(run.level.proof * evidence.reduce((sum, e) => sum + e.weight, 0)));
   run.trustSystem.changeTrust(npcId, -10);
   if (strength < 10) {
     run.addSuspicion(npcId, 4);

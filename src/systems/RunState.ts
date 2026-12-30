@@ -1,13 +1,14 @@
 import { randomSeed, Rng } from '../core/rng';
 import { generateHiddenClues, generateNightClues } from '../data/clues';
 import { NPC_DATA, NPCData } from '../data/npcs';
-import { BOND_BIAS, drawRelations, Relation } from '../data/relations';
+import { BOND_BIAS, drawRelations, drawTie, partnerIn, Relation, Tie, TIE_BIAS, TIE_TRUST } from '../data/relations';
+import { Grudge, MOTIVES } from '../data/motives';
 import { SECRETS } from '../data/secrets';
 import { assignTraits, Traits } from '../data/traits';
 import { NightRecord, SecretKeeper, simulateNight } from './CaseFile';
 import { ClueSystem } from './ClueSystem';
 import { Notebook } from './Notebook';
-import { defaultRules, Rules } from './rules';
+import { defaultRules, Level, LEVELS, Rules } from './rules';
 import { TrustSystem } from './TrustSystem';
 
 export const MAX_DAYS = 5;
@@ -20,6 +21,8 @@ export interface RunOptions {
   rules?: Partial<Rules>;
   /** Capítulo da campanha, a partir de 0. Ausente no jogo avulso. */
   chapter?: number;
+  /** Campanha: laços e motivos vêm da história, não do caso, e valem do começo ao fim. */
+  story?: { seed: number; exId: string };
 }
 
 /**
@@ -38,6 +41,9 @@ export class RunState {
   readonly traits: Record<string, Traits>;
   readonly keepers: SecretKeeper[];
   readonly relations: Relation[];
+  /** O laço de um hóspede com o jogador. */
+  readonly tie: Tie;
+  readonly story: RunOptions['story'];
   readonly trustSystem = new TrustSystem();
   readonly clueSystem = new ClueSystem();
   readonly notebook = new Notebook();
@@ -63,7 +69,10 @@ export class RunState {
     this.chapter = options.chapter ?? null;
     this.rng = new Rng(this.seed);
 
-    this.relations = drawRelations(NPC_DATA.map((n) => n.id), this.seed);
+    this.story = options.story;
+    const past = this.story?.seed ?? this.seed;
+    this.relations = drawRelations(NPC_DATA.map((n) => n.id), past, this.story?.exId);
+    this.tie = this.story ? { npcId: this.story.exId, kind: 'ex' } : drawTie(this.relations, past);
     const traitorIds = this.rng.shuffle(NPC_DATA).slice(0, this.rules.traitors).map((n) => n.id);
     this.roster = NPC_DATA.map((n) => ({ ...n, role: traitorIds.includes(n.id) ? 'traitor' : 'faithful' }));
     this.aliveNPCs = [...this.roster];
@@ -82,6 +91,8 @@ export class RunState {
     this.trustSystem.initialize(
       this.roster.map((n) => ({ id: n.id, trust: n.trustLevel, suspicion: 14 + Math.floor(this.rng.next() * 18) })),
     );
+
+    this.trustSystem.changeTrust(this.tie.npcId, TIE_TRUST[this.tie.kind]);
 
     const allTraitors = playerRole === 'traitor' ? ['player', ...traitorIds] : traitorIds;
     this.clueSystem.add(...generateHiddenClues(this.rng, this.roster, this.traits, allTraitors));
@@ -108,7 +119,17 @@ export class RunState {
   }
 
   get actionsPerDay(): number {
-    return this.rules.actions + (this.rules.boons.includes('hour') ? 1 : 0);
+    return this.rules.actions + this.level.actions + (this.rules.boons.includes('hour') ? 1 : 0);
+  }
+
+  get level(): Level {
+    return LEVELS[this.rules.difficulty];
+  }
+
+  /** O que liga esta pessoa a Velhart neste caso. Existe para todos, Fiéis ou não. */
+  grudgeOf(npcId: string): Grudge {
+    const pick = new Rng((this.story?.seed ?? this.seed) ^ 0x1b873593 ^ (NPC_DATA.findIndex((n) => n.id === npcId) * 0x9e3779b1));
+    return MOTIVES[npcId].grudges[pick.chance(0.5) ? 0 : 1];
   }
 
   /** Hóspede tomado pela casa: um corpo educado, sem opinião. */
@@ -153,8 +174,16 @@ export class RunState {
 
   /** Multiplica a desconfiança de um hóspede por outro conforme o laço entre eles. */
   bias(fromId: string, toId: string): number {
+    if (toId === 'player') return fromId === this.tie.npcId ? TIE_BIAS[this.tie.kind] : 1;
     const relation = this.relationOf(fromId);
-    return relation && (relation.a === toId || relation.b === toId) ? BOND_BIAS[relation.bond] : 1;
+    return relation && partnerIn(relation, fromId) === toId ? BOND_BIAS[relation.bond] : 1;
+  }
+
+  /** "Os Traidores já são tantos..." no número certo para o caso. */
+  downfall(): string {
+    return this.roster.filter((n) => n.role === 'traitor').length === 1
+      ? 'Só restaram o Traidor e uma última pessoa Fiel. A mansão caiu.'
+      : 'Os Traidores já são tantos quanto os Fiéis. A mansão caiu.';
   }
 
   logEvent(text: string): void {
@@ -211,7 +240,7 @@ export class RunState {
 
   toJSON(): object {
     return {
-      v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, playerRole: this.playerRole, rng: this.rng.getState(),
+      v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, story: this.story, playerRole: this.playerRole, rng: this.rng.getState(),
       alive: this.aliveNPCs.map((n) => n.id), nights: this.nights, day: this.day, playerThreat: this.playerThreat,
       allies: [...this.allies], items: [...this.items], openedDoors: [...this.openedDoors], eventLog: this.eventLog,
       stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook },
@@ -222,7 +251,7 @@ export class RunState {
   static fromJSON(raw: string): RunState {
     const data = JSON.parse(raw);
     if (data.v !== 1) throw new Error('Versão de partida salva desconhecida');
-    const run = new RunState(data.playerRole, { seed: data.seed, daily: data.daily, rules: data.rules, chapter: data.chapter });
+    const run = new RunState(data.playerRole, { seed: data.seed, daily: data.daily, rules: data.rules, chapter: data.chapter, story: data.story });
     run.allies.clear();
     Object.assign(run, { rng: new Rng(data.rng) });
     run.aliveNPCs = run.roster.filter((n) => data.alive.includes(n.id));

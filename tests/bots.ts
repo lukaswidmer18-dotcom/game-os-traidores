@@ -4,6 +4,7 @@ import { verifyStory } from '../src/systems/InterrogationSystem';
 import { accuse, alibiOptions, declareAlibi, exposeLooseEvidence, runDebate, settleVote } from '../src/systems/CouncilSystem';
 import { advanceDay, nightRisk, resolveNight } from '../src/systems/NightSystem';
 import { newCampaign, startChapter } from '../src/systems/Campaign';
+import { Difficulty } from '../src/systems/rules';
 import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
 import { computeVotes } from '../src/systems/VoteSystem';
 
@@ -106,17 +107,17 @@ export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', 
   }
 }
 
-export function winRate(bot: Bot, role: PlayerRole, games: number): number {
+export function winRate(bot: Bot, role: PlayerRole, games: number, difficulty: Difficulty = 'normal'): number {
   let wins = 0;
-  for (let seed = 1; seed <= games; seed++) if (play(seed, bot, role).won) wins++;
+  for (let seed = 1; seed <= games; seed++) if (play(seed, bot, role, new RunState(role, { seed, rules: { difficulty } })).won) wins++;
   return wins / games;
 }
 
 /** Taxa de vitória do bom detetive num capítulo, com certos hóspedes já tomados. */
-export function chapterRate(chapter: number, taken: string[], games: number, bot: Bot = 'detective'): number {
+export function chapterRate(chapter: number, taken: string[], games: number, bot: Bot = 'detective', difficulty: Difficulty = 'normal'): number {
   let wins = 0;
   for (let seed = 1; seed <= games; seed++) {
-    const run = startChapter({ ...newCampaign(), chapter, taken }, seed);
+    const run = startChapter({ ...newCampaign('davi', difficulty, seed), chapter, taken }, seed);
     if (play(seed, bot, run.playerRole, run).won) wins++;
   }
   return wins / games;

@@ -1,16 +1,17 @@
 import Phaser from 'phaser';
 import { GREETINGS } from '../data/dialogues';
 import { g, nameOf, NPCData } from '../data/npcs';
-import { bondLabel, GRIEF } from '../data/relations';
+import { bondLabel, GRIEF, TIE_GREETING, tieLabel } from '../data/relations';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW } from '../design/constants';
+import { CHAPTERS } from '../data/campaign';
 import { Answer, QuestionId } from '../systems/InterrogationSystem';
 import { RunState } from '../systems/RunState';
 import { LivePortrait } from './LivePortrait';
 import { Button, button, heading, label, panel, Typewriter } from './kit';
 
 const TOP = 268;
-const KEYS = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'];
+const KEYS = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'];
 
 export interface InterrogationCallbacks {
   ask(npc: NPCData, question: QuestionId): Answer;
@@ -59,7 +60,7 @@ export class InterrogationPanel {
     const traits = label(scene, 98, TOP + 120,
       TRAIT_KINDS.map((k) => TRAIT_LABEL[k][this.run.traits[npc.id][k]]).join('\n'),
       { size: 14, color: '#d9c7b4', align: 'center', lineSpacing: 1 }).setOrigin(0.5, 0);
-    const about = label(scene, 98, TOP + 206, this.run.notebook.bonds.includes(npc.id) ? bondLabel(this.run.relationOf(npc.id)!, npc.id) : npc.personality.split('.')[0] + '.', { size: 13, color: UI.dim, wrap: 140, align: 'center' }).setOrigin(0.5, 0);
+    const about = label(scene, 98, TOP + 206, this.aboutLine(npc), { size: 13, color: this.run.tie.npcId === npc.id ? UI.gold : UI.dim, wrap: 140, align: 'center' }).setOrigin(0.5, 0);
 
     this.body = label(scene, 180, TOP + 48, '', { size: 18, wrap: 572, lineSpacing: 2 });
     this.note = label(scene, 180, TOP + 124, '', { size: 15, color: UI.gold, fontStyle: 'bold', wrap: 572 });
@@ -72,17 +73,19 @@ export class InterrogationPanel {
       ['opinion', '3  De quem você desconfia?'],
       ['confront', '4  Confrontar contradição'],
       ['alliance', '5  Propor aliança'],
+      ['motive', `6  O que liga você a Velhart?`],
     ];
+    if (this.run.tie.npcId === npc.id) labels.push(['us', '7  Falar sobre nós']);
     const parts: Phaser.GameObjects.GameObject[] = [frame, plate, this.portrait, name, this.mood, traits, about, this.body, this.note];
     labels.forEach(([id, text], i) => {
       const x = 180 + (i % 2) * 290 + 140;
-      const y = TOP + 176 + Math.floor(i / 2) * 37;
-      const b = button(scene, x, y, 280, 31, text, () => this.ask(id), { size: 15, align: 'left', tone: id === 'confront' ? 'red' : 'plain' });
+      const y = TOP + 170 + Math.floor(i / 2) * 31;
+      const b = button(scene, x, y, 280, 27, text, () => this.ask(id), { size: 15, align: 'left', tone: id === 'confront' ? 'red' : 'plain' });
       this.buttons.set(id, b);
       parts.push(b.root);
       this.bind(KEYS[i], () => this.ask(id));
     });
-    parts.push(button(scene, 180 + 290 + 140, TOP + 176 + 74, 280, 31, 'E  Encerrar conversa', () => this.close(), { size: 15, align: 'left' }).root);
+    parts.push(button(scene, 180 + 290 + 140, TOP + 170 + 93, 280, 27, 'E  Encerrar conversa', () => this.close(), { size: 15, align: 'left' }).root);
 
     this.root = scene.add.container(0, 70, parts).setDepth(21).setAlpha(0);
     scene.tweens.add({ targets: this.root, y: 0, alpha: 1, duration: 320, ease: 'Back.easeOut' });
@@ -90,6 +93,13 @@ export class InterrogationPanel {
     this.claimUI([this.shade, this.root]);
     this.refresh();
     this.speak(`"${this.greeting(npc)}"`);
+  }
+
+  private aboutLine(npc: NPCData): string {
+    const { run } = this;
+    if (run.tie.npcId === npc.id) return tieLabel(run.tie.kind, npc);
+    if (run.notebook.bonds.includes(npc.id)) return bondLabel(run.relationOf(npc.id)!, npc.id);
+    return `${npc.personality.split('.')[0]}.`;
   }
 
   /** Saudação do dia, ou o luto, se quem morreu esta noite era alguém próximo. */
@@ -103,6 +113,7 @@ export class InterrogationPanel {
       return GRIEF[relation.bond].replace('{nome}', nameOf(other));
     }
     if (run.isTaken(npc.id)) return '... A noite está agradável.';
+    if (run.tie.npcId === npc.id && run.day === 1) return run.chapter === null ? TIE_GREETING[run.tie.kind] : CHAPTERS[run.chapter].greeting;
     return GREETINGS[npc.id][run.day - 1];
   }
 

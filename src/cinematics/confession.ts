@@ -11,7 +11,7 @@ import { halo, lightning, rain, Shot } from './shots';
 const DOCK_Y = 418;
 
 /** Confissão: o rosto contra a janela da tempestade e a lembrança que explica tudo. Avança no ritmo de quem lê. */
-export function confession(npcId: string, beats: Beat[]): Shot {
+export function confession(npcId: string, art: string, beats: Beat[]): Shot {
   return {
     caption: '',
     duration: 0,
@@ -42,8 +42,8 @@ export function confession(npcId: string, beats: Beat[]): Shot {
       const mh = MEMORY_H * PIXEL;
       const mx = 426;
       const my = 84;
-      const paint = MEMORIES[npcId];
-      const picture = layer(scene, `cine-memory-${npcId}`, (ctx) => paint(ctx), MEMORY_W, MEMORY_H).setOrigin(0.5).setPosition(mx + mw / 2, my + mh / 2);
+      const paint = MEMORIES[art];
+      const picture = layer(scene, `cine-memory-${art}`, (ctx) => paint(ctx), MEMORY_W, MEMORY_H).setOrigin(0.5).setPosition(mx + mw / 2, my + mh / 2);
       const maskShape = scene.make.graphics({}, false).fillRect(mx, my, mw, mh);
       picture.setMask(maskShape.createGeometryMask());
       const frame = scene.add.graphics();

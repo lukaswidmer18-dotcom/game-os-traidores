@@ -17,11 +17,12 @@ export interface Beat {
  */
 export function confessionOf(run: RunState, npcId: string, won: boolean): Beat[] {
   const motive = MOTIVES[npcId];
+  const grudge = run.grudgeOf(npcId);
   const partnerFree = run.getAliveTraitorNPCs().some((n) => n.id !== npcId);
   const beats: Beat[] = [
     { text: won ? motive.triumph : motive.caught, mood: won ? 'smile' : motive.mood },
-    { text: motive.memory[0], mood: 'sad', memory: true },
-    { text: motive.memory[1], mood: 'angry', memory: true },
+    { text: grudge.memory[0], mood: 'sad', memory: true },
+    { text: grudge.memory[1], mood: 'angry', memory: true },
     { text: deeds(run, npcId), mood: 'neutral' },
   ];
   if (!won && run.isPlayerTraitor()) {
@@ -29,7 +30,10 @@ export function confessionOf(run: RunState, npcId: string, won: boolean): Beat[]
   } else if (partnerFree) {
     beats.push({ text: won ? 'E eu não agi só. Mas isso você já não vai contar a ninguém.' : 'E não, eu não agi só. Olhe em volta desta mesa e durma bem.', mood: 'smile' });
   }
-  beats.push({ text: motive.farewell, mood: motive.mood });
+  if (npcId === run.tie.npcId && !run.isPlayerTraitor()) {
+    beats.push({ text: won ? 'Pensei em você antes. Pensei muito. E fiz assim mesmo.' : 'De todos nesta mesa, eu só não queria que fosse você a ouvir isto.', mood: 'sad' });
+  }
+  beats.push({ text: grudge.farewell, mood: motive.mood });
   return beats;
 }
 

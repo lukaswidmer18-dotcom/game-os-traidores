@@ -46,10 +46,10 @@ export class CinematicScene extends Phaser.Scene {
     this.playShot();
   }
 
-  /** Num plano falado, avança a fala; nos outros, pula o filme. */
+  /** Num plano falado, avança a fala; nos outros, passa ao próximo. Esc pula tudo. */
   private press(): void {
     const shot = this.shots[this.index];
-    if (!shot.advance) this.finish();
+    if (!shot.advance) this.next();
     else if (!shot.advance()) this.next();
   }
 
@@ -71,7 +71,7 @@ export class CinematicScene extends Phaser.Scene {
     this.add.rectangle(0, 0, VIEW.w, BAR, 0x000000).setOrigin(0).setDepth(100);
     if (!shot.advance) this.add.rectangle(0, VIEW.h - BAR, VIEW.w, BAR, 0x000000).setOrigin(0).setDepth(100);
     const caption = heading(this, VIEW.w / 2, VIEW.h - BAR / 2, shot.caption, 20, '#efe0c0').setOrigin(0.5).setDepth(101).setAlpha(0);
-    label(this, VIEW.w - 14, BAR / 2, shot.advance ? 'Esc: pular' : 'Espaço ou toque: pular', { size: 13, color: '#8d8090' }).setOrigin(1, 0.5).setDepth(101);
+    label(this, VIEW.w - 14, BAR / 2, shot.advance ? 'Esc: pular' : 'Espaço ou toque: avançar     Esc: pular', { size: 13, color: '#8d8090' }).setOrigin(1, 0.5).setDepth(101);
     this.tweens.add({ targets: caption, alpha: 1, duration: 700, delay: 250 });
     const veil = this.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x05020a, 1).setOrigin(0).setDepth(99);
     this.tweens.add({ targets: veil, fillAlpha: 0, duration: 420 });

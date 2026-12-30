@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { portraitKey } from '../assets/portraits';
 import { clueOrigin } from '../data/clues';
 import { g, nameOf } from '../data/npcs';
-import { bondLabel } from '../data/relations';
+import { bondLabel, tieLabel } from '../data/relations';
 import { roomShort } from '../data/rooms';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW } from '../design/constants';
@@ -10,14 +10,15 @@ import { audio } from '../systems/AudioSystem';
 import { RunState } from '../systems/RunState';
 import { button, heading, label, panel } from './kit';
 
-export type JournalTab = 'board' | 'clues' | 'diary';
+export type JournalTab = 'board' | 'clues' | 'people' | 'diary';
 
 const TABS: Array<{ id: JournalTab; text: string }> = [
   { id: 'board', text: '1  Quadro de álibis' },
   { id: 'clues', text: '2  Pistas e relatos' },
-  { id: 'diary', text: '3  Diário e votos' },
+  { id: 'people', text: '3  Laços e motivos' },
+  { id: 'diary', text: '4  Diário e votos' },
 ];
-const KEYS = ['ONE', 'TWO', 'THREE'];
+const KEYS = ['ONE', 'TWO', 'THREE', 'FOUR'];
 const X = 24;
 const Y = 24;
 const W = VIEW.w - 48;
@@ -90,6 +91,7 @@ export class Journal {
     });
     if (this.tab === 'board') this.renderBoard();
     if (this.tab === 'clues') this.renderClues();
+    if (this.tab === 'people') this.renderPeople();
     if (this.tab === 'diary') this.renderDiary();
     this.claimUI([this.root]);
   }
@@ -150,26 +152,51 @@ export class Journal {
           return;
         }
         const clashes = book.conflictsOf(npc.id).filter((c) => c.night === night);
-        if (clashes.length > 0) this.put(scene.add.rectangle(colX(i) - 6, y + 1, 137, rowH - 5, 0x6d1f24, 0.8).setOrigin(0).setStrokeStyle(1, 0xd8483c));
+        if (clashes.length > 0 && run.level.guidance) this.put(scene.add.rectangle(colX(i) - 6, y + 1, 137, rowH - 5, 0x6d1f24, 0.8).setOrigin(0).setStrokeStyle(1, 0xd8483c));
         const check = book.verifications.find((v) => v.npcId === npc.id && v.night === night);
         this.put(label(scene, colX(i), y + 2, `${roomShort(claim.room)}${check?.done ? (check.holds ? ' ✓' : ' ✗') : claim.revised ? ' *' : ''}`, {
           size: 15, fontStyle: 'bold', color: check?.done ? (check.holds ? UI.good : UI.danger) : UI.text,
         }));
-        const detail = clashes.length > 0
+        const detail = clashes.length > 0 && run.level.guidance
           ? `${claim.with.length > 0 ? `com ${claim.with.map(nameOf).join(', ')} ` : ''}≠ ${[...new Set(clashes.map((c) => nameOf(c.a === npc.id ? c.b : c.a)))].join(', ')}`
           : claim.with.length > 0 ? `com ${claim.with.map(nameOf).join(', ')}` : 'sem companhia';
-        this.put(label(scene, colX(i), y + 20, detail, { size: detail.length > 22 ? 11 : 13, color: clashes.length > 0 ? '#ffc3b8' : UI.dim }));
+        this.put(label(scene, colX(i), y + 20, detail, { size: detail.length > 22 ? 11 : 13, color: clashes.length > 0 && run.level.guidance ? '#ffc3b8' : UI.dim }));
       });
     });
 
     this.put(label(scene, X + 20, Y + H - 30,
-      'Vermelho: versões que não cabem juntas.   * mudou a história   ✓ confirmado no local   ✗ mentiu de novo',
+      `${run.level.guidance ? 'Vermelho: versões que não cabem juntas.' : 'Difícil: as contradições não são pintadas.'}   * mudou a história   ✓ confirmado no local   ✗ mentiu de novo`,
       { size: 13, color: UI.dim }));
   }
 
   private fate(id: string): string {
     if (this.run.nights.some((n) => n.victimId === id)) return 'Morreu à noite: Fiel';
     return this.run.npc(id)!.role === 'traitor' ? 'Eliminado: Traidor' : 'Eliminado: Fiel';
+  }
+
+  /** Quem é quem: o laço de cada um e o que Velhart lhe fez. Nada aqui prova culpa. */
+  private renderPeople(): void {
+    const { run, scene } = this;
+    const book = run.notebook;
+    run.roster.forEach((npc, i) => {
+      const y = Y + 84 + i * 47;
+      this.put(scene.add.rectangle(X + 12, y, W - 24, 44, i % 2 ? 0x1e1426 : 0x24182c).setOrigin(0));
+      this.put(scene.add.rectangle(X + 34, y + 22, 32, 38, 0x0c0712).setStrokeStyle(1, UI.brass, 0.7));
+      const face = this.put(scene.add.image(X + 34, y + 22, portraitKey(npc.id)).setScale(0.58));
+      if (!run.isAlive(npc.id)) face.setTint(0x55505c);
+      this.put(label(scene, X + 60, y + 11, npc.name, { size: 17, fontStyle: 'bold' }));
+      const mine = run.tie.npcId === npc.id;
+      const bond = book.bonds.includes(npc.id) ? bondLabel(run.relationOf(npc.id)!, npc.id) : '';
+      this.put(label(scene, X + 134, y + (mine && bond ? 3 : 12), [mine ? tieLabel(run.tie.kind, npc) : '', bond].filter(Boolean).join('\n') || 'Laço desconhecido', {
+        size: 14, color: mine ? UI.gold : bond ? UI.text : '#75687a', lineSpacing: -2,
+      }));
+      const known = book.motives.includes(npc.id);
+      const grudge = run.grudgeOf(npc.id);
+      this.put(label(scene, X + 312, y + (known ? 3 : 12), known ? `${grudge.title}. ${grudge.hint}` : 'Motivo desconhecido', {
+        size: known ? 13 : 14, color: known ? '#d9c7b4' : '#75687a', wrap: 424, lineSpacing: -2,
+      }));
+    });
+    this.put(label(scene, X + 20, Y + H - 30, 'Todos têm um motivo contra Velhart. Motivo sozinho não prova nada: some-o a uma contradição.', { size: 13, color: UI.dim }));
   }
 
   private renderClues(): void {

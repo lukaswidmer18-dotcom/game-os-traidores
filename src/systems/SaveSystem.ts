@@ -1,4 +1,5 @@
 import type { CampaignState } from './Campaign';
+import { Difficulty, LEVELS } from './rules';
 import { PlayerRole, RunState } from './RunState';
 
 /** Salva no início de cada dia. O navegador pode negar o armazenamento; o jogo segue sem ele. */
@@ -28,6 +29,15 @@ function write(key: string, value: string | null): void {
   } catch {
     // Sem armazenamento: só não haverá "Continuar"
   }
+}
+
+export function loadDifficulty(): Difficulty {
+  const saved = read('traidores.dificuldade') as Difficulty | null;
+  return saved && saved in LEVELS ? saved : 'normal';
+}
+
+export function saveDifficulty(difficulty: Difficulty): void {
+  write('traidores.dificuldade', difficulty);
 }
 
 /** Verdadeiro só na primeira vez que algo acontece neste navegador. */
@@ -69,7 +79,7 @@ export function loadCampaign(): CampaignState | null {
   if (campaign) return campaign;
   try {
     const data = JSON.parse(read(CAMPAIGN_KEY) ?? 'null');
-    campaign = data && Array.isArray(data.results) && Array.isArray(data.taken) ? data : null;
+    campaign = data && Array.isArray(data.results) && Array.isArray(data.culprits) ? data : null;
   } catch {
     campaign = null;
   }

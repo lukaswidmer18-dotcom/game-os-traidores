@@ -1,13 +1,13 @@
 import { g, joinNames, nameOf, NPCData } from '../data/npcs';
 import { ALIBI_LINES, NOTHING_SEEN, OPINION_LINES, SIGHTING_LINES } from '../data/dialogues';
-import { RIVAL_OPINION } from '../data/relations';
+import { HOSTILE_OPINION, isHostile, TIE_TALK } from '../data/relations';
 import { inRoom } from '../data/rooms';
 import type { Mood } from '../assets/portraits';
 import { TraitFact } from '../data/traits';
 import { Claim, reviseStory, secretById } from './CaseFile';
 import { RunState } from './RunState';
 
-export type QuestionId = 'alibi' | 'sighting' | 'opinion' | 'confront' | 'alliance';
+export type QuestionId = 'alibi' | 'sighting' | 'opinion' | 'confront' | 'alliance' | 'motive' | 'us';
 
 /** Confiança mínima para aceitar aliança. Vale igual para Fiéis e Traidores: a resposta não denuncia o papel. */
 export const ALLIANCE_TRUST = 60;
@@ -38,6 +38,8 @@ export function ask(run: RunState, npc: NPCData, question: QuestionId): Answer {
     case 'opinion': return askOpinion(run, npc);
     case 'confront': return confront(run, npc);
     case 'alliance': return proposeAlliance(run, npc);
+    case 'motive': return askMotive(run, npc);
+    case 'us': return talkAboutUs(run, npc);
   }
 }
 
@@ -84,12 +86,12 @@ function askOpinion(run: RunState, npc: NPCData): Answer {
   run.addSuspicion(targetId, 4);
   const line = run.rng.pick(OPINION_LINES);
   const relation = run.relationOf(npc.id);
-  if (relation?.bond === 'rivals' && run.bias(npc.id, targetId) > 1) {
+  if (relation && isHostile(relation.bond) && run.bias(npc.id, targetId) > 1) {
     run.notebook.learnBond(relation.a, relation.b);
     return {
       mood: 'angry',
-      text: RIVAL_OPINION.replace('{nome}', nameOf(targetId)).replace('{assunto}', relation.topic),
-      note: 'Há rixa entre os dois. Pode ser suspeita, pode ser rancor.',
+      text: HOSTILE_OPINION[relation.bond].replace('{nome}', nameOf(targetId)).replace('{assunto}', relation.topic),
+      note: 'Há história entre os dois. Pode ser suspeita, pode ser rancor.',
     };
   }
   return {
@@ -111,6 +113,24 @@ export function suspectOf(run: RunState, npc: NPCData): string {
   return run.rng.weighted(pool, (id) => (run.suspicionOf(id) + 12) * run.bias(npc.id, id));
 }
 
+/** Todos têm motivo. A resposta é a mesma para Fiéis e Traidores. */
+function askMotive(run: RunState, npc: NPCData): Answer {
+  if (run.isTaken(npc.id)) return hollowAnswer(npc);
+  if (isClosed(run, npc)) return closedAnswer(npc);
+  const grudge = run.grudgeOf(npc.id);
+  run.notebook.learnMotive(npc.id);
+  run.trustSystem.changeTrust(npc.id, 3);
+  return { mood: 'sad', text: `"${grudge.hint}"`, note: `Motivo no Livro: ${grudge.title}. Ter motivo não é ter culpa.` };
+}
+
+function talkAboutUs(run: RunState, npc: NPCData): Answer {
+  if (run.tie.npcId !== npc.id) return { text: `${npc.name} não entende a pergunta.`, free: true };
+  if (run.isTaken(npc.id)) return hollowAnswer(npc);
+  const lines = TIE_TALK[run.tie.kind];
+  run.trustSystem.changeTrust(npc.id, 14);
+  return { mood: 'sad', text: lines[(run.day - 1) % lines.length], note: 'Confia um pouco mais em você. O passado não diz quem mente hoje.' };
+}
+
 function confront(run: RunState, npc: NPCData): Answer {
   const conflict = run.notebook.confrontable(npc.id);
   if (!conflict) {
@@ -124,7 +144,7 @@ function confront(run: RunState, npc: NPCData): Answer {
   const lying = !claim.revised && record.truth[npc.id] !== claim.room;
   run.trustSystem.changeTrust(npc.id, -6);
 
-  const holdsFirm = !lying || (npc.role === 'traitor' && run.rng.chance(0.35));
+  const holdsFirm = !lying || (npc.role === 'traitor' && run.rng.chance(run.level.nerve));
   if (holdsFirm) {
     if (npc.role === 'traitor') run.changeThreat(12);
     return {

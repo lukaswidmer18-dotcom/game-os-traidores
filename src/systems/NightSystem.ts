@@ -26,7 +26,7 @@ function chooseVictim(run: RunState): NPCData {
   }
   return run.rng.weighted(
     run.getAliveFaithfulNPCs(),
-    (n) => 1 + (dangerous.has(n.id) ? 1.2 : 0) + (run.allies.has(n.id) ? 1.2 : 0) + (100 - run.suspicionOf(n.id)) / 80,
+    (n) => 1 + (dangerous.has(n.id) ? 1.2 : 0) + (run.allies.has(n.id) ? 1.2 : 0) + (run.tie.npcId === n.id ? 0.6 : 0) + (100 - run.suspicionOf(n.id)) / 80,
   );
 }
 
@@ -34,7 +34,7 @@ function chooseVictim(run: RunState): NPCData {
 export function nightRisk(run: RunState, kind: NightAction['kind']): number {
   if (kind === 'lock' || kind === 'kill' || run.day === 1) return 0;
   const light = kind === 'watch' && run.rules.boons.includes('candle') ? 0.5 : 1;
-  return Math.min(0.4, (run.playerThreat / 100) * (kind === 'watch' ? 0.6 : 0.45)) * light;
+  return Math.min(0.4, (run.playerThreat / 100) * (kind === 'watch' ? 0.6 : 0.45)) * light * run.level.risk;
 }
 
 export function resolveNight(run: RunState, action: NightAction): NightResult {

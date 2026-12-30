@@ -5,13 +5,14 @@ import { ALLIANCE_TRUST, ask, verifyStory } from '../src/systems/InterrogationSy
 import { computeVotes } from '../src/systems/VoteSystem';
 import { nightRisk, resolveNight } from '../src/systems/NightSystem';
 import { RunState } from '../src/systems/RunState';
+import { MEMORIES } from '../src/cinematics/memories';
 import { MOTIVES } from '../src/data/motives';
 import { nameOf } from '../src/data/npcs';
 import { confessionOf } from '../src/systems/confession';
 import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS } from '../src/data/world';
 import { NavGrid } from '../src/world/nav';
-import { CHAPTERS } from '../src/data/campaign';
-import { chooseEnding, finishChapter, FINALE, newCampaign, rescue, startChapter, takeBoon } from '../src/systems/Campaign';
+import { CHAPTERS, ENDINGS } from '../src/data/campaign';
+import { aftermathPages, chooseEnding, finishChapter, FINALE, newCampaign, rescue, startChapter, storyOf, takeBoon } from '../src/systems/Campaign';
 import { chapterRate, play, winRate } from './bots';
 
 const SEEDS = Array.from({ length: 400 }, (_, i) => i + 1);
@@ -122,8 +123,9 @@ describe('conselho e noite', () => {
 });
 
 describe('confissões', () => {
-  it('todo hóspede tem motivo', () => {
+  it('todo hóspede tem dois motivos, com pintura própria', () => {
     const run = new RunState('investigator', { seed: 1 });
+    for (const m of Object.values(MOTIVES)) for (const gr of m.grudges) expect(MEMORIES[gr.art]).toBeTypeOf('function');
     expect(Object.keys(MOTIVES).sort()).toEqual(run.roster.map((n) => n.id).sort());
   });
 
@@ -210,16 +212,114 @@ describe('a mansão é percorrível', () => {
 });
 
 describe('laços entre hóspedes', () => {
-  it('ligam seis pessoas diferentes e não dependem do papel', () => {
+  it('ligam os oito em quatro pares e não dependem do papel', () => {
     let withTraitor = 0;
     for (const run of cases()) {
       const people = run.relations.flatMap((r) => [r.a, r.b]);
-      expect(new Set(people).size).toBe(6);
+      expect(new Set(people).size).toBe(8);
+      expect(run.relations.filter((r) => ['lovers', 'married', 'divorced'].includes(r.bond))).toHaveLength(2);
       withTraitor += people.filter((id) => run.npc(id)!.role === 'traitor').length;
     }
-    // 2 Traidores x 6/8 de chance de estar num laço = 1,5 por caso
-    expect(withTraitor / SEEDS.length).toBeGreaterThan(1.35);
-    expect(withTraitor / SEEDS.length).toBeLessThan(1.65);
+    // Todos têm um laço, então os 2 Traidores também: o laço não distingue ninguém
+    expect(withTraitor / SEEDS.length).toBe(2);
+  });
+});
+
+describe('motivos e passado do jogador', () => {
+  it('Fiéis e Traidores respondem ao motivo com o mesmo texto', () => {
+    const said: Record<string, Set<string>> = { faithful: new Set(), traitor: new Set() };
+    for (const run of cases()) {
+      const npc = run.npc('otto')!;
+      said[npc.role].add(ask(run, npc, 'motive').text);
+    }
+    expect(said.faithful).toEqual(said.traitor);
+    expect(said.faithful.size).toBe(2);
+  });
+
+  it('quem tem história com o jogador é Traidor tanto quanto qualquer outro', () => {
+    const guilty = cases().filter((run) => run.npc(run.tie.npcId)!.role === 'traitor').length / SEEDS.length;
+    expect(guilty).toBeGreaterThan(0.19);
+    expect(guilty).toBeLessThan(0.31);
+  });
+});
+
+describe('dificuldade', () => {
+  it('não muda o mistério, só a margem de erro', () => {
+    for (const seed of SEEDS.slice(0, 50)) {
+      const [easy, hard] = (['easy', 'hard'] as const).map((difficulty) => new RunState('investigator', { seed, rules: { difficulty } }));
+      expect(easy.nights).toEqual(hard.nights);
+      expect(easy.roster).toEqual(hard.roster);
+      expect(easy.actionsPerDay - hard.actionsPerDay).toBe(2);
+    }
+  });
+
+  it('fácil é mais fácil e difícil é mais difícil, sem ser impossível', () => {
+    const [easy, normal, hard] = (['easy', 'normal', 'hard'] as const).map((d) => winRate('detective', 'investigator', 1500, d));
+    expect(easy).toBeGreaterThan(normal + 0.04);
+    expect(normal).toBeGreaterThan(hard + 0.04);
+    expect(hard).toBeGreaterThan(0.4);
+  });
+});
+
+describe('a história da campanha acompanha o jogo', () => {
+  const ALL = SEEDS.slice(0, 60);
+
+  it('o número de Traidores do texto é o do caso', () => {
+    for (let chapter = 0; chapter < CHAPTERS.length; chapter++) {
+      const run = startChapter({ ...newCampaign('davi'), chapter }, 9 + chapter);
+      if (run.isPlayerTraitor()) continue;
+      const { opening, changes } = CHAPTERS[chapter];
+      const text = [opening, ...changes].join(' ').toLowerCase();
+      const count = run.getAliveTraitorNPCs().length;
+      expect(/um dos oito hóspedes é o traidor/.test(text)).toBe(count === 1);
+      expect(/dois( dos)? traidores|agora são dois/.test(text)).toBe(count === 2);
+    }
+  });
+
+  it('laços, motivos e ex são os mesmos do primeiro ao último capítulo', () => {
+    let state = newCampaign('cassia');
+    const first = startChapter(state, 1);
+    for (let i = 0; i < CHAPTERS.length; i++) {
+      const run = startChapter(state, 50 + i);
+      expect(run.relations).toEqual(first.relations);
+      expect(run.tie).toEqual({ npcId: 'cassia', kind: 'ex' });
+      for (const n of run.roster) expect(run.grudgeOf(n.id)).toEqual(first.grudgeOf(n.id));
+      state = { ...finishChapter(state, run, i % 2 === 0), offer: null };
+    }
+  });
+
+  it('o que se descobre atravessa a meia-noite, e o ex nunca é tomado', () => {
+    for (const seed of ALL) {
+      let state = newCampaign('otto');
+      const run = startChapter(state, seed);
+      run.notebook.learnBond(run.relations[0].a, run.relations[0].b);
+      ask(run, run.npc('rosa')!, 'motive');
+      state = finishChapter(state, run, false);
+      for (let i = 1; i < FINALE; i++) {
+        const next = startChapter(state, seed * 100 + i);
+        expect(next.notebook.bonds).toContain(run.relations[0].a);
+        expect(next.notebook.motives).toContain('rosa');
+        state = finishChapter(state, next, false);
+      }
+      expect(state.taken).not.toContain('otto');
+    }
+  });
+
+  it('nenhuma página fica com buraco, seja quem for o ex, o culpado ou o tomado', () => {
+    for (const seed of ALL) {
+      for (const ex of ['helena', 'bento', 'tulio', 'rosa']) {
+        let state = newCampaign(ex);
+        for (let i = 0; i < CHAPTERS.length; i++) {
+          const intro = CHAPTERS[i].intro(storyOf(state));
+          const run = startChapter(state, seed * 31 + i);
+          const { won } = play(seed + i, 'detective', run.playerRole, run);
+          state = finishChapter(state, run, won);
+          for (const page of [...intro, ...aftermathPages(state)]) expect(page.text).not.toMatch(/undefined|\{|\}|^ | {2}/);
+          state = { ...state, offer: null, aftermath: null };
+        }
+        for (const e of Object.values(ENDINGS)) for (const page of e.pages(storyOf(state))) expect(page.text).not.toMatch(/undefined|\{|\}/);
+      }
+    }
   });
 });
 

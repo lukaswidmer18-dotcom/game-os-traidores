@@ -78,8 +78,8 @@ export class NightScene extends Phaser.Scene {
       { kind: 'lock' as const, title: 'Trancar a porta', text: 'Ninguém entra. Você também não vê nada.', act: () => this.resolve({ kind: 'lock' }) },
       { kind: 'watch' as const, title: 'Vigiar o corredor', text: 'Boa chance de ver dois traços de quem agir esta noite.', act: () => this.resolve({ kind: 'watch' }) },
       {
-        kind: 'guard' as const, title: 'Proteger alguém', text: 'Se os Traidores vierem atrás dessa pessoa, ela sobrevive e você vê quem foi.',
-        act: () => this.pickPerson('Diante de qual porta você passa a noite?', 'Eles preferem quem os desmente e quem anda com você.', (npc) => this.resolve({ kind: 'guard', targetId: npc.id })),
+        kind: 'guard' as const, title: 'Proteger alguém', text: 'Se vierem atrás dessa pessoa, ela sobrevive e você vê dois traços de quem foi.',
+        act: () => this.pickPerson('Diante de qual porta você passa a noite?', 'O alvo costuma ser quem desmente uma mentira ou quem anda com você.', (npc) => this.resolve({ kind: 'guard', targetId: npc.id })),
       },
     ];
     options.forEach((option, i) => {
@@ -155,7 +155,7 @@ export class NightScene extends Phaser.Scene {
     const outcome = this.run.outcome();
     const traitor = this.run.isPlayerTraitor();
     if (outcome) {
-      end(outcome === 'victory', traitor ? 'Ao amanhecer, não restavam Fiéis para reagir. A mansão é sua.' : 'Os Traidores já são tantos quanto os Fiéis. A mansão caiu.');
+      end(outcome === 'victory', traitor ? 'Ao amanhecer, não restavam Fiéis para reagir. A mansão é sua.' : this.run.downfall());
       return;
     }
     if (this.run.day >= MAX_DAYS) {

@@ -4,14 +4,14 @@ import { ensurePortraits, portraitKey } from '../assets/portraits';
 import { narration } from '../cinematics/narration';
 import { arrival, dinner, safe } from '../cinematics/shots';
 import { CAMPAIGN_TITLE, CHAPTERS, ENDING_CHOICES, ENDINGS } from '../data/campaign';
-import { joinNames, nameOf, NPC_DATA } from '../data/npcs';
+import { g, joinNames, nameOf, NPC_DATA } from '../data/npcs';
 import { UI, VIEW } from '../design/constants';
 import { fadeOutTo, spawnDust } from '../design/effects';
 import { audio } from '../systems/AudioSystem';
-import { CampaignState, chooseEnding, FINALE, newCampaign, rescue, retryFinale, startChapter, takeBoon } from '../systems/Campaign';
-import { Boon, BOONS } from '../systems/rules';
+import { aftermathPages, CampaignState, chapterActions, chooseEnding, FINALE, newCampaign, rescue, retryFinale, startChapter, storyOf, takeBoon, withActions } from '../systems/Campaign';
+import { Boon, BOONS, DIFFICULTIES, LEVELS } from '../systems/rules';
 import { resumeRun } from '../systems/RunState';
-import { loadCampaign, loadRun, saveCampaign } from '../systems/SaveSystem';
+import { clearSavedRun, loadCampaign, loadDifficulty, loadRun, saveCampaign } from '../systems/SaveSystem';
 import { button, heading, label, panel, useLogicalView, vignette } from '../ui/kit';
 import { LivePortrait } from '../ui/LivePortrait';
 import { playFilm } from './CinematicScene';
@@ -24,6 +24,8 @@ export class CampaignScene extends Phaser.Scene {
   private state!: CampaignState;
   private page!: Phaser.GameObjects.Container;
   private leaving = false;
+  /** Retrato escolhido no prólogo, ainda não confirmado. */
+  private partner: string | null = null;
 
   constructor() {
     super({ key: 'CampaignScene' });
@@ -31,7 +33,8 @@ export class CampaignScene extends Phaser.Scene {
 
   create(): void {
     this.leaving = false;
-    this.state = loadCampaign() ?? newCampaign();
+    this.partner = null;
+    this.state = loadCampaign() ?? newCampaign(null, loadDifficulty());
     ensurePortraits(this);
     ensureCharacterArt(this);
     useLogicalView(this.cameras.main);
@@ -42,9 +45,8 @@ export class CampaignScene extends Phaser.Scene {
 
     const { aftermath, results } = this.state;
     if (aftermath) {
-      const chapter = CHAPTERS[results.length - 1];
       this.draw();
-      this.time.delayedCall(400, () => playFilm(this, [narration(aftermath === 'won' ? chapter.won : chapter.lost)], () => {
+      this.time.delayedCall(400, () => playFilm(this, [narration(aftermathPages(this.state))], () => {
         this.commit({ ...this.state, aftermath: null });
         if (results.length === CHAPTERS.length && aftermath === 'lost') this.finish('ninth');
       }));
@@ -87,10 +89,39 @@ export class CampaignScene extends Phaser.Scene {
     this.drawDial();
     this.drawProgress();
     this.put(panel(this, SIDE.x, SIDE.y, SIDE.w, SIDE.h, 0.96));
-    if (this.state.ending) this.drawEnding();
+    if (!this.state.exId) this.drawPrologue();
+    else if (this.state.ending) this.drawEnding();
     else if (this.state.offer) this.drawOffer();
     else if (this.state.results.length === CHAPTERS.length) this.drawLastChoice();
     else this.drawChapter();
+    if (!this.state.ending && this.state.results.length < CHAPTERS.length) this.drawDifficulty();
+  }
+
+  /** Vale a partir do próximo capítulo começado; uma noite em curso mantém a sua. */
+  private drawDifficulty(): void {
+    const { difficulty } = this.state;
+    const next = DIFFICULTIES[(DIFFICULTIES.indexOf(difficulty) + 1) % DIFFICULTIES.length];
+    this.put(button(this, SIDE.x + 86, 526, 172, 30, `Dificuldade: ${LEVELS[difficulty].name}`, () => this.commit({ ...this.state, difficulty: next }), { size: 15 }).root);
+    this.put(label(this, SIDE.x + 182, 526, LEVELS[difficulty].text, { size: 12, color: UI.dim, wrap: 134, lineSpacing: -3 }).setOrigin(0, 0.5));
+  }
+
+  // --- Antes de tudo: quem já foi casado com o jogador ---
+
+  private drawPrologue(): void {
+    const x = SIDE.x + 20;
+    const chosen = NPC_DATA.find((n) => n.id === this.partner);
+    this.put(heading(this, x, SIDE.y + 20, 'Antes da carta', 29));
+    this.put(label(this, x, SIDE.y + 66, 'Seis capítulos, uma noite que se repete. Uma destas oito pessoas já foi casada com você.', { size: 17, color: '#d9c7b4', wrap: SIDE.w - 40 }));
+    this.put(label(this, x, SIDE.y + 142, 'Quem é essa pessoa? Toque num retrato.', { size: 17, fontStyle: 'bold', color: UI.gold, wrap: SIDE.w - 40 }));
+    if (chosen) {
+      this.put(heading(this, x, SIDE.y + 204, chosen.name, 34));
+      this.put(label(this, x, SIDE.y + 250, `${g(chosen, 'Seu ex-marido', 'Sua ex-mulher')}. ${chosen.personality}`, { size: 16, wrap: SIDE.w - 40 }));
+    }
+    const start = button(this, SIDE.x + SIDE.w / 2, SIDE.y + SIDE.h - 36, 250, 42, 'Começar a história', () => {
+      this.commit({ ...this.state, exId: this.partner });
+    }, { size: 19, tone: 'gold' });
+    start.setEnabled(chosen !== undefined);
+    this.put(start.root);
   }
 
   /** O relógio com os oito em volta. Quem a casa tomou fica sem cor. */
@@ -118,10 +149,18 @@ export class CampaignScene extends Phaser.Scene {
       const px = x + Math.sin(a) * ring;
       const py = y - Math.cos(a) * ring * 0.98;
       const taken = this.state.taken.includes(npc.id) && this.state.ending !== 'host';
-      this.put(this.add.rectangle(px, py, 56, 68, 0x0c0712).setStrokeStyle(2, taken ? 0x5d4a58 : UI.brass));
+      const mine = npc.id === (this.state.exId ?? this.partner);
+      const frame = this.put(this.add.rectangle(px, py, 56, 68, 0x0c0712).setStrokeStyle(mine ? 3 : 2, taken ? 0x5d4a58 : mine ? 0xf0cd84 : UI.brass));
+      if (!this.state.exId) {
+        frame.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+          this.partner = npc.id;
+          audio.click();
+          this.draw();
+        });
+      }
       if (taken) this.put(this.add.image(px, py, portraitKey(npc.id, 'neutral', 'blink')).setScale(1.1).setTint(0x6a7088));
       else this.put(new LivePortrait(this, px, py, npc.id, 2.2));
-      this.put(label(this, px, py + 36, npc.name, { size: 13, color: taken ? '#8a8098' : UI.text, stroke: '#0a0510', strokeThickness: 3 }).setOrigin(0.5, 0));
+      this.put(label(this, px, py + 36, mine ? `${npc.name}, ${g(npc, 'seu ex', 'sua ex')}` : npc.name, { size: 13, color: taken ? '#8a8098' : mine ? UI.gold : UI.text, stroke: '#0a0510', strokeThickness: 3 }).setOrigin(0.5, 0));
     });
   }
 
@@ -138,8 +177,9 @@ export class CampaignScene extends Phaser.Scene {
   }
 
   private boonsLine(y: number): void {
-    const { boons, taken } = this.state;
+    const { boons, taken, knownMotives } = this.state;
     const lines = [
+      ...(knownMotives.length > 0 && this.state.chapter < 4 ? [`Motivos que você já sabe: ${knownMotives.length} de 8.`] : []),
       ...(boons.length > 0 ? [`Lembranças: ${boons.map((b) => BOONS[b].title.toLowerCase()).join(', ')}.`] : []),
       ...(taken.length > 0 ? [`A casa ficou com ${joinNames(taken)}.`] : []),
     ];
@@ -158,7 +198,7 @@ export class CampaignScene extends Phaser.Scene {
     }));
     y += 28;
     for (const change of chapter.changes) {
-      const text = this.put(label(this, x + 14, y, change, { size: 16, wrap: SIDE.w - 56, lineSpacing: 0 }));
+      const text = this.put(label(this, x + 14, y, withActions(change, chapterActions(this.state)), { size: 16, wrap: SIDE.w - 56, lineSpacing: 0 }));
       this.put(this.add.rectangle(x + 3, y + 10, 5, 5, UI.brass).setAngle(45));
       y += text.height + 6;
     }
@@ -182,8 +222,12 @@ export class CampaignScene extends Phaser.Scene {
     if (this.leaving) return;
     this.leaving = true;
     resumeRun(startChapter(this.state));
-    // O primeiro capítulo mostra também a chegada; pular o filme vai direto à casa
-    const film = [narration(CHAPTERS[this.state.chapter].intro), ...(this.state.chapter === 0 ? [arrival, dinner, safe] : [])];
+    const pages = CHAPTERS[this.state.chapter].intro(storyOf(this.state));
+    // O primeiro capítulo segue a ordem dos fatos: carta, estrada, saguão, jantar, crime
+    const film = this.state.chapter > 0 ? [narration(pages)] : [
+      narration(pages.slice(0, 2)), arrival, narration(pages.slice(2)),
+      { ...dinner, caption: 'Oito hóspedes à mesa. Um deles já sabia como a noite terminaria.' }, safe,
+    ];
     playFilm(this, film, () => fadeOutTo(this, 'GameScene'));
   }
 
@@ -247,8 +291,7 @@ export class CampaignScene extends Phaser.Scene {
   }
 
   private finish(ending: 'truth' | 'host' | 'ninth'): void {
-    const { taken } = this.state;
-    playFilm(this, [narration(ENDINGS[ending].pages(taken))], () => {
+    playFilm(this, [narration(ENDINGS[ending].pages(storyOf(this.state)))], () => {
       audio.startAmbient(ending === 'truth' ? 'dawn' : ending === 'host' ? 'clock' : 'ruin');
       audio.stinger(ending === 'truth' ? 'victory' : ending === 'host' ? 'discovery' : 'defeat');
       this.commit(ending === 'ninth' ? { ...this.state, ending } : chooseEnding(this.state, ending));
@@ -269,6 +312,10 @@ export class CampaignScene extends Phaser.Scene {
     this.put(label(this, x, SIDE.y + 112, lines.join('\n\n'), { size: 17, wrap: SIDE.w - 44, align: 'center' }).setOrigin(0.5, 0));
     if (free && ending === 'truth') NPC_DATA.forEach((npc, i) => this.put(label(this, x - 96 + (i % 4) * 64, SIDE.y + 258 + Math.floor(i / 4) * 20, npc.name, { size: 14, color: UI.good }).setOrigin(0.5, 0)));
     this.put(button(this, x, SIDE.y + SIDE.h - 82, 250, 38, 'Refazer a última noite', () => this.commit(retryFinale(this.state)), { size: 16 }).root);
-    this.put(button(this, x, SIDE.y + SIDE.h - 36, 250, 38, 'Recomeçar a campanha', () => this.commit(newCampaign()), { size: 16 }).root);
+    this.put(button(this, x, SIDE.y + SIDE.h - 36, 250, 38, 'Recomeçar a campanha', () => {
+      clearSavedRun();
+      this.partner = null;
+      this.commit(newCampaign(null, this.state.difficulty));
+    }, { size: 16 }).root);
   }
 }

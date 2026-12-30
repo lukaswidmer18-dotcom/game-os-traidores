@@ -16,7 +16,7 @@ export function nightFilm(saved: boolean): Shot[] {
 
 /** Traidor descoberto confessa antes de sair; inocente só sai. */
 export function exileFilm(run: RunState, npc: NPCData): Shot[] {
-  const speech = npc.role === 'traitor' ? [confession(npc.id, confessionOf(run, npc.id, false))] : [];
+  const speech = npc.role === 'traitor' ? [confession(npc.id, run.grudgeOf(npc.id).art, confessionOf(run, npc.id, false))] : [];
   return [...speech, exile(npc.id, npc.role === 'traitor'
     ? `${npc.name} saiu sem olhar para trás.`
     : `${npc.name} jurou inocência até a porta se fechar.`)];
@@ -27,7 +27,7 @@ export function endingFilm(run: RunState, playerWon: boolean): Shot[] {
   const playerTraitor = run.isPlayerTraitor();
   const survivors = run.aliveNPCs.map((n) => n.id);
   const winner = playerTraitor || playerWon ? undefined : run.getAliveTraitorNPCs()[0];
-  const speech = winner ? [confession(winner.id, confessionOf(run, winner.id, true))] : [];
+  const speech = winner ? [confession(winner.id, run.grudgeOf(winner.id).art, confessionOf(run, winner.id, true))] : [];
   const faithfulWon = playerWon !== playerTraitor;
   if (faithfulWon) {
     return [dawn(survivors, playerTraitor ? 'A tempestade passou. Eles partiram sem você.' : 'A tempestade passou. Quem restou caminhou até o sol.')];

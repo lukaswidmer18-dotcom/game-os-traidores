@@ -405,7 +405,8 @@ export class CouncilScene extends Phaser.Scene {
     }
     const left = this.run.getAliveTraitorNPCs().length;
     if (!traitor) return `A mesa condenou ${g(npc, 'um inocente', 'uma inocente')}. Alguém nesta sala está sorrindo por dentro.`;
-    return left > 0 ? 'Resta mais um. Reveja os votos no Livro: quem tentou proteger esta pessoa?' : 'Os dois Traidores caíram.';
+    if (left > 0) return 'Resta mais um. Reveja os votos no Livro: quem tentou proteger esta pessoa?';
+    return this.run.rules.traitors === 1 ? 'Era o único. A mesa respira.' : 'Os dois Traidores caíram.';
   }
 
   private leave(): void {
@@ -417,7 +418,7 @@ export class CouncilScene extends Phaser.Scene {
     const won = outcome === 'victory';
     const reason = this.run.isPlayerTraitor()
       ? 'Os Fiéis perderam a maioria. A mansão agora é sua.'
-      : won ? 'Os dois Traidores foram desmascarados à mesa do Conselho.' : 'Os Traidores já são tantos quanto os Fiéis. A mansão caiu.';
+      : won ? (this.run.rules.traitors === 1 ? 'O único mentiroso com sangue nas mãos foi desmascarado no Conselho.' : 'Os dois Traidores foram desmascarados à mesa do Conselho.') : this.run.downfall();
     playFilm(this, endingFilm(this.run, won), () => fadeOutTo(this, 'GameOverScene', { won, reason }));
   }
 }

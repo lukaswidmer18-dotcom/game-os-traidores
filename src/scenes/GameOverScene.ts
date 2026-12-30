@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { ensurePortraits } from '../assets/portraits';
-import { MOTIVES } from '../data/motives';
-import { joinNames, nameOf } from '../data/npcs';
+import { g, joinNames, nameOf } from '../data/npcs';
 import { inRoom } from '../data/rooms';
 import { UI, VIEW } from '../design/constants';
 import { defeatDrizzle, fadeOutTo, spawnDust, victoryRain } from '../design/effects';
@@ -10,7 +9,7 @@ import { claimText } from '../systems/InterrogationSystem';
 import { getRun, RunState, startNewRun } from '../systems/RunState';
 import { CHAPTERS } from '../data/campaign';
 import { finishChapter, newCampaign } from '../systems/Campaign';
-import { clearSavedRun, loadCampaign, loadCareer, recordResult, saveCampaign } from '../systems/SaveSystem';
+import { clearSavedRun, loadCampaign, loadCareer, loadDifficulty, recordResult, saveCampaign } from '../systems/SaveSystem';
 import { LivePortrait } from '../ui/LivePortrait';
 import { button, heading, label, panel, useLogicalView, vignette } from '../ui/kit';
 
@@ -28,7 +27,7 @@ export function shareText(run: RunState, won: boolean): string {
     .map((c) => (run.npc(c.eliminatedId)?.role === 'traitor' ? '🟥' : '⬜')).join('');
   return [
     `Entre Fiéis e Traidores, ${run.daily ? 'Caso do Dia' : 'Caso'} nº ${run.seed}`,
-    `${run.isPlayerTraitor() ? '🗡️ Traidor' : '🔍 Investigador'}: ${won ? 'venceu' : 'perdeu'} no dia ${run.day}, nota ${gradeRun(run, won)}`,
+    `${run.isPlayerTraitor() ? '🗡️ Traidor' : '🔍 Investigador'}: ${won ? 'venceu' : 'perdeu'} no dia ${run.day}, nota ${gradeRun(run, won)}${run.rules.difficulty === 'normal' ? '' : `, ${run.level.name}`}`,
     ...(votes ? [`Conselhos: ${votes}`] : []),
   ].join('\n');
 }
@@ -71,8 +70,8 @@ export class GameOverScene extends Phaser.Scene {
     this.drawCulprits(run);
     this.drawReconstruction(run);
 
-    label(this, 34, 494, `${run.chapter !== null ? `Capítulo ${run.chapter + 1}` : `${run.daily ? 'Caso do Dia' : 'Caso'} nº ${run.seed}`}`, { size: 16, color: UI.gold, fontStyle: 'bold' });
-    label(this, 34, 514, run.chapter !== null ? CHAPTERS[run.chapter].title : `${career.won} de ${career.played} vencidas, sequência de ${career.streak}`, { size: 14, color: UI.dim });
+    label(this, 34, 494, `${run.chapter !== null ? `Capítulo ${run.chapter + 1}` : `${run.daily ? 'Caso do Dia' : 'Caso'} nº ${run.seed}, ${run.level.name.toLowerCase()}`}`, { size: 16, color: UI.gold, fontStyle: 'bold' });
+    label(this, 34, 514, run.chapter !== null ? `${CHAPTERS[run.chapter].title}, ${run.level.name.toLowerCase()}` : `${career.won} de ${career.played} vencidas, sequência de ${career.streak}`, { size: 14, color: UI.dim });
     const share = button(this, 372, 512, 190, 40, 'Copiar resultado', () => {
       const copied = () => (share.root.list[1] as Phaser.GameObjects.Text).setText('Copiado');
       navigator.clipboard?.writeText(shareText(run, this.won)).then(copied, () => {});
@@ -83,7 +82,7 @@ export class GameOverScene extends Phaser.Scene {
         fadeOutTo(this, 'CampaignScene');
         return;
       }
-      startNewRun(run.playerRole);
+      startNewRun(run.playerRole, { rules: { difficulty: loadDifficulty() } });
       fadeOutTo(this, 'GameScene');
     };
     button(this, 696, 512, 160, 40, run.chapter === null ? 'Novo caso' : 'A história segue', again, { size: run.chapter === null ? 18 : 16, tone: 'gold' });
@@ -92,15 +91,16 @@ export class GameOverScene extends Phaser.Scene {
 
   private drawCulprits(run: RunState): void {
     panel(this, 24, 112, 204, 364);
-    heading(this, 126, 122, 'Os Traidores', 22).setOrigin(0.5, 0);
     const traitors = run.roster.filter((n) => n.role === 'traitor');
+    const alone = traitors.length === 1 && !run.isPlayerTraitor();
+    heading(this, 126, 122, alone ? g(traitors[0], 'O Traidor', 'A Traidora') : 'Os Traidores', 22).setOrigin(0.5, 0);
     traitors.forEach((npc, i) => {
       const y = 202 + i * 138;
       this.add.rectangle(126, y, 74, 92, 0x0c0712).setStrokeStyle(2, 0xd8483c);
       const face = new LivePortrait(this, 126, y, npc.id, 3).setMood(this.won === run.isPlayerTraitor() ? 'smile' : 'angry');
       if (!run.isAlive(npc.id)) face.setTint(0x8a7480);
       label(this, 126, y + 48, `${npc.name}${run.isAlive(npc.id) ? '' : ' ✝'}`, { size: 17, fontStyle: 'bold' }).setOrigin(0.5, 0);
-      label(this, 126, y + 66, MOTIVES[npc.id].title, { size: 13, color: UI.gold }).setOrigin(0.5, 0);
+      label(this, 126, y + 66, run.grudgeOf(npc.id).title, { size: 13, color: UI.gold }).setOrigin(0.5, 0);
     });
     if (run.isPlayerTraitor()) label(this, 126, 346, 'e você.', { size: 20, color: UI.danger }).setOrigin(0.5, 0);
     else label(this, 126, 444, `Segredo inocente: ${joinNames(run.keepers.map((k) => k.npcId))}`, { size: 14, color: UI.dim, align: 'center' }).setOrigin(0.5, 0);
@@ -121,10 +121,10 @@ export class GameOverScene extends Phaser.Scene {
       const detail = !lie
         ? 'Você agiu sem deixar versão registrada.'
         : `Disse que estava ${claimText(lie)}. ` +
-          (witnesses.length > 0 ? `${witnesses.map((w) => nameOf(w.npcId)).join(' e ')} podia desmentir.`.replace(/^(.* e .*) podia/, '$1 podiam') : 'Ninguém podia desmentir com certeza.');
+          (witnesses.length > 0 ? `${joinNames(witnesses.map((w) => w.npcId))} ${witnesses.length > 1 ? 'podiam' : 'podia'} desmentir.` : 'Ninguém podia desmentir com certeza.');
       const text = label(this, 260, y + 20, detail, { size: 15, wrap: 496, lineSpacing: 0 });
       y += 32 + text.height;
     }
-    label(this, 260, 452, `${run.stats.actions} ações, ${run.stats.contradictions} contradições encontradas, ${run.stats.saved} vidas salvas`, { size: 14, color: UI.dim });
+    label(this, 260, 452, `Ações: ${run.stats.actions}    Contradições encontradas: ${run.stats.contradictions}    Vidas salvas: ${run.stats.saved}`, { size: 14, color: UI.dim });
   }
 }

@@ -12,7 +12,8 @@ import { openingFilm } from '../cinematics/films';
 import { PlayerRole, resumeRun, RunOptions, startNewRun } from '../systems/RunState';
 import { CAMPAIGN_TITLE, CHAPTERS } from '../data/campaign';
 import { SoundPanel } from '../ui/SoundPanel';
-import { loadCampaign, loadCareer, loadRun } from '../systems/SaveSystem';
+import { DIFFICULTIES, Difficulty, LEVELS } from '../systems/rules';
+import { loadCampaign, loadCareer, loadDifficulty, loadRun, saveDifficulty } from '../systems/SaveSystem';
 import { LivePortrait } from '../ui/LivePortrait';
 import { button, heading, label, panel, useLogicalView, vignette } from '../ui/kit';
 
@@ -25,6 +26,7 @@ const ROLES: Array<{ role: PlayerRole; title: string; text: string }> = [
 export class BootScene extends Phaser.Scene {
   private role: PlayerRole = 'investigator';
   private leaving = false;
+  private difficulty: Difficulty = 'normal';
 
   constructor() {
     super({ key: 'BootScene' });
@@ -32,6 +34,7 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     this.leaving = false;
+    this.difficulty = loadDifficulty();
     ensureRuntimeTextures(this);
     ensurePortraits(this);
     ensureCharacterArt(this);
@@ -136,7 +139,7 @@ export class BootScene extends Phaser.Scene {
       start();
       film ? playFilm(this, openingFilm(), () => fadeOutTo(this, 'GameScene')) : fadeOutTo(this, 'GameScene');
     };
-    const begin = (options?: RunOptions) => go(() => startNewRun(this.role, options), true);
+    const begin = (options?: RunOptions) => go(() => startNewRun(this.role, { rules: { difficulty: options?.daily ? 'normal' : this.difficulty }, ...options }), true);
     const requested = Number(new URLSearchParams(window.location.search).get('caso')) || undefined;
 
     const last = loadRun();
@@ -147,12 +150,23 @@ export class BootScene extends Phaser.Scene {
     if (saved) button(this, 630, 426, 180, 46, `Continuar, dia ${saved.day}`, () => go(() => resumeRun(saved)), { size: 18 });
 
     const story = loadCampaign();
-    const status = !story || (story.results.length === 0 && !last) ? 'nova história em seis noites' : story.ending ? 'concluída' : `capítulo ${story.chapter + 1} de ${CHAPTERS.length}`;
+    const status = !story || !story.exId ? 'nova história em seis noites' : story.ending ? 'concluída' : `capítulo ${story.chapter + 1} de ${CHAPTERS.length}`;
     button(this, CX, 486, 460, 44, `Campanha: ${CAMPAIGN_TITLE}, ${status}`, () => {
       if (this.leaving) return;
       this.leaving = true;
       fadeOutTo(this, 'CampaignScene');
     }, { size: 16, tone: 'gold' });
+    const note = label(this, 18, 48, LEVELS[this.difficulty].text, { size: 13, color: UI.dim, wrap: 190, lineSpacing: -1 });
+    const level = button(this, 100, 30, 164, 28, '', () => {
+      this.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(this.difficulty) + 1) % DIFFICULTIES.length];
+      saveDifficulty(this.difficulty);
+      show();
+    }, { size: 15 });
+    const show = () => {
+      (level.root.list[1] as Phaser.GameObjects.Text).setText(`Dificuldade: ${LEVELS[this.difficulty].name}`);
+      note.setText(LEVELS[this.difficulty].text);
+    };
+    show();
     const sound = new SoundPanel(this);
     button(this, VIEW.w - 50, 30, 64, 28, 'Som', () => sound.toggle(), { size: 15 });
 

@@ -50,6 +50,10 @@ Descubra que cômodo ficou vazio, recolha seus rastros e minta no Conselho. Se u
 
 Cada partida tem um número. O mesmo número gera o mesmo mistério: abra `?caso=1234` para desafiar alguém, ou jogue o **Caso do Dia**. A partida é salva no início de cada dia.
 
+### Confissões
+
+Quando um Traidor cai, ele conta por quê. Cada hóspede tem um motivo próprio (`src/data/motives.ts`) e a fala cita o crime, o álibi falso e quem podia desmenti-lo naquela partida (`src/systems/confession.ts`), sem nunca apontar o cúmplice. Se os Traidores vencem o investigador, um deles se explica antes do fim.
+
 ## Arquitetura
 
 ```
@@ -62,7 +66,8 @@ src/
              e os que usam o navegador: AudioSystem, CutscenePlayer
   world/     MansionMap (pisos, paredes, mobília, luz), DoorLeaves (portas), Weather (chuva)
   design/    paleta, efeitos, Lighting (mapa de luz por cômodo)
-  cinematics/ paint (pintura em pixel), shots (planos), films (quais planos tocam quando)
+  cinematics/ paint (pintura em pixel), shots (planos), memories (lembranças),
+             confession (cena falada), films (quais planos tocam quando)
   ui/        kit (texto, painel, botão), HUD, Livro, interrogatório, toque,
              LivePortrait (pisca, fala, muda de humor), clash (tela da contradição)
   scenes/    Boot, Exploration, Council, Night, GameOver, Cinematic (toca filmes por cima),

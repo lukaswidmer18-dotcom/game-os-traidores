@@ -5,6 +5,9 @@ import { ALLIANCE_TRUST, ask, verifyStory } from '../src/systems/InterrogationSy
 import { computeVotes } from '../src/systems/VoteSystem';
 import { nightRisk, resolveNight } from '../src/systems/NightSystem';
 import { RunState } from '../src/systems/RunState';
+import { MOTIVES } from '../src/data/motives';
+import { nameOf } from '../src/data/npcs';
+import { confessionOf } from '../src/systems/confession';
 import { play, winRate } from './bots';
 
 const SEEDS = Array.from({ length: 400 }, (_, i) => i + 1);
@@ -111,6 +114,25 @@ describe('conselho e noite', () => {
     run.day = 3;
     expect(nightRisk(run, 'watch')).toBeGreaterThan(0);
     expect(nightRisk(run, 'lock')).toBe(0);
+  });
+});
+
+describe('confissões', () => {
+  it('todo hóspede tem motivo', () => {
+    const run = new RunState('investigator', { seed: 1 });
+    expect(Object.keys(MOTIVES).sort()).toEqual(run.roster.map((n) => n.id).sort());
+  });
+
+  it('cita os fatos da partida e nunca o nome do cúmplice livre', () => {
+    for (const run of cases()) {
+      resolveNight(run, { kind: 'lock' });
+      const [caught, partner] = run.getAliveTraitorNPCs();
+      run.removeNPC(caught.id);
+      const speech = confessionOf(run, caught.id, false).map((b) => b.text).join(' ');
+      expect(speech).not.toContain(nameOf(partner.id));
+      const crime = run.nights.filter((n) => n.culpritId === caught.id).pop();
+      if (crime?.victimId) expect(speech).toContain(nameOf(crime.victimId));
+    }
   });
 });
 

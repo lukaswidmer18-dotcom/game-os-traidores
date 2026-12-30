@@ -1,5 +1,8 @@
 import { NPCData } from '../data/npcs';
+import { confessionOf } from '../systems/confession';
+import { RunState } from '../systems/RunState';
 import { firstTime } from '../systems/SaveSystem';
+import { confession } from './confession';
 import { arrival, dawn, dinner, exile, fall, murder, safe, Shot } from './shots';
 
 /** A abertura completa toca uma vez; depois, só o crime que abre o caso. */
@@ -11,16 +14,23 @@ export function nightFilm(saved: boolean): Shot[] {
   return [murder(saved)];
 }
 
-export function exileFilm(npc: NPCData): Shot[] {
-  return [exile(npc.id, npc.role === 'traitor'
+/** Traidor descoberto confessa antes de sair; inocente só sai. */
+export function exileFilm(run: RunState, npc: NPCData): Shot[] {
+  const speech = npc.role === 'traitor' ? [confession(npc.id, confessionOf(run, npc.id, false))] : [];
+  return [...speech, exile(npc.id, npc.role === 'traitor'
     ? `${npc.name} saiu sem olhar para trás.`
     : `${npc.name} jurou inocência até a porta se fechar.`)];
 }
 
-export function endingFilm(playerWon: boolean, playerTraitor: boolean, survivors: string[]): Shot[] {
+/** Quando os Traidores vencem o investigador, um deles conta por quê. */
+export function endingFilm(run: RunState, playerWon: boolean): Shot[] {
+  const playerTraitor = run.isPlayerTraitor();
+  const survivors = run.aliveNPCs.map((n) => n.id);
+  const winner = playerTraitor || playerWon ? undefined : run.getAliveTraitorNPCs()[0];
+  const speech = winner ? [confession(winner.id, confessionOf(run, winner.id, true))] : [];
   const faithfulWon = playerWon !== playerTraitor;
   if (faithfulWon) {
     return [dawn(survivors, playerTraitor ? 'A tempestade passou. Eles partiram sem você.' : 'A tempestade passou. Quem restou caminhou até o sol.')];
   }
-  return [fall(playerTraitor ? 'Uma a uma, as luzes se apagaram. As últimas eram suas.' : 'Uma a uma, as luzes se apagaram. Só os culpados ficaram.')];
+  return [...speech, fall(playerTraitor ? 'Uma a uma, as luzes se apagaram. As últimas eram suas.' : 'Uma a uma, as luzes se apagaram. Só os culpados ficaram.')];
 }

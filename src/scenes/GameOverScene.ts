@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ensurePortraits } from '../assets/portraits';
+import { MOTIVES } from '../data/motives';
 import { nameOf } from '../data/npcs';
 import { inRoom } from '../data/rooms';
 import { UI, VIEW } from '../design/constants';
@@ -86,14 +87,15 @@ export class GameOverScene extends Phaser.Scene {
     heading(this, 126, 122, 'Os Traidores', 22).setOrigin(0.5, 0);
     const traitors = run.roster.filter((n) => n.role === 'traitor');
     traitors.forEach((npc, i) => {
-      const y = 206 + i * 134;
+      const y = 202 + i * 138;
       this.add.rectangle(126, y, 74, 92, 0x0c0712).setStrokeStyle(2, 0xd8483c);
       const face = new LivePortrait(this, 126, y, npc.id, 3).setMood(this.won === run.isPlayerTraitor() ? 'smile' : 'angry');
       if (!run.isAlive(npc.id)) face.setTint(0x8a7480);
-      label(this, 126, y + 48, `${npc.name}${run.isAlive(npc.id) ? '' : ' ✝'}`, { size: 18, fontStyle: 'bold' }).setOrigin(0.5, 0);
+      label(this, 126, y + 48, `${npc.name}${run.isAlive(npc.id) ? '' : ' ✝'}`, { size: 17, fontStyle: 'bold' }).setOrigin(0.5, 0);
+      label(this, 126, y + 66, MOTIVES[npc.id].title, { size: 13, color: UI.gold }).setOrigin(0.5, 0);
     });
-    if (run.isPlayerTraitor()) label(this, 126, 336, 'e você.', { size: 20, color: UI.danger }).setOrigin(0.5, 0);
-    else label(this, 126, 432, `Segredo inocente:\n${nameOf(run.keeper!.npcId)}`, { size: 14, color: UI.dim, align: 'center' }).setOrigin(0.5, 0);
+    if (run.isPlayerTraitor()) label(this, 126, 346, 'e você.', { size: 20, color: UI.danger }).setOrigin(0.5, 0);
+    else label(this, 126, 444, `Segredo inocente: ${nameOf(run.keeper!.npcId)}`, { size: 14, color: UI.dim, align: 'center' }).setOrigin(0.5, 0);
   }
 
   /** O que aconteceu de verdade, noite a noite, e onde estava a brecha. */

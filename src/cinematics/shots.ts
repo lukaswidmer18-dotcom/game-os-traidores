@@ -11,6 +11,8 @@ export interface Shot {
   caption: string;
   duration: number;
   build(scene: Phaser.Scene): void;
+  /** Planos falados: avança uma fala e devolve false quando acabam. Sem isto, o plano corre sozinho. */
+  advance?(): boolean;
 }
 
 const { w: W, h: H } = VIEW;
@@ -28,13 +30,13 @@ export function after(scene: Phaser.Scene, ms: number, run: () => void): void {
 }
 
 /** Halo pontilhado, no mesmo pixel do resto da pintura. */
-function halo(scene: Phaser.Scene, x: number, y: number, radius: number, color: string, alpha = 0.5): Phaser.GameObjects.Image {
+export function halo(scene: Phaser.Scene, x: number, y: number, radius: number, color: string, alpha = 0.5): Phaser.GameObjects.Image {
   const r = Math.round(radius / PIXEL);
   return layer(scene, `cine-halo-${r}-${color}`, (ctx) => glow(ctx, r, r, r, color, 0.9), r * 2 + 1, r * 2 + 1)
     .setOrigin(0.5).setPosition(x, y).setAlpha(alpha).setBlendMode(Phaser.BlendModes.ADD);
 }
 
-function rain(scene: Phaser.Scene, color = 0xb4c0ea, alpha = 0.32, count = 110): void {
+export function rain(scene: Phaser.Scene, color = 0xb4c0ea, alpha = 0.32, count = 110): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics();
   const drops = Array.from({ length: count }, () => ({ x: Math.random() * (W + 120), y: Math.random() * H, v: 11 + Math.random() * 9 }));
   scene.time.addEvent({
@@ -49,9 +51,10 @@ function rain(scene: Phaser.Scene, color = 0xb4c0ea, alpha = 0.32, count = 110):
       }
     },
   });
+  return g;
 }
 
-function lightning(scene: Phaser.Scene, at: number): void {
+export function lightning(scene: Phaser.Scene, at: number): void {
   const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   const flash = scene.add.rectangle(0, 0, W, H, 0xcfd8ff, 0).setOrigin(0);
   after(scene, at, () => {

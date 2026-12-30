@@ -393,7 +393,7 @@ export class CouncilScene extends Phaser.Scene {
       label(this, CX, 414, this.verdict(npc, traitor), { size: 18, align: 'center', wrap: 560 }).setOrigin(0.5, 0).setDepth(22);
       const b = button(this, CX, 500, 230, 42, 'Continuar [E]', () => this.advance(), { tone: 'gold', size: 18 });
       b.root.setDepth(22);
-      this.next = () => playFilm(this, exileFilm(npc), () => this.leave());
+      this.next = () => playFilm(this, exileFilm(this.run, npc), () => this.leave());
     });
   }
 
@@ -416,6 +416,6 @@ export class CouncilScene extends Phaser.Scene {
     const reason = this.run.isPlayerTraitor()
       ? 'Os Fiéis perderam a maioria. A mansão agora é sua.'
       : won ? 'Os dois Traidores foram desmascarados à mesa do Conselho.' : 'Os Traidores já são tantos quanto os Fiéis. A mansão caiu.';
-    playFilm(this, endingFilm(won, this.run.isPlayerTraitor(), this.run.aliveNPCs.map((n) => n.id)), () => fadeOutTo(this, 'GameOverScene', { won, reason }));
+    playFilm(this, endingFilm(this.run, won), () => fadeOutTo(this, 'GameOverScene', { won, reason }));
   }
 }

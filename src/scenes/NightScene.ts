@@ -146,7 +146,7 @@ export class NightScene extends Phaser.Scene {
     // Dois toques rápidos não podem virar o dia duas vezes
     if (this.leaving) return;
     this.leaving = true;
-    const end = (won: boolean, reason: string) => playFilm(this, endingFilm(won, this.run.isPlayerTraitor(), this.run.aliveNPCs.map((n) => n.id)), () => fadeOutTo(this, 'GameOverScene', { won, reason }));
+    const end = (won: boolean, reason: string) => playFilm(this, endingFilm(this.run, won), () => fadeOutTo(this, 'GameOverScene', { won, reason }));
     if (playerDead) {
       end(false, 'Você fez perguntas demais e saiu do quarto na noite errada.');
       return;

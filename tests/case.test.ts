@@ -15,6 +15,7 @@ import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEV
 import { NavGrid } from '../src/world/nav';
 import { evidenceAgainst } from '../src/systems/CouncilSystem';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
+import { councilNote, explorationNote, lessonPair, nightNote } from '../src/systems/Guide';
 import { passages } from '../src/ui/floorPlan';
 import { CONFIDENCES, ECHOES } from '../src/data/confidences';
 import { CHAPTERS, ENDINGS, endingTitle } from '../src/data/campaign';
@@ -288,6 +289,61 @@ describe('elenco', () => {
     const { cast, ...old } = JSON.parse(JSON.stringify(new RunState('investigator', { seed: 9, cast: NPC_DATA.map((n) => n.id) })));
     expect(cast).toHaveLength(8);
     expect(RunState.fromJSON(JSON.stringify(old)).roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+  });
+});
+
+describe('bilhetes do primeiro capítulo', () => {
+  /** Joga o primeiro dia fazendo só o que o bilhete manda. */
+  const obey = (difficulty: 'easy' | 'normal' | 'hard') => {
+    const run = startChapter(newCampaign('davi', difficulty));
+    const seen: string[] = [];
+    const notes: string[] = [];
+    let [left, moved, bookRead] = [run.actionsPerDay, false, false];
+    for (let i = 0; i < 40; i++) {
+      const clue = run.clueSystem.getAvailable(1)[0];
+      const note = explorationNote(run, { touch: i % 2 === 0, moved, bookRead, actionsLeft: left, nearest: 'rosa', clueLeft: Boolean(clue) });
+      if (!note || note.id === 'council') return { run, seen: [...seen, note?.id ?? 'livre'], notes, left };
+      seen.push(note.id);
+      notes.push(`${note.text} ${note.how}`);
+      if (note.id === 'move') moved = true;
+      else if (note.id === 'book') bookRead = true;
+      else {
+        left--;
+        if (note.id === 'clue') run.clueSystem.collect(clue.id);
+        else if (note.id === 'verify') verifyStory(run, run.notebook.verifications.find((v) => !v.done)!.id);
+        else ask(run, run.npc(note.people![0])!, note.id === 'confront' ? 'confront' : 'alibi');
+      }
+    }
+    throw new Error(`bilhete sem fim: ${seen.join(', ')}`);
+  };
+
+  it('seguir os bilhetes ensina a comparar, confrontar e examinar antes de o dia acabar', () => {
+    for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+      for (let i = 0; i < 40; i++) {
+        const { run, seen, notes, left } = obey(difficulty);
+        for (const id of ['move', 'alibi', 'pair', 'confront', 'book', 'clue']) expect(seen, seen.join()).toContain(id);
+        expect(left).toBeGreaterThanOrEqual(1);
+        expect(run.notebook.confronted.length).toBeGreaterThan(0);
+        expect(notes.join()).not.toMatch(/undefined|null|Traidor/);
+      }
+    }
+  });
+
+  it('o primeiro caso sempre tem duas histórias que se chocam, uma delas a do culpado', () => {
+    for (let i = 0; i < 60; i++) {
+      const run = startChapter(newCampaign('rosa'));
+      const pair = lessonPair(run)!;
+      expect([pair.a, pair.b]).toContain(run.lastNight.culpritId);
+    }
+  });
+
+  it('só acompanham o começo: no Conselho e na noite do primeiro dia, e um lembrete no segundo', () => {
+    const run = startChapter(newCampaign('davi'));
+    expect(councilNote(run, false)?.id).toBe('seat');
+    expect(nightNote(run)?.id).toBe('night');
+    run.day = 2;
+    expect(councilNote(run, true)).toBeNull();
+    expect(nightNote(run)).toBeNull();
   });
 });
 

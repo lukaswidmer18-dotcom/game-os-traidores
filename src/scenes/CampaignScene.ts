@@ -12,7 +12,7 @@ import { audio } from '../systems/AudioSystem';
 import { aftermathPages, CampaignState, chapterActions, chooseEnding, FINALE, newCampaign, rescue, retryFinale, startChapter, storyOf, takeBoon, withActions } from '../systems/Campaign';
 import { Boon, BOONS, DIFFICULTIES, LEVELS } from '../systems/rules';
 import { resumeRun, RunState } from '../systems/RunState';
-import { clearSavedRun, loadCampaign, loadDifficulty, loadRun, saveCampaign } from '../systems/SaveSystem';
+import { clearSavedRun, loadCampaign, loadDifficulty, loadNotes, loadRun, saveCampaign, saveNotes } from '../systems/SaveSystem';
 import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
 import { LivePortrait } from '../ui/LivePortrait';
 import { playFilm } from './CinematicScene';
@@ -249,6 +249,19 @@ export class CampaignScene extends Phaser.Scene {
     y += 42;
     const about = this.put(label(this, x, y, LEVELS[difficulty].text, { size: 14, color: '#c9b5ac', wrap: w, lineSpacing: 0 }));
     y += about.height + 16;
+    if (this.state.chapter === 0) {
+      section('Bilhetes que ensinam a jogar');
+      [true, false].forEach((on, i) => {
+        const active = loadNotes() === on;
+        const option = button(this, x + 44 + i * 96, y + 17, 88, 32, on ? 'Ligados' : 'Desligados', () => {
+          saveNotes(on);
+          this.draw();
+        }, { size: 15, tone: active ? 'gold' : 'plain' });
+        (option.root.list[0] as Phaser.GameObjects.Rectangle).setStrokeStyle(active ? 2 : 1, active ? 0xf0cd84 : UI.brass, active ? 1 : 0.4);
+        this.put(option.root);
+      });
+      y += 50;
+    }
     if (boons.length > 0) {
       section('O que você trouxe');
       line(`${boons.map((b) => BOONS[b].title).join(', ')}.`);

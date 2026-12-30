@@ -8,6 +8,9 @@ import { endingFilm, exileFilm } from '../cinematics/films';
 import { playFilm } from './CinematicScene';
 import { audio } from '../systems/AudioSystem';
 import { accuse, alibiOptions, declareAlibi, defend, evidenceAgainst, exposeLooseEvidence, runDebate, settleVote, Speech } from '../systems/CouncilSystem';
+import { councilNote } from '../systems/Guide';
+import { notesFor } from '../systems/SaveSystem';
+import { NoteSlip } from '../ui/NoteSlip';
 import { getRun, RunState } from '../systems/RunState';
 import { computeVotes, VoteResult } from '../systems/VoteSystem';
 import { Journal } from '../ui/Journal';
@@ -45,6 +48,7 @@ export class CouncilScene extends Phaser.Scene {
   private speaker = '';
   private spoke = false;
   private voting = false;
+  private slip: NoteSlip | null = null;
 
   constructor() {
     super({ key: 'CouncilScene' });
@@ -69,6 +73,7 @@ export class CouncilScene extends Phaser.Scene {
     this.placeSeats();
     panel(this, DOCK.x, DOCK.y, DOCK.w, DOCK.h).setDepth(4);
     this.dock = this.add.container(0, 0).setDepth(5);
+    this.slip = notesFor(this.run) ? new NoteSlip(this, { x: CX - 136, y: 192, w: 272, depth: 4 }) : null;
     this.journal = new Journal(this, this.run);
 
     const keys = this.input.keyboard!;
@@ -286,6 +291,7 @@ export class CouncilScene extends Phaser.Scene {
   private renderTurn(message?: string): void {
     this.clearDock();
     this.styleSeats();
+    this.slip?.show(councilNote(this.run, Boolean(this.selected)));
     if (!this.selected) {
       this.put(heading(this, DOCK.x + 20, DOCK.y + 10, this.run.isPlayerTraitor() ? 'Quem vai cair no seu lugar?' : 'A mesa espera por você', 22));
       this.put(label(this, DOCK.x + 20, DOCK.y + 46, 'Escolha uma pessoa à mesa para ver o que o seu Livro sustenta contra ela. Você pode acusar ou defender alguém uma vez. Depois, vote.', { size: 17, wrap: DOCK.w - 40 }));
@@ -331,6 +337,7 @@ export class CouncilScene extends Phaser.Scene {
   private castVote(targetId: string): void {
     if (this.voting) return;
     this.voting = true;
+    this.slip?.show(null);
     this.clearDock();
     const result = computeVotes(this.run, targetId);
     const title = this.put(heading(this, DOCK.x + 20, DOCK.y + 12, 'Os votos são abertos', 22));

@@ -12,7 +12,7 @@ import { claimText } from '../systems/InterrogationSystem';
 import { getRun, RunState, startNewRun } from '../systems/RunState';
 import { CHAPTERS } from '../data/campaign';
 import { finishChapter, newCampaign } from '../systems/Campaign';
-import { clearSavedRun, loadCampaign, freshCase, loadCareer, loadDifficulty, recordResult, saveCampaign } from '../systems/SaveSystem';
+import { clearSavedRun, loadCampaign, freshCase, loadCareer, loadDifficulty, recordResult, saveCampaign, saveNotes } from '../systems/SaveSystem';
 import { LivePortrait } from '../ui/LivePortrait';
 import { button, heading, label, panel, useLogicalView, vignette } from '../ui/kit';
 
@@ -55,6 +55,7 @@ export class GameOverScene extends Phaser.Scene {
     clearSavedRun();
     // A campanha tem o próprio placar
     const career = run.chapter === null ? recordResult(run.playerRole, this.won) : loadCareer(run.playerRole);
+    if (run.chapter === 0) saveNotes(false);
     if (run.chapter !== null) saveCampaign(finishChapter(loadCampaign() ?? newCampaign(), run, this.won));
     audio.startAmbient(this.won ? 'dawn' : 'ruin');
     audio.stinger(this.won ? 'victory' : 'defeat');

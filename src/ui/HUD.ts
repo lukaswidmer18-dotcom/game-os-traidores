@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { ROOMS } from '../data/world';
-import { onMap } from './MapPanel';
+import { DOOR_SIZE, OUTDOORS, ROOMS } from '../data/world';
+import { onMap, passages } from './floorPlan';
 import { UI, VIEW } from '../design/constants';
 import { button, heading, label } from './kit';
 
@@ -94,19 +94,32 @@ export class HUD {
   /** Porão e Cripta só entram no mapa depois de abertos. */
   drawRooms(openedDoors: ReadonlySet<string>, crimeRoom: string, visited: ReadonlySet<string>): void {
     const g = this.rooms.clear();
-    g.fillStyle(UI.panel, 0.78).fillRect(0, 0, MAP.w, MAP.h);
-    for (const room of ROOMS) {
-      if (!onMap(room, openedDoors)) continue;
-      const s = MAP.scale;
-      g.fillStyle(room.id === crimeRoom ? 0x7a2c30 : visited.has(room.id) ? 0x4e3b58 : 0x261c30, 1);
-      g.fillRect(room.x * s - 1, room.y * s - 3, room.w * s - 1, room.h * s - 1);
+    const s = MAP.scale;
+    // Miniatura da mesma planta: papel, paredes e vãos
+    g.fillStyle(0x2a1a14, 0.9).fillRect(-1, -1, MAP.w + 2, MAP.h + 2);
+    g.fillStyle(0xcdb98f, 0.95).fillRect(0, 0, MAP.w, MAP.h);
+    const shown = ROOMS.filter((room) => onMap(room, openedDoors));
+    for (const room of shown) {
+      const known = visited.has(room.id);
+      const color = !known ? 0xb39d76 : room.id === crimeRoom ? 0xb5574a : room.id === 'lake' ? 0x8fa8a4 : OUTDOORS.has(room.id) ? 0xa8b07c : 0xeadbb4;
+      g.fillStyle(color, 1).fillRect(room.x * s - 2, room.y * s - 4, room.w * s, room.h * s);
+    }
+    for (const room of shown) {
+      const known = visited.has(room.id);
+      g.lineStyle(known ? 1.4 : 0.7, known ? 0x33201a : 0x8a7257, known ? 1 : 0.7).strokeRect(room.x * s - 2, room.y * s - 4, room.w * s, room.h * s);
+    }
+    const gap = DOOR_SIZE * s * 1.2;
+    g.fillStyle(0xeadbb4, 1);
+    for (const { x, y, side } of passages({ visited, opened: openedDoors })) {
+      const upright = side === 'left' || side === 'right';
+      g.fillRect(x * s - 2 - (upright ? 1 : gap / 2), y * s - 4 - (upright ? gap / 2 : 1), upright ? 2 : gap, upright ? gap : 2);
     }
   }
 
   drawDots(player: { x: number; y: number }, others: MapDot[]): void {
     const s = MAP.scale;
     this.dots.clear();
-    for (const dot of others) this.dots.fillStyle(dot.color, 1).fillRect(dot.x * s - 2.5, dot.y * s - 4.5, 3, 3);
-    this.dots.fillStyle(0xffffff, 1).fillRect(player.x * s - 3, player.y * s - 5, 4, 4);
+    for (const dot of others) this.dots.fillStyle(0x33201a, 1).fillCircle(dot.x * s - 2, dot.y * s - 4, 2.6).fillStyle(dot.color, 1).fillCircle(dot.x * s - 2, dot.y * s - 4, 1.8);
+    this.dots.fillStyle(0x33201a, 1).fillCircle(player.x * s - 2, player.y * s - 4, 3.6).fillStyle(0xd8302a, 1).fillCircle(player.x * s - 2, player.y * s - 4, 2.6);
   }
 }

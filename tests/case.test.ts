@@ -15,6 +15,7 @@ import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEV
 import { NavGrid } from '../src/world/nav';
 import { evidenceAgainst } from '../src/systems/CouncilSystem';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
+import { passages } from '../src/ui/floorPlan';
 import { CONFIDENCES, ECHOES } from '../src/data/confidences';
 import { CHAPTERS, ENDINGS, endingTitle } from '../src/data/campaign';
 import { aftermathPages, chooseEnding, finishChapter, FINALE, newCampaign, rescue, startChapter, storyOf, takeBoon } from '../src/systems/Campaign';
@@ -207,6 +208,14 @@ describe('a mansão é percorrível', () => {
         }
       }
     }
+  });
+
+  it('a planta só mostra vãos de cômodos conhecidos, e nunca entrega uma porta fechada', () => {
+    const all = new Set(ROOMS.map((r) => r.id));
+    const count = (opened: string[], visited = all) => passages({ visited, opened: new Set(opened) }).length;
+    expect(count(['door_basement', 'door_crypt']) - count([])).toBe(2);
+    expect(count([], new Set(['foyer']))).toBe(3);
+    expect(count([], new Set(['council']))).toBe(2);
   });
 
   it('Porão e Cripta continuam fechados até serem abertos', () => {

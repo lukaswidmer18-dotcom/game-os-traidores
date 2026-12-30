@@ -191,6 +191,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.atlas = new MapPanel(this, this.run, {
       people: () => (this.run.rules.dark ? [] : this.npcs.map((n) => ({ id: n.data.id, roomId: roomAt(n.x, n.y)?.id ?? n.roomId }))),
       here: () => roomAt(this.player.x, this.player.y)?.id ?? '',
+      me: () => this.player,
       waiting: () => this.visitor?.visit.npcId ?? null,
       travel: (roomId) => this.travel(roomId),
     }, claimUI);

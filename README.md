@@ -124,6 +124,13 @@ Regras em `src/systems/Search.ts`, textos em `src/data/evidence.ts`.
 
 Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por dia, peso das provas no Conselho, risco à noite e firmeza de quem mente. No Difícil, o Livro não pinta as contradições. O Caso do Dia é sempre Normal.
 
+### Duas campanhas
+
+- **As Meias-Noites.** Seis noites, os oito primeiros hóspedes, e alguém com quem você já foi casado.
+- **O Teatro de Velhart.** Cinco atos, um crime diferente em cada um, com Amália, Inácio, Vicente e Zilda no elenco. Você é o ponto, a voz embaixo do palco, e uma das oito pessoas é da sua família sem saber.
+
+Cada uma guarda o próprio progresso, e a ordem é livre. Uma campanha é só dados: `src/data/sagas.ts` junta elenco, capítulos, conversas e desfechos; o Teatro está em `src/data/theater.ts`.
+
 ### Campanha
 
 **As Meias-Noites de Velhart**: seis capítulos em que a mesma noite se repete com regras diferentes. Antes de começar, você escolhe qual dos oito já foi casado com você, e essa pessoa atravessa a história inteira.

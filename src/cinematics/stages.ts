@@ -10,6 +10,8 @@ import { calm, Stage } from './stagecraft';
 
 /** Quem a cena precisa conhecer. */
 export interface Cast {
+  /** Os oito da história, na ordem da mesa. */
+  eight?: NPCData[];
   ex: NPCData;
   taken: string[];
 }
@@ -21,7 +23,8 @@ type Setup = (st: Stage, cast: Cast) => Play;
 const { X, Y } = Stage;
 const GRAY = 0x6a7088;
 const LAMP: [number, number, number, number] = [0xfff0dc, 0xb8a4d0, 0xffd8b0, 0x7a6090];
-const indexOf = (id: string): number => NPC_DATA.findIndex((n) => n.id === id);
+const eightOf = (cast: Cast): NPCData[] => cast.eight ?? NPC_DATA;
+const indexOf = (cast: Cast, id: string): number => eightOf(cast).findIndex((n) => n.id === id);
 
 // --- Carta: a pena escreve sozinha ---
 
@@ -486,7 +489,7 @@ const safe: Setup = (st) => {
 const table: Setup = (st, cast) => {
   const back = st.plate('dining', ART.dining);
   st.play(back, { x: { from: -14, to: 14 }, duration: 12000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-  const faces = NPC_DATA.map((npc, i) => st.face(npc.id, 20 + i * 32.6, 78, 3.6));
+  const faces = eightOf(cast).map((npc, i) => st.face(npc.id, 20 + i * 32.6, 78, 3.6));
   st.prop('cloth', 300, 46, ART.cloth, 134, 118);
   const candles = [36, 101, 167, 232].map((x) => {
     st.box(x - 1.5, 78, 3, 24, 0xf2e6ce);
@@ -508,7 +511,7 @@ const table: Setup = (st, cast) => {
         st.play(glow, { alpha: 0.4, duration: 400 });
         st.move(night, { alpha: 0.8 - (i + 1) * 0.2, duration: 500 });
         [faces[i * 2], faces[i * 2 + 1]].forEach((face, k) => {
-          const { id } = NPC_DATA[i * 2 + k];
+          const { id } = eightOf(cast)[i * 2 + k];
           if (isTaken(id)) face.setTint(GRAY);
           else face.setTint(0xfff0dc, 0xd8b0a8, 0xffd8b0, 0xa88098).setMood((i + k) % 3 ? 'neutral' : 'smile');
         });
@@ -517,18 +520,18 @@ const table: Setup = (st, cast) => {
     }
     // Todos conversam; uma pessoa já não está ali
     const id = who[0];
-    const at = Math.max(0, indexOf(id));
+    const at = Math.max(0, indexOf(cast, id));
     night.setAlpha(0.12);
     candles.forEach(({ flame, glow }) => {
       flame.setScale(PIXEL);
       glow.setAlpha(0.34);
     });
     faces.forEach((face, i) => {
-      if (isTaken(NPC_DATA[i].id) || i === at) return;
+      if (isTaken(eightOf(cast)[i].id) || i === at) return;
       face.setTint(0xfff0dc, 0xd8b0a8, 0xffd8b0, 0xa88098).setMood(i % 2 ? 'smile' : 'neutral');
       st.after(200 + i * 260, () => face.setTalking(i % 2 === 0));
     });
-    faces.forEach((face, i) => isTaken(NPC_DATA[i].id) && i !== at && face.setTint(GRAY));
+    faces.forEach((face, i) => isTaken(eightOf(cast)[i].id) && i !== at && face.setTint(GRAY));
     st.zoom(1.75, 3600, 20 + at * 32.6, 84);
     st.after(2400, () => {
       faces.forEach((face) => face.setTalking(false));
@@ -543,7 +546,7 @@ const table: Setup = (st, cast) => {
 
 const stairs: Setup = (st, cast) => {
   st.plate('stairs', ART.stairs);
-  const spots = NPC_DATA.map((_, i) => [18 + i * 33, i % 2 ? 40 : 34]);
+  const spots = eightOf(cast).map((_, i) => [18 + i * 33, i % 2 ? 40 : 34]);
   const hang = (id: string | null, n: number) => {
     const [x, y] = spots[n % spots.length];
     const box = st.add(st.scene.add.container(X(x), Y(y) - 57));
@@ -560,7 +563,7 @@ const stairs: Setup = (st, cast) => {
 
   return (act, who) => {
     if (act === 'nail') {
-      const eight = NPC_DATA.map((n, i) => hang(n.id, i));
+      const eight = eightOf(cast).map((n, i) => hang(n.id, i));
       const nail = [58, 80] as const;
       st.zoom(1.24, 5200, nail[0], nail[1]);
       st.after(1700, () => {
@@ -647,8 +650,8 @@ const inFrame: Setup = (st, cast) => {
 
 const envelopes: Setup = (st, cast) => {
   st.plate('tablecloth', ART.tablecloth);
-  const mine = indexOf(cast.ex.id);
-  const all = NPC_DATA.map((_, i) => {
+  const mine = indexOf(cast, cast.ex.id);
+  const all = eightOf(cast).map((_, i) => {
     const row = i < 4 ? 0 : 1;
     const home = { x: 47 + (i % 4) * 58 + row * 6 - 3, y: 37 + row * 56 + ((i * 5) % 7) };
     const shadow = st.box(home.x - 22, home.y - 15, 50, 38, 0x120810, 0.75);
@@ -888,7 +891,7 @@ const dawn: Setup = (st, cast) => {
     } else if (act === 'gate') {
       rise(80, 3000);
       door.setAlpha(1);
-      const others = NPC_DATA.filter((n) => n.id !== cast.ex.id);
+      const others = eightOf(cast).filter((n) => n.id !== cast.ex.id);
       others.forEach((n, i) => walker(n.id, 0.4 + (i % 4) * 0.1, 1.25, i * 160, 5200, ((i % 3) - 1) * 1.1));
       const ex = walker(cast.ex.id, 0.3, 0.55, 0, 1500);
       st.zoom(1.5, 4200, 122, 118);
@@ -911,4 +914,66 @@ const dawn: Setup = (st, cast) => {
   };
 };
 
-export const STAGES = { letter, clock, mirror, parlor, dark, safe, table, stairs, frame: inFrame, envelopes, study, dawn } satisfies Record<string, Setup>;
+// --- O teatro: a peça em cinco atos ---
+
+const theater: Setup = (st, cast) => {
+  st.plate('theater', ART.theater);
+  const lamp = st.halo(134, 96, 120, '#ffe2a0', 0);
+  const beam = st.prop('beam', 90, 120, ART.beam, 134, 0, 0.5, 0).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD);
+  const actors = eightOf(cast).map((npc, i) => {
+    const actor = st.add(st.scene.add.image(X(48 + i * 24.6), Y(118 - (i % 2) * 5), charKey(npc.id, 'down', 0)).setScale(2.7).setOrigin(0.5, 1).setAlpha(0));
+    if (cast.taken.includes(npc.id)) actor.setTint(GRAY);
+    return actor;
+  });
+  const solo = st.add(st.scene.add.image(X(134), Y(121), charKey('player', 'down', 0)).setScale(5).setOrigin(0.5, 1).setAlpha(0));
+  // A luz que fica acesa num palco vazio
+  const ghost = [st.box(133, 84, 2, 34, 0x5a4a3a), st.box(131, 78, 6, 7, 0xffe9b0), st.box(127, 117, 14, 2, 0x3a2c24)];
+  ghost.forEach((part) => part.setAlpha(0));
+  const drapes = [st.prop('drape-left', 150, 140, ART.drape, 134, 0, 1, 0), st.prop('drape-right', 150, 140, ART.drape, 134, 0, 0, 0).setFlipX(true)];
+  const night = st.wash(0x05030a, 0.2);
+  st.motes(14, 0xffe0a0, 0.45);
+  const open = (ms: number) => {
+    st.move(drapes[0], { x: X(38), duration: ms, ease: 'Sine.easeInOut' });
+    st.move(drapes[1], { x: X(230), duration: ms, ease: 'Sine.easeInOut' });
+  };
+
+  return (act, who) => {
+    if (act === 'curtain') {
+      actors.forEach((actor) => actor.setAlpha(1));
+      st.zoom(1.12, 6500);
+      st.after(500, () => {
+        audio.creak(true);
+        open(2600);
+      });
+      st.after(1500, () => st.move(beam, { alpha: 0.3, scaleX: PIXEL * 2.4, duration: 1400 }));
+    } else if (act === 'bow') {
+      open(1);
+      beam.setAlpha(0.3).setScale(PIXEL * 2.4, PIXEL);
+      actors.forEach((actor, i) => {
+        actor.setAlpha(1);
+        st.after(900 + i * 60, () => st.play(actor, { scaleY: 2.1, duration: 480, yoyo: true, hold: 500, ease: 'Sine.easeInOut' }));
+      });
+      for (let i = 0; i < 7; i++) st.after(1300 + i * 170, () => audio.click());
+      st.zoom(1.08, 5000);
+    } else if (act === 'spot') {
+      open(1);
+      night.setAlpha(0.5);
+      solo.setTexture(charKey(who[0] ?? 'player', 'down', 0));
+      st.zoom(1.3, 6000, 134, 92);
+      st.after(400, () => {
+        audio.latch();
+        beam.setAlpha(0.55);
+        solo.setAlpha(1);
+      });
+    } else {
+      open(1);
+      night.setAlpha(0.35);
+      ghost.forEach((part) => part.setAlpha(1));
+      st.flicker(lamp, 0.5, 0.62, 420);
+      st.zoom(1.24, 9000, 134, 96);
+      st.after(1600, () => audio.creak());
+    }
+  };
+};
+
+export const STAGES = { theater, letter, clock, mirror, parlor, dark, safe, table, stairs, frame: inFrame, envelopes, study, dawn } satisfies Record<string, Setup>;

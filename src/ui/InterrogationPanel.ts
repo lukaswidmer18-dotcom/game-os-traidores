@@ -4,8 +4,8 @@ import { g, nameOf, NPCData } from '../data/npcs';
 import { bondLabel, GRIEF, TIE_GREETING, tieLabel } from '../data/relations';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW, WIDE } from '../design/constants';
-import { CHAPTERS } from '../data/campaign';
-import { ECHOES, REPLIES, Reply } from '../data/confidences';
+import { chapterOf, sagaBy } from '../data/sagas';
+import { REPLIES, Reply } from '../data/confidences';
 import { Answer, pendingConfidence, QuestionId } from '../systems/InterrogationSystem';
 import { AMENDS } from '../data/memories';
 import { Amends, makeAmends, memoryGreeting, owesTalk } from '../systems/Memory';
@@ -89,7 +89,7 @@ export class InterrogationPanel {
       ['alliance', '5  Propor aliança'],
       ['motive', `6  O que liga você a Velhart?`],
     ];
-    if (this.run.tie.npcId === npc.id) labels.push(['us', '7  Falar sobre nós']);
+    if (this.run.tie.npcId === npc.id) labels.push(['us', this.usLabel()]);
     const parts: Phaser.GameObjects.GameObject[] = [frame, plate, this.portrait, name, this.mood, traits, about, this.body, this.note];
     labels.forEach(([id, text], i) => {
       const x = 180 + (i % 2) * 290 + 140;
@@ -115,6 +115,10 @@ export class InterrogationPanel {
     else this.speak(`"${this.greeting(npc)}"`);
   }
 
+  private usLabel(): string {
+    return this.run.tie.kind === 'sibling' ? '7  Falar sobre a foto' : '7  Falar sobre nós';
+  }
+
   private aboutLine(npc: NPCData): string {
     const { run } = this;
     if (run.tie.npcId === npc.id) return tieLabel(run.tie.kind, npc);
@@ -136,7 +140,7 @@ export class InterrogationPanel {
     if (run.tie.npcId === npc.id && run.day === 1) {
       if (run.chapter === null) return TIE_GREETING[run.tie.kind];
       const echo = run.story?.echo;
-      return (echo && ECHOES[run.chapter][echo]) || CHAPTERS[run.chapter].greeting;
+      return (echo && sagaBy(run.story?.saga).echoes[run.chapter][echo]) || chapterOf(run)!.greeting;
     }
     return memoryGreeting(run, npc.id) ?? GREETINGS[npc.id][run.day - 1];
   }
@@ -176,7 +180,7 @@ export class InterrogationPanel {
     this.offer(REPLIES.map((reply) => ({
       label: talk.options[reply],
       pick: () => {
-        this.buttons.get('us')?.setText('7  Falar sobre nós');
+        this.buttons.get('us')?.setText(this.usLabel());
         this.show(this.callbacks.reply(npc, reply));
       },
     })));

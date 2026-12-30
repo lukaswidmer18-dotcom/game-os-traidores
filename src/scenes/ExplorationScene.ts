@@ -12,7 +12,7 @@ import { CRIMES } from '../data/crimes';
 import { narration } from '../cinematics/narration';
 import { playFilm } from './CinematicScene';
 import { generateSpontaneousEvent } from '../data/spontaneousEvents';
-import { CHAPTERS } from '../data/campaign';
+import { chapterOf } from '../data/sagas';
 import { withActions } from '../systems/Campaign';
 import { STORY_DAYS } from '../data/storyDays';
 import {
@@ -205,7 +205,12 @@ export class ExplorationScene extends Phaser.Scene {
         this.refreshDay();
       },
     }, claimUI);
-    this.examine = new ExaminePanel(this, this.run, () => this.spendAction(), (note) => {
+    this.examine = new ExaminePanel(this, this.run, () => {
+      const spent = this.spendAction();
+      // Fechar sem concluir também gastou: o Conselho precisa abrir do mesmo jeito
+      if (spent) this.refreshDay();
+      return spent;
+    }, (note) => {
       this.removeSpot('cena', 0xd8683c);
       this.today.clue = true;
       this.toast(note);
@@ -311,7 +316,7 @@ export class ExplorationScene extends Phaser.Scene {
       cam.stopFollow();
       cam.setZoom(WORLD_ZOOM * 0.65).centerOn(656, 224);
       this.cutscene.play([
-        { caption: this.run.chapter === null ? CRIMES[this.run.crime].morning : CHAPTERS[this.run.chapter].morning, panTo: { ...scene, duration: 1800 }, zoomTo: { zoom: WORLD_ZOOM, duration: 1800 }, hold: 1500 },
+        { caption: this.run.chapter === null ? CRIMES[this.run.crime].morning : chapterOf(this.run)!.morning, panTo: { ...scene, duration: 1800 }, zoomTo: { zoom: WORLD_ZOOM, duration: 1800 }, hold: 1500 },
         home,
       ], begin);
       return;
@@ -331,7 +336,7 @@ export class ExplorationScene extends Phaser.Scene {
   /** O texto que abre o dia: o capítulo, o laço do jogador e quem se perdeu. */
   private briefing(plain: string): string {
     const { run } = this;
-    const chapter = run.chapter === null ? null : CHAPTERS[run.chapter];
+    const chapter = chapterOf(run);
     const { npcId, kind } = run.tie;
     if (run.day === 1) return chapter ? withActions(chapter.opening, run.actionsPerDay) : `${CRIMES[run.crime][run.isPlayerTraitor() ? 'traitor' : 'investigator']} ${TIE_INTRO[kind].replace('{nome}', nameOf(npcId))}`;
     const parts = [plain];
@@ -341,7 +346,7 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private showBanner(): void {
-    const banner = heading(this, VIEW.w / 2, VIEW.h * 0.3, this.run.day === 1 && this.run.chapter !== null ? CHAPTERS[this.run.chapter].title : this.run.day === 1 ? CRIMES[this.run.crime].title : STORY_DAYS[this.run.day - 1].title, 40).setOrigin(0.5).setDepth(15).setAlpha(0);
+    const banner = heading(this, VIEW.w / 2, VIEW.h * 0.3, this.run.day === 1 && this.run.chapter !== null ? chapterOf(this.run)!.title : this.run.day === 1 ? CRIMES[this.run.crime].title : STORY_DAYS[this.run.day - 1].title, 40).setOrigin(0.5).setDepth(15).setAlpha(0);
     this.claimUI(banner);
     this.tweens.add({ targets: banner, alpha: 1, duration: 450, hold: 1700, yoyo: true, onComplete: () => banner.destroy() });
   }
@@ -890,6 +895,7 @@ export class ExplorationScene extends Phaser.Scene {
 
     this.teach(time);
     if (this.finale && !this.busy()) this.showFinale();
+    this.hud.showGoal(!this.busy());
     if (this.busy()) {
       this.player.freeze();
       if (!this.cutscene.active) this.hud.setHint('');

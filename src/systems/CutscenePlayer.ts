@@ -49,11 +49,9 @@ export class CutscenePlayer {
 
     this.topBar = this.scene.add
       .rectangle(width / 2, -BAR_H / 2, WIDE.w, BAR_H, 0x000000, 1)
-      .setScrollFactor(0)
       .setDepth(30);
     this.bottomBar = this.scene.add
       .rectangle(width / 2, height + BAR_H / 2, WIDE.w, BAR_H, 0x000000, 1)
-      .setScrollFactor(0)
       .setDepth(30);
     this.caption = this.scene.add
       .text(width / 2, height - BAR_H / 2, '', {
@@ -65,7 +63,6 @@ export class CutscenePlayer {
       })
       .setResolution(FONT.resolution)
       .setOrigin(0.5)
-      .setScrollFactor(0)
       .setDepth(31);
     this.skipHint = this.scene.add
       .text(width - 14, BAR_H / 2, 'Espaço ou toque: pular', {
@@ -75,7 +72,6 @@ export class CutscenePlayer {
       })
       .setResolution(FONT.resolution)
       .setOrigin(1, 0.5)
-      .setScrollFactor(0)
       .setDepth(31);
 
     pin(this.scene, 1, this.skipHint);

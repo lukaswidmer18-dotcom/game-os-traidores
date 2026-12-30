@@ -3,6 +3,7 @@ import { generateHiddenClues, generateNightClues } from '../data/clues';
 import { guest, GUEST_POOL, NPC_DATA, NPCData, TABLE_SIZE } from '../data/npcs';
 import { BOND_BIAS, drawRelations, drawTie, partnerIn, Relation, Tie, TIE_BIAS, TIE_TRUST } from '../data/relations';
 import { Grudge, MOTIVES } from '../data/motives';
+import { SagaId, sagaBy } from '../data/sagas';
 import type { Memory } from './Memory';
 import type { Reply } from '../data/confidences';
 import { CrimeId, crimeOf, CRIMES } from '../data/crimes';
@@ -28,7 +29,7 @@ export interface RunOptions {
   /** Capítulo da campanha, a partir de 0. Ausente no jogo avulso. */
   chapter?: number;
   /** Campanha: laços e motivos vêm da história, não do caso, e valem do começo ao fim. */
-  story?: { seed: number; exId: string; echo?: Reply | null };
+  story?: { seed: number; exId: string; echo?: Reply | null; saga?: SagaId };
   /** Quem está à mesa. Ausente: a campanha usa os oito da história, o avulso sorteia. */
   cast?: string[];
   /** Crime da véspera. Ausente: o número do caso decide; a campanha é sempre o cofre. */
@@ -109,9 +110,9 @@ export class RunState {
       page: options.document, room: new Rng(this.seed ^ 0x6c62272e).pick(NIGHT_ROOMS.filter((r) => !this.visited.has(r))),
     };
     const past = this.story?.seed ?? this.seed;
-    const cast = options.cast ? options.cast.map((id) => guest(id)!) : this.story ? NPC_DATA : drawCast(this.seed);
+    const cast = options.cast ? options.cast.map((id) => guest(id)!) : this.story ? sagaBy(this.story.saga).cast : drawCast(this.seed);
     this.relations = drawRelations(cast.map((n) => n.id), past, this.story?.exId);
-    this.tie = this.story ? { npcId: this.story.exId, kind: 'ex' } : drawTie(this.relations, past);
+    this.tie = this.story ? { npcId: this.story.exId, kind: sagaBy(this.story.saga).tie } : drawTie(this.relations, past);
     const traitorIds = this.rng.shuffle(cast).slice(0, this.rules.traitors).map((n) => n.id);
     this.roster = cast.map((n) => ({ ...n, role: traitorIds.includes(n.id) ? 'traitor' : 'faithful' }));
     this.aliveNPCs = [...this.roster];

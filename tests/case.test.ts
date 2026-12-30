@@ -28,8 +28,9 @@ import { BLEED, PIXEL } from '../src/cinematics/paint';
 import { councilNote, explorationNote, lessonPair, nightNote } from '../src/systems/Guide';
 import { passages } from '../src/ui/floorPlan';
 import { CONFIDENCES, ECHOES } from '../src/data/confidences';
-import { CHAPTERS, ENDINGS, endingTitle } from '../src/data/campaign';
-import { aftermathPages, chooseEnding, finishChapter, FINALE, newCampaign, rescue, startChapter, storyOf, takeBoon } from '../src/systems/Campaign';
+import { CHAPTERS, ENDINGS } from '../src/data/campaign';
+import { chapterOf, endingTitle, SAGAS, sagaBy } from '../src/data/sagas';
+import { aftermathPages, chooseEnding, finishChapter, newCampaign, rescue, startChapter, storyOf, takeBoon } from '../src/systems/Campaign';
 import { chapterRate, play, winRate } from './bots';
 
 const SEEDS = Array.from({ length: 400 }, (_, i) => i + 1);
@@ -692,6 +693,8 @@ describe('visitas', () => {
   });
 });
 
+const FINALE = CHAPTERS.length - 1;
+
 describe('respostas ao ex', () => {
   const answering = (reply: 'truth' | 'lie' | 'silence' | null, upTo = CHAPTERS.length) => {
     let state = newCampaign('davi');
@@ -708,8 +711,8 @@ describe('respostas ao ex', () => {
       const texts = (['truth', 'silence', 'lie'] as const).map((r) => ENDINGS[ending].pages(storyOf(answering(r))).map((p) => p.text).join('|'));
       expect(new Set(texts).size, ending).toBe(3);
     }
-    expect(endingTitle('host', storyOf(answering('truth', 3)).closeness)).toBe('As Duas Cadeiras');
-    expect(endingTitle('host', storyOf(answering('truth', 2)).closeness)).toBe('O Novo Anfitrião');
+    expect(endingTitle(SAGAS.midnights, 'host', storyOf(answering('truth', 3)).closeness)).toBe('As Duas Cadeiras');
+    expect(endingTitle(SAGAS.midnights, 'host', storyOf(answering('truth', 2)).closeness)).toBe('O Novo Anfitrião');
   });
 
   it('cada resposta tem seu preço, e só se responde uma vez por capítulo', () => {
@@ -932,5 +935,98 @@ describe('campanha', () => {
     const rates = CHAPTERS.map((_, i) => chapterRate(i, [], 500));
     for (const rate of rates.slice(1)) expect(rates[0]).toBeGreaterThan(rate);
     for (let i = 0; i < CHAPTERS.length; i++) expect(chapterRate(i, ['helena', 'otto', 'rosa'], 500)).toBeGreaterThan(0.4);
+  });
+});
+
+describe('a segunda campanha', () => {
+  const saga = SAGAS.theater;
+  const last = saga.chapters.length - 1;
+  const start = (ex: string) => newCampaign(ex, 'normal', 11, 'theater');
+
+  it('tem elenco, crimes e falas próprios, com os quatro que faltavam', () => {
+    const ids = saga.cast.map((n) => n.id);
+    expect(new Set(ids).size).toBe(8);
+    for (const id of ['amalia', 'inacio', 'vicente', 'zilda']) expect(ids).toContain(id);
+    expect(new Set(saga.chapters.map((c) => c.crime)).size).toBe(saga.chapters.length);
+    expect(saga.confidences).toHaveLength(saga.chapters.length);
+    expect(saga.echoes).toHaveLength(saga.chapters.length);
+    saga.chapters.forEach((chapter, i) => {
+      const run = startChapter({ ...start('zilda'), chapter: i }, 30 + i);
+      expect(run.roster.map((n) => n.id)).toEqual(ids);
+      expect(run.crime).toBe(chapter.crime);
+      expect(run.tie).toEqual({ npcId: 'zilda', kind: 'sibling' });
+      const back = RunState.fromJSON(JSON.stringify(run));
+      expect(chapterOf(back)).toBe(chapter);
+      expect(JSON.stringify(back)).toBe(JSON.stringify(run));
+      if (chapter.role === 'investigator') {
+        expect([chapter.opening, ...chapter.changes].join(' ').toLowerCase()).toMatch(/dois( dos)? traidores/);
+        expect(run.getAliveTraitorNPCs()).toHaveLength(2);
+      }
+    });
+  });
+
+  it('nenhuma página fica com buraco, seja quem for da família', () => {
+    for (const { id: ex } of saga.cast) {
+      for (const seed of SEEDS.slice(0, 12)) {
+        let state = start(ex);
+        for (let i = 0; i <= last; i++) {
+          const intro = saga.chapters[i].intro(storyOf(state));
+          const run = startChapter(state, seed * 37 + i);
+          const { won } = play(seed + i, 'detective', run.playerRole, run);
+          state = finishChapter(state, run, won);
+          for (const page of [...intro, ...aftermathPages(state)]) expect(page.text).not.toMatch(/undefined|\{|\}|^ | {2}/);
+          expect(state.taken).not.toContain(ex);
+          state = { ...state, offer: null, aftermath: null };
+        }
+        for (const e of Object.values(saga.endings)) for (const page of e.pages(storyOf(state))) expect(page.text).not.toMatch(/undefined|\{|\}/);
+      }
+    }
+  });
+
+  it('contar a verdade abre o desfecho escondido, e os finais mudam com as respostas', () => {
+    const answering = (reply: 'truth' | 'lie' | 'silence') => {
+      let state = start('inacio');
+      for (let i = 0; i <= last; i++) {
+        const run = startChapter(state, 900 + i);
+        replyTo(run, run.npc('inacio')!, reply);
+        state = { ...finishChapter(state, run, true), offer: null };
+      }
+      return state;
+    };
+    for (const ending of ['truth', 'host', 'ninth'] as const) {
+      const texts = (['truth', 'silence', 'lie'] as const).map((r) => saga.endings[ending].pages(storyOf(answering(r))).map((p) => p.text).join('|'));
+      expect(new Set(texts).size, ending).toBeGreaterThan(1);
+    }
+    expect(endingTitle(saga, 'host', storyOf(answering('truth')).closeness)).toBe('Duas Vozes');
+    expect(chooseEnding(answering('truth'), 'truth').ending).toBe('truth');
+  });
+
+  it('campanha salva antes de haver duas continua nas Meias-Noites', () => {
+    const { saga: _, ...old } = newCampaign('davi');
+    expect(sagaBy(undefined).id).toBe('midnights');
+    expect(startChapter({ ...old, chapter: 2 }, 5).roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+    const run = JSON.parse(JSON.stringify(startChapter({ ...old, chapter: 2 }, 5)));
+    delete run.story.saga;
+    const back = RunState.fromJSON(JSON.stringify(run));
+    expect(back.tie.kind).toBe('ex');
+    expect(chapterOf(back)).toBe(CHAPTERS[2]);
+  });
+
+  it('nenhum ato é impossível', () => {
+    const rate = (chapter: number) => {
+      const N = 400;
+      let wins = 0;
+      for (let seed = 1; seed <= N; seed++) {
+        const run = startChapter({ ...start('zilda'), chapter }, seed);
+        if (play(seed, 'detective', run.playerRole, run).won) wins++;
+      }
+      return wins / N;
+    };
+    const rates = saga.chapters.map((_, i) => rate(i));
+    console.info('atos', rates.join(' '));
+    for (const value of rates) {
+      expect(value).toBeGreaterThan(0.5);
+      expect(value).toBeLessThan(0.95);
+    }
   });
 });

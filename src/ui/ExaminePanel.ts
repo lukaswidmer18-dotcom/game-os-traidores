@@ -50,6 +50,7 @@ export class ExaminePanel {
       parts.push(card, this.icon(x, 260, find.kind, 4),
         label(this.scene, x, 330, `${i + 1}  ${OBSERVATIONS[find.kind].title}`, { size: 17, fontStyle: 'bold', wrap: 180, align: 'center' }).setOrigin(0.5, 0));
     });
+    parts.push(button(this.scene, VIEW.w / 2, 426, 180, 32, 'Deixar para depois', () => this.close(), { size: 15 }).root);
     this.show(parts);
   }
 

@@ -81,7 +81,7 @@ export function runDebate(run: RunState, count = 3): Speech[] {
 
   // Quem ama o jogador Traidor também o defende
   const { npcId: lover, kind } = run.tie;
-  if (run.isPlayerTraitor() && kind !== 'ex' && run.playerThreat >= 35 && run.isAlive(lover) && !run.isTaken(lover) && !spoken.has(lover)
+  if (run.isPlayerTraitor() && kind !== 'ex' && kind !== 'sibling' && run.playerThreat >= 35 && run.isAlive(lover) && !run.isTaken(lover) && !spoken.has(lover)
     && speeches.length < count && run.rng.chance(0.6)) {
     spoken.add(lover);
     run.changeThreat(-8);

@@ -10,7 +10,7 @@ import { playFilm } from './CinematicScene';
 import { audio } from '../systems/AudioSystem';
 import { claimText } from '../systems/InterrogationSystem';
 import { getRun, RunState, startNewRun } from '../systems/RunState';
-import { CHAPTERS } from '../data/campaign';
+import { chapterOf } from '../data/sagas';
 import { finishChapter, newCampaign } from '../systems/Campaign';
 import { clearSavedRun, loadCampaign, freshCase, loadCareer, loadDifficulty, recordResult, saveCampaign, saveNotes } from '../systems/SaveSystem';
 import { LivePortrait } from '../ui/LivePortrait';
@@ -55,8 +55,8 @@ export class GameOverScene extends Phaser.Scene {
     clearSavedRun();
     // A campanha tem o próprio placar
     const career = run.chapter === null ? recordResult(run.playerRole, this.won) : loadCareer(run.playerRole);
-    if (run.chapter === 0) saveNotes(false);
-    if (run.chapter !== null) saveCampaign(finishChapter(loadCampaign() ?? newCampaign(), run, this.won));
+    if (run.chapter === 0 && run.story?.saga !== 'theater') saveNotes(false);
+    if (run.chapter !== null) saveCampaign(finishChapter(loadCampaign(run.story?.saga) ?? newCampaign(), run, this.won));
     audio.startAmbient(this.won ? 'dawn' : 'ruin');
     audio.stinger(this.won ? 'victory' : 'defeat');
 
@@ -75,7 +75,7 @@ export class GameOverScene extends Phaser.Scene {
     this.drawReconstruction(run);
 
     label(this, 34, 494, `${run.chapter !== null ? `Capítulo ${run.chapter + 1}` : `${run.daily ? 'Caso do Dia' : 'Caso'} nº ${run.seed}, ${run.level.name.toLowerCase()}`}`, { size: 16, color: UI.gold, fontStyle: 'bold' });
-    label(this, 34, 514, run.chapter !== null ? `${CHAPTERS[run.chapter].title}, ${run.level.name.toLowerCase()}` : `${career.won} de ${career.played} vencidas, sequência de ${career.streak}`, { size: 14, color: UI.dim });
+    label(this, 34, 514, run.chapter !== null ? `${chapterOf(run)!.title}, ${run.level.name.toLowerCase()}` : `${career.won} de ${career.played} vencidas, sequência de ${career.streak}`, { size: 14, color: UI.dim });
     const share = button(this, 372, 512, 190, 40, 'Copiar resultado', () => {
       const copied = () => (share.root.list[1] as Phaser.GameObjects.Text).setText('Copiado');
       navigator.clipboard?.writeText(shareText(run, this.won)).then(copied, () => {});

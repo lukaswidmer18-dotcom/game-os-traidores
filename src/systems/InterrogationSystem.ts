@@ -1,6 +1,7 @@
 import { g, joinNames, nameOf, NPCData } from '../data/npcs';
 import { ALIBI_LINES, NOTHING_SEEN, OPINION_LINES, SIGHTING_LINES } from '../data/dialogues';
-import { Confidence, CONFIDENCES, Reply } from '../data/confidences';
+import { sagaBy } from '../data/sagas';
+import { Confidence, Reply } from '../data/confidences';
 import { HOSTILE_OPINION, isHostile, TIE_TALK } from '../data/relations';
 import { inRoom } from '../data/rooms';
 import type { Mood } from '../assets/portraits';
@@ -128,7 +129,7 @@ function askMotive(run: RunState, npc: NPCData): Answer {
 
 /** A pergunta do capítulo, enquanto o ex estiver esperando resposta. */
 export function pendingConfidence(run: RunState, npcId: string): Confidence | null {
-  return run.chapter !== null && run.story?.exId === npcId && run.reply === null ? CONFIDENCES[run.chapter] : null;
+  return run.chapter !== null && run.story?.exId === npcId && run.reply === null ? sagaBy(run.story.saga).confidences[run.chapter] : null;
 }
 
 /**

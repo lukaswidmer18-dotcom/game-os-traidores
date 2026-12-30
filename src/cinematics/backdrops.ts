@@ -1,4 +1,4 @@
-import { BLEED, from, Ctx, disc, dither, glow, hill, mansion, pine, PW, rect } from './paint';
+import { BLEED, from, Ctx, disc, dither, gable, glow, hill, mansion, pine, PW, rect } from './paint';
 
 /**
  * Pinturas da campanha, 268x140: a parte de cima da tela, acima do texto. O
@@ -503,9 +503,45 @@ const pines = (ctx: Ctx): void => {
   for (const [x, h] of [[8, 60], [24, 44], [236, 52], [256, 74]]) pine(ctx, x, BACK_H, h, '#16132a');
 };
 
+/** Palco visto da plateia: boca de cena, tábuas e a caixa do ponto. */
+const theater = (ctx: Ctx): void => {
+  dither(ctx, 0, 0, PW, BACK_H, ['#0a0610', '#1c1020', '#120a16']);
+  rect(ctx, 0, 116, PW, 24, '#5a3424');
+  for (let i = -12; i <= 12; i++) line(ctx, 134 + i * 14, 116, 134 + i * 26, 140, 1, '#3a2018');
+  rect(ctx, 0, 116, PW, 1, '#8a5836');
+  rect(ctx, 0, 134, PW, 6, '#2a1712');
+  // Bastidores pintados ao fundo
+  for (const [x, h] of [[70, 60], [100, 74], [150, 70], [184, 58]]) {
+    rect(ctx, x, 116 - h, 22, h, '#1e1428');
+    gable(ctx, x + 11, 116 - h + 2, 13, 10, '#1e1428');
+    rect(ctx, x + 8, 116 - h + 14, 6, 9, '#3a2a48');
+  }
+  // Caixa do ponto
+  disc(ctx, 134, 137, 11, '#1a0f14');
+  disc(ctx, 134, 138, 8, '#ffca6a');
+  rect(ctx, 118, 138, 32, 2, '#2a1712');
+};
+
+/** Meia cortina, com a borda dourada à direita. */
+const drape = (ctx: Ctx): void => {
+  for (let x = 0; x < 150; x++) {
+    const fold = Math.sin(x / 4.4) + Math.sin(x / 11) * 0.5;
+    rect(ctx, x, 0, 1, 128 + Math.round(Math.sin(x / 4.4) * 2), fold > 0.7 ? '#9a3040' : fold > -0.3 ? '#7a2030' : '#561624');
+  }
+  rect(ctx, 146, 0, 4, 128, '#c89040');
+  for (let x = 0; x < 150; x += 3) rect(ctx, x, 124 + Math.round(Math.sin(x / 4.4) * 2), 2, 5, '#c89040');
+};
+
+const beam = (ctx: Ctx): void => {
+  for (let y = 0; y < 120; y++) {
+    const half = 5 + y * 0.32;
+    for (let x = -Math.floor(half); x < half; x++) if (((x * 3 + y * 5) & 7) / 8 < 0.75 - y / 260) rect(ctx, 45 + x, y, 1, 1, '#ffe7b8');
+  }
+};
+
 /** Tudo que `stages.ts` pode pôr em cena. */
 export const ART = {
   letter, paper, script, quill, blot, flame, clock, mirrorWall, mirrorGlass, figure, hand, parlor, fire, chair, reach, dark, arch, lantern,
   safeDoor, dial, dining, cloth, stairs, frame, foyer, inside, tablecloth, envelope, match, study, pendulum, armchair, velhart, stranger,
-  restingHand, key, dawnSky, sun, cloud, farHills, house, road, pines,
+  theater, drape, beam, restingHand, key, dawnSky, sun, cloud, farHills, house, road, pines,
 };

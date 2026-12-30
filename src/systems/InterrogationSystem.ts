@@ -62,6 +62,7 @@ export function conflictNote(run: RunState, npc: NPCData, before: number): strin
   if (conflicts.length <= before) return undefined;
   run.stats.contradictions += conflicts.length - before;
   const other = conflicts[conflicts.length - 1];
+  if (other.b === 'player') return 'Contradição: você viu essa pessoa em outro lugar.';
   if (other.a === other.b) return 'Contradição: esta versão não bate com a anterior.';
   return `Contradição: esta versão não bate com a de ${nameOf(other.a === npc.id ? other.b : other.a)}.`;
 }
@@ -176,8 +177,8 @@ function confront(run: RunState, npc: NPCData): Answer {
     if (npc.role === 'traitor') run.changeThreat(12);
     return {
       mood: 'angry',
-      text: otherId === npc.id ? `"Você ouviu mal. Eu nunca disse isso." ${npc.name} sustenta o seu olhar.` : `"Eu sei onde estava. Se ${other} conta outra história, pergunte a ${other} por quê." ${npc.name} sustenta o seu olhar.`,
-      note: otherId === npc.id ? 'Negou o que você ouviu. Isso continua pesando no Conselho.' : 'Manteve a versão. Uma das duas pessoas está mentindo.',
+      text: otherId === 'player' ? `"Você me viu? No escuro, de longe, com medo?" ${npc.name} sustenta o seu olhar.` : otherId === npc.id ? `"Você ouviu mal. Eu nunca disse isso." ${npc.name} sustenta o seu olhar.` : `"Eu sei onde estava. Se ${other} conta outra história, pergunte a ${other} por quê." ${npc.name} sustenta o seu olhar.`,
+      note: otherId === 'player' ? 'Negou o que você viu com os próprios olhos.' : otherId === npc.id ? 'Negou o que você ouviu. Isso continua pesando no Conselho.' : 'Manteve a versão. Uma das duas pessoas está mentindo.',
     };
   }
 

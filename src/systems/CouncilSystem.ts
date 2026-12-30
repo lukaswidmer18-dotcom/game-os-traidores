@@ -109,7 +109,8 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
   if (!book.isCleared(npcId)) {
     for (const c of book.conflictsOf(npcId).slice(0, 2)) {
       const other = nameOf(c.a === npcId ? c.b : c.a);
-      if (c.a === c.b) out.push({ text: `Contradisse a própria história (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 15, kind: 'self' });
+      if (c.b === 'player') out.push({ text: `Você viu com os próprios olhos ${inRoom(c.room)} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 20, kind: 'witnessed' });
+      else if (c.a === c.b) out.push({ text: `Contradisse a própria história (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 15, kind: 'self' });
       else out.push({ text: `Versão contradita por ${other} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 11, kind: 'conflict', otherId: c.a === npcId ? c.b : c.a });
     }
     if (!book.isExposed(npcId) && book.claims.some((c) => c.npcId === npcId && c.revised)) {
@@ -273,7 +274,7 @@ export function presentProof(run: RunState, npcId: string, proof: Evidence, show
   const night = run.lastNight;
   const claim = run.notebook.claimOf(npcId, night.night);
   const lying = claim && !claim.revised && night.truth[npcId] !== claim.room;
-  if ((proof.kind === 'conflict' || proof.kind === 'self' || proof.kind === 'hushed') && lying && !run.isTaken(npcId) && run.rng.chance(npc.role === 'traitor' ? 0.7 - run.level.nerve : 0.4)) {
+  if ((proof.kind === 'conflict' || proof.kind === 'self' || proof.kind === 'witnessed' || proof.kind === 'hushed') && lying && !run.isTaken(npcId) && run.rng.chance(npc.role === 'traitor' ? 0.7 - run.level.nerve : 0.4)) {
     const { claim: revised, verification } = reviseStory(run.rng, night, npc, run.keepers);
     run.notebook.addClaim(revised);
     run.notebook.verifications.push(verification);

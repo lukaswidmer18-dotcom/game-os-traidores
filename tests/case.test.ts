@@ -5,7 +5,7 @@ import { CRIME_ORDER, CRIMES } from '../src/data/crimes';
 import { findConflicts } from '../src/systems/CaseFile';
 import { ALLIANCE_TRUST, ask, pendingConfidence, replyTo, verifyStory } from '../src/systems/InterrogationSystem';
 import { computeVotes, Table } from '../src/systems/VoteSystem';
-import { nightRisk, resolveNight } from '../src/systems/NightSystem';
+import { catchRisk, finishNight, nightRisk, planNight, resolveNight } from '../src/systems/NightSystem';
 import { RunState } from '../src/systems/RunState';
 import { MEMORIES } from '../src/cinematics/memories';
 import { MOTIVES } from '../src/data/motives';
@@ -295,6 +295,52 @@ describe('elenco', () => {
     const { cast, ...old } = JSON.parse(JSON.stringify(new RunState('investigator', { seed: 9, cast: NPC_DATA.map((n) => n.id) })));
     expect(cast).toHaveLength(8);
     expect(RunState.fromJSON(JSON.stringify(old)).roster.map((n) => n.id)).toEqual(NPC_DATA.map((n) => n.id));
+  });
+});
+
+describe('a noite jogada', () => {
+  const quiet = { foiled: false, caught: 'no' as const, marks: 0, seen: [], noticedBy: [] };
+
+  it('o plano é a verdade da noite, e só vale quando ela termina', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const run = new RunState('investigator', { seed });
+      const plan = planNight(run);
+      expect(run.nights).toHaveLength(1);
+      expect(plan.record.truth[plan.victimId]).toBe(plan.record.crimeRoom);
+      expect(plan.record.truth[plan.culpritId]).toBe(plan.record.crimeRoom);
+      const seen = run.aliveNPCs.map((n) => n.id).filter((id) => id !== plan.victimId && id !== plan.culpritId).slice(0, 3);
+      finishNight(run, plan, { ...quiet, marks: 2, seen });
+      expect(run.isAlive(plan.victimId)).toBe(false);
+      for (const t of run.notebook.testimonies) expect(t.room).toBe(run.lastNight.truth[t.about]);
+      for (const s of run.notebook.sightings) expect(run.traits[plan.culpritId][s.trait.kind]).toBe(s.trait.value);
+      // Só quem mente sobre a noite entra em conflito com os olhos do jogador
+      for (const id of seen) {
+        run.notebook.addClaim(run.lastNight.claims[id]);
+        const caught = run.notebook.conflicts().some((c) => c.a === id && c.b === 'player');
+        expect(caught).toBe(run.lastNight.claims[id].room !== run.lastNight.truth[id]);
+      }
+    }
+  });
+
+  it('impedir o ataque salva a pessoa, que conta onde estava', () => {
+    const run = new RunState('investigator', { seed: 4 });
+    const plan = planNight(run);
+    const result = finishNight(run, plan, { ...quiet, foiled: true, marks: 2 });
+    expect(result.saved).toBe(true);
+    expect(run.aliveNPCs).toHaveLength(8);
+    expect(run.lastNight.victimId).toBeNull();
+    expect(run.lastNight.claims[plan.victimId].room).toBe(plan.record.crimeRoom);
+    expect(RunState.fromJSON(JSON.stringify(run)).lastNight.victimId).toBeNull();
+  });
+
+  it('a primeira noite não mata, e a dificuldade pesa nas outras', () => {
+    const run = new RunState('investigator', { seed: 4 });
+    expect(catchRisk(run)).toBe(0);
+    run.day = 2;
+    const hard = new RunState('investigator', { seed: 4, rules: { difficulty: 'hard' } });
+    hard.day = 2;
+    expect(catchRisk(run)).toBeGreaterThan(0.1);
+    expect(catchRisk(hard)).toBeGreaterThan(catchRisk(run));
   });
 });
 

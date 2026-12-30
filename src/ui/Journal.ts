@@ -211,8 +211,8 @@ export class Journal {
       })),
       ...run.notebook.overheard.map((o) => ({ title: `Ouvido às escondidas, dia ${o.day}`, text: o.text, color: UI.text as string })),
       ...run.notebook.testimonies.map((t) => ({
-        title: `${t.struck ? 'Relato derrubado de' : t.by === t.about ? 'Deslize de' : 'Relato de'} ${nameOf(t.by)}, ${t.night === 0 ? 'véspera' : `noite ${t.night}`}`,
-        text: t.by === t.about ? `Ao repetir a história, disse que estava ${inRoom(t.room)}.`
+        title: t.by === 'player' ? `Você viu, noite ${t.night}` : `${t.struck ? 'Relato derrubado de' : t.by === t.about ? 'Deslize de' : 'Relato de'} ${nameOf(t.by)}, ${t.night === 0 ? 'véspera' : `noite ${t.night}`}`,
+        text: t.by === 'player' ? `${nameOf(t.about)} estava ${inRoom(t.room)}. Você viu com os próprios olhos.` : t.by === t.about ? `Ao repetir a história, disse que estava ${inRoom(t.room)}.`
           : `Diz ter visto ${nameOf(t.about)} ${inRoom(t.room)}.${t.struck ? ' Atrapalhou-se ao repetir.' : ' É a palavra de quem contou.'}`,
         color: (t.struck ? UI.dim : UI.text) as string,
       })),

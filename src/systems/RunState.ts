@@ -184,9 +184,17 @@ export class RunState {
 
   /** Simula a noite com quem estava vivo ao anoitecer e espalha os rastros dela. */
   recordNight(night: number, culpritId: string, victimId: string | null): NightRecord {
-    const record = simulateNight({
+    return this.commitNight(this.simulate(night, culpritId, victimId));
+  }
+
+  /** Como a noite será, sem que ela ainda tenha acontecido. */
+  simulate(night: number, culpritId: string, victimId: string | null): NightRecord {
+    return simulateNight({
       rng: this.rng, night, alive: this.aliveNPCs, traits: this.traits, culpritId, victimId, keepers: this.keepers, scene: CRIMES[this.crime].room,
     });
+  }
+
+  commitNight(record: NightRecord): NightRecord {
     this.nights.push(record);
     this.clueSystem.add(...generateNightClues(this.rng, record, this.traits, this.rules.plants, this.crime));
     return record;

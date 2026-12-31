@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DOOR_SIZE, GATED_DOORS, getGatedDoorCenter, ROOMS } from '../data/world';
+import type { Box } from './beam';
 import { audio } from '../systems/AudioSystem';
 import { RunState } from '../systems/RunState';
 
@@ -13,22 +14,31 @@ interface Door {
   y: number;
   leaves: Leaf[];
   open: boolean;
+  /** Numa parede deitada: a porta liga o cômodo de cima ao de baixo. */
+  flat: boolean;
 }
 
 /** Portas duplas que se abrem para quem passa. São só imagem: não bloqueiam ninguém. */
 export class DoorLeaves {
   private readonly doors: Door[] = [];
+  private readonly gates: Array<{ id: string; x: number; y: number; flat: boolean }> = [];
 
-  constructor(private readonly scene: Phaser.Scene, run: RunState) {
+  constructor(private readonly scene: Phaser.Scene, private readonly run: RunState) {
     const seen = new Set<string>();
-    const gated = GATED_DOORS.filter((d) => !run.openedDoors.has(d.id)).map(getGatedDoorCenter);
+    const gated = GATED_DOORS.filter((d) => !run.openedDoors.has(d.id)).map((d) => ({ ...getGatedDoorCenter(d), id: d.id }));
     for (const room of ROOMS) {
       for (const way of room.doorways) {
         const horizontal = way.side === 'top' || way.side === 'bottom';
         const x = horizontal ? room.x + way.offset : way.side === 'left' ? room.x : room.x + room.w;
         const y = horizontal ? (way.side === 'top' ? room.y : room.y + room.h) : room.y + way.offset;
         const key = `${x},${y}`;
-        if (seen.has(key) || gated.some((g) => Math.abs(g.x - x) < 2 && Math.abs(g.y - y) < 2)) continue;
+        if (seen.has(key)) continue;
+        const gate = gated.find((g) => Math.abs(g.x - x) < 2 && Math.abs(g.y - y) < 2);
+        if (gate) {
+          seen.add(key);
+          this.gates.push({ id: gate.id, x, y, flat: horizontal });
+          continue;
+        }
         seen.add(key);
         const half = DOOR_SIZE / 2;
         const leaves = [-1, 1].map((side): Leaf => {
@@ -39,9 +49,16 @@ export class DoorLeaves {
             .setDepth(-3);
           return { rect, axis: horizontal ? 'scaleX' : 'scaleY' };
         });
-        this.doors.push({ x, y, leaves, open: false });
+        this.doors.push({ x, y, leaves, open: false, flat: horizontal });
       }
     }
+  }
+
+  /** Portas fechadas seguram a luz. As trancadas, também. */
+  shut(): Box[] {
+    const half = DOOR_SIZE / 2;
+    return [...this.doors.filter((d) => !d.open), ...this.gates.filter((g) => !this.run.openedDoors.has(g.id))]
+      .map((d) => (d.flat ? { x: d.x - half, y: d.y - 4, w: DOOR_SIZE, h: 8 } : { x: d.x - 4, y: d.y - half, w: 8, h: DOOR_SIZE }));
   }
 
   update(player: { x: number; y: number }, others: Array<{ x: number; y: number }>): void {

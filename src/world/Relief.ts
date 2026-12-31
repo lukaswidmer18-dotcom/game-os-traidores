@@ -3,6 +3,7 @@ import { OUTDOORS, ROOMS } from '../data/world';
 import { Lighting, roomAt } from '../design/Lighting';
 import { Caster, MansionMap } from './MansionMap';
 import { Bounds, Cast, cast, Point, Source, strongest, sweep } from './shadows';
+import type { Torch } from './Torch';
 
 type Room = (typeof ROOMS)[number];
 /** Alguém de pé: o que a sombra copia é o desenho do quadro atual. */
@@ -26,7 +27,8 @@ const INK = 0x05020a;
 const FLOOR = -5.4;
 const PERSON = 27;
 const FEET = 13;
-const LANTERN = 135;
+/** O feixe alcança mais que o chão em volta dele. */
+const LANTERN = 215;
 /** Luar aberto, do lado de fora: vem sempre do mesmo canto. */
 const MOON = { angle: 0.5, alpha: 0.3 };
 
@@ -42,6 +44,7 @@ export class Relief {
   private readonly moving: Phaser.GameObjects.Graphics;
   private readonly sources = new Map<string, Source[]>();
   private dark: boolean | null = null;
+  private torch: Torch | null = null;
 
   constructor(private readonly scene: Phaser.Scene, private readonly map: MansionMap, heads: number) {
     this.still = scene.add.graphics().setDepth(FLOOR);
@@ -57,7 +60,8 @@ export class Relief {
       this.light(lighting);
       this.drawStill();
     }
-    this.drawMoving(player, lighting.lantern);
+    this.torch = lighting.torch;
+    this.drawMoving(player);
     this.drawPeople(player, others, lighting);
     this.hang(player);
   }
@@ -89,23 +93,29 @@ export class Relief {
     }
   }
 
-  /** Quem anda com a lanterna vê as sombras dos móveis girarem em volta. */
-  private drawMoving(player: Standing, lantern: number): void {
+  /** O que o feixe toca joga a sombra para longe da lanterna. */
+  private byTorch(foot: Point, area: Bounds, tall: number): Cast | null {
+    if (!this.torch) return null;
+    const hit = this.torch.on(foot);
+    return hit > 0 ? cast(foot, { x: this.torch.origin.x, y: this.torch.origin.y + 8, reach: LANTERN, power: 0.95 * Math.min(1, hit * 1.6) }, area, tall) : null;
+  }
+
+  /** Quem anda com a lanterna vê as sombras dos móveis girarem com o feixe. */
+  private drawMoving(player: Standing): void {
     this.moving.clear();
     const room = roomAt(player.x, player.y);
-    if (!room || lantern < 0.05) return;
-    const source = { x: player.x, y: player.y + FEET, reach: LANTERN, power: 0.6 * lantern };
-    const area = inner(room);
+    if (!room || !this.torch?.power) return;
     for (const caster of this.map.casters) {
-      if (caster.room !== room) continue;
       const { base } = caster;
-      const shade = cast({ x: base.x + base.w / 2, y: base.y + base.h / 2 }, source, area, caster.tall);
+      const foot = { x: base.x + base.w / 2, y: base.y + base.h / 2 };
+      if (Math.abs(foot.x - player.x) > LANTERN || Math.abs(foot.y - player.y) > LANTERN) continue;
+      const area = inner(caster.room);
+      const shade = this.byTorch(foot, area, caster.tall);
       if (shade) this.fill(this.moving, caster, shade, area);
     }
   }
 
   private drawPeople(player: Standing, others: Standing[], lighting: Lighting): void {
-    const here = roomAt(player.x, player.y);
     let used = 0;
     for (const who of [player, ...others]) {
       const room = roomAt(who.x, who.y);
@@ -113,7 +123,7 @@ export class Relief {
       const foot = { x: who.x, y: who.y + FEET };
       const area = inner(room);
       const shades = (this.sources.get(room.id) ?? []).map((s) => cast(foot, s, area, PERSON));
-      if (who !== player && room === here) shades.push(cast(foot, { x: player.x, y: player.y + FEET, reach: LANTERN, power: 0.75 * lighting.lantern }, area, PERSON));
+      if (who !== player) shades.push(this.byTorch(foot, area, PERSON));
       if (OUTDOORS.has(room.id)) shades.push({ angle: MOON.angle, length: PERSON * 0.85, alpha: MOON.alpha + 0.1 });
       // No relâmpago, a janela joga todo mundo no chão
       if (lighting.flashing > 0.03) for (const b of this.map.beams) if (b.roomId === room.id) shades.push(cast(foot, { x: b.x, y: b.y + 8, reach: 230, power: lighting.flashing }, area, PERSON * 1.4));

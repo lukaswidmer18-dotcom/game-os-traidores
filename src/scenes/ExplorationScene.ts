@@ -19,6 +19,7 @@ import { STORY_DAYS } from '../data/storyDays';
 import {
   CLUE_POSITIONS, DOOR_SIZE, GATED_DOORS, GatedDoor, getGatedDoorCenter, getNPCSpawnPosition,
   KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, SecretLever, WALL_THICKNESS, WORLD_HEIGHT, WORLD_WIDTH,
+  OUTDOORS,
 } from '../data/world';
 import { FONT, PALETTE, SPECTACLE, VIEW } from '../design/constants';
 import { burst, fadeOutTo } from '../design/effects';
@@ -58,6 +59,7 @@ import { NavGrid } from '../world/nav';
 import { HouseLife } from '../world/HouseLife';
 import { Weather } from '../world/Weather';
 import { MansionMap } from '../world/MansionMap';
+import { Torch } from '../world/Torch';
 import { Relief } from '../world/Relief';
 
 /** Zoom do mundo em pixels de tela: cada pixel de arte vira 4x4 no canvas de alta resolução. */
@@ -81,6 +83,7 @@ export class ExplorationScene extends Phaser.Scene {
   private run!: RunState;
   private map!: MansionMap;
   private relief!: Relief;
+  private torch!: Torch;
   private nav!: NavGrid;
   private lighting!: Lighting;
   private player!: Player;
@@ -198,6 +201,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.placeLuggage();
     if (canExamine(this.run)) this.markScene();
     this.relief = new Relief(this, this.map, this.npcs.length + 1);
+    this.torch = new Torch(this, this.map, this.doors, this.player);
     const world = [...this.children.list];
 
     this.lighting = new Lighting(this, this.map.lights, this.map.beams, this.run.rules.dark);
@@ -578,6 +582,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.hud.setHint('');
     npc.setLit(false);
     this.visiting = Boolean(visit) && this.slip !== null && firstTime('visita');
+    npc.speak(2600);
     this.conversation.open(npc.data, visit);
     this.frameTalk(true);
   }
@@ -1055,6 +1060,7 @@ export class ExplorationScene extends Phaser.Scene {
     const target = this.actionsUsed / this.run.actionsPerDay;
     this.dayProgress += (target - this.dayProgress) * Math.min(1, delta / 1500);
     this.cullScenery();
+    this.shine(delta);
     this.lighting.update(this.cameras.main, this.player, this.dayProgress, time);
     this.relief.update(this.lighting, this.player, this.npcs);
 
@@ -1082,6 +1088,16 @@ export class ExplorationScene extends Phaser.Scene {
     this.life.update(time);
     this.visitor?.bubble.setPosition(this.visitor.npc.x, this.visitor.npc.y - 32);
     this.hud.drawDots(this.player, this.run.rules.dark || this.darkened ? [] : this.npcs.map((n) => ({ x: n.x, y: n.y, color: n.data.color })));
+  }
+
+  /** Onde não há velas, a lanterna sai do cinto: casa apagada ou do lado de fora. */
+  private shine(delta: number): void {
+    const here = roomAt(this.player.x, this.player.y);
+    const held = this.opened && (this.lighting.isDark || OUTDOORS.has(here?.id ?? ''));
+    this.torch.update(delta, held, this.busy());
+    this.lighting.torch = this.torch;
+    this.lighting.lantern = 1 - 0.55 * this.torch.power;
+    if (this.torch.power > 0.5 && !this.busy()) for (const npc of this.npcs) if (this.torch.on(npc) > 0.45) npc.dazzle(this.player);
   }
 
   /** Tapete por cima do piso abafa o passo. */
@@ -1141,7 +1157,7 @@ export class ExplorationScene extends Phaser.Scene {
       npc.setLit(roomAt(npc.x, npc.y) === here);
     }
     if (this.run.rules.dark) {
-      for (const s of this.spots) for (const part of s.parts) (part as Phaser.GameObjects.Image).setVisible(distance(s) < 78);
+      for (const s of this.spots) for (const part of s.parts) (part as Phaser.GameObjects.Image).setVisible(distance(s) < 62 || this.torch.on(s) > 0.2);
     }
     this.nearSpot = this.spots.find((s) => distance(s) < s.range) ?? null;
 

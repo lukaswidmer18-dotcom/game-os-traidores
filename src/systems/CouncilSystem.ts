@@ -116,6 +116,14 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
       else if (c.a === c.b) out.push({ text: `Contradisse a própria história (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 15, kind: 'self' });
       else out.push({ text: `Versão contradita por ${other} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 11, kind: 'conflict', otherId: c.a === npcId ? c.b : c.a });
     }
+    for (const claim of book.claims.filter((c) => c.npcId === npcId && !c.revised)) {
+      const when = claim.night === 0 ? 'véspera' : `noite ${claim.night}`;
+      const lost = book.belongings.find((o) => o.night === claim.night && o.npcId === npcId && o.room !== claim.room);
+      const seen = book.places.find((p) => p.night === claim.night && p.room === claim.room);
+      if (lost) out.push({ text: `Deixou um objeto ${inRoom(lost.room)} e disse que estava em outro lugar (${when})`, weight: 13, kind: 'belonging' });
+      if (seen && seen.count === 0) out.push({ text: `Disse que estava ${inRoom(claim.room)}, e ninguém entrou lá (${when})`, weight: 17, kind: 'place' });
+      else if (seen && book.claimants(claim.night, claim.room).length > seen.count) out.push({ text: `Mais gente diz ter estado ${inRoom(claim.room)} do que coube lá (${when})`, weight: 6, kind: 'place' });
+    }
     if (!book.isExposed(npcId) && book.claims.some((c) => c.npcId === npcId && c.revised)) {
       out.push({ text: 'Mudou a própria história', weight: 10, kind: 'revised' });
     }
@@ -279,7 +287,7 @@ export function presentProof(run: RunState, npcId: string, proof: Evidence, show
   const night = run.lastNight;
   const claim = run.notebook.claimOf(npcId, night.night);
   const lying = claim && !claim.revised && night.truth[npcId] !== claim.room;
-  if ((proof.kind === 'conflict' || proof.kind === 'self' || proof.kind === 'witnessed' || proof.kind === 'hushed') && lying && !run.isTaken(npcId) && run.rng.chance(npc.role === 'traitor' ? 0.7 - run.level.nerve : 0.4)) {
+  if ((proof.kind === 'conflict' || proof.kind === 'self' || proof.kind === 'witnessed' || proof.kind === 'hushed' || proof.kind === 'place' || proof.kind === 'belonging') && lying && !run.isTaken(npcId) && run.rng.chance(npc.role === 'traitor' ? 0.7 - run.level.nerve : 0.4)) {
     const { claim: revised, verification } = reviseStory(run.rng, night, npc, run.keepers);
     run.notebook.addClaim(revised);
     run.notebook.verifications.push(verification);

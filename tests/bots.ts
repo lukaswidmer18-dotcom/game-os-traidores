@@ -8,7 +8,8 @@ import { Difficulty } from '../src/systems/rules';
 import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
 import { Chat, drawChat, overhear } from '../src/systems/Household';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
-import { canExamine, conclude, sceneFinds } from '../src/systems/Search';
+import type { Clue } from '../src/data/clues';
+import { canExamine, conclude, giveOwner, possibleOwners, readPlace, sceneFinds } from '../src/systems/Search';
 import { rememberCouncil } from '../src/systems/Memory';
 import { computeVotes, Table } from '../src/systems/VoteSystem';
 
@@ -25,10 +26,18 @@ export function deduce(run: RunState, id: string): number {
   if (book.hidden.some((h) => h.npcId === id)) score += 1.3;
   if (book.hushed.some((h) => h.npcId === id)) score += 1.3;
   if (book.stumbles.some((s) => s.npcId === id)) score += 1.2;
+  for (const claim of book.claims.filter((c) => c.npcId === id && !c.revised)) {
+    const seen = book.places.find((p) => p.night === claim.night && p.room === claim.room);
+    if (seen?.count === 0) score += 2.2;
+    else if (seen && book.claimants(claim.night, claim.room).length > seen.count) score += 0.7;
+    const lost = book.belongings.find((o) => o.night === claim.night && o.npcId === id);
+    if (lost) score += lost.room === claim.room ? -1 : 1.6;
+  }
   const traits = run.traits[id];
   for (const clue of run.clueSystem.getCollected()) {
     if (clue.planted) continue; // a descrição denuncia
     if (clue.names) score += clue.names.includes(id) ? 1.4 : -0.3;
+    for (const f of clue.not ?? []) if (traits[f.kind] === f.value) score -= 0.9;
     for (const f of clue.traits) score += traits[f.kind] === f.value ? 0.7 : -0.5;
   }
   for (const s of book.sightings) {
@@ -63,6 +72,14 @@ function search(run: RunState): void {
   if (canExamine(run)) conclude(run, find.kind, run.traits[run.lastNight.culpritId][find.kind]);
 }
 
+/** Alterna os tipos: ninguém olha só pegada. */
+function pickClues(run: RunState): Clue[] {
+  const all = run.clueSystem.getAvailable(run.day);
+  const extra = all.filter((c) => c.lost || c.count !== undefined);
+  const plain = all.filter((c) => !extra.includes(c));
+  return [plain[0], extra[extra.length - 1], ...plain.slice(1), ...extra.slice(0, -1)].filter(Boolean);
+}
+
 function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens: boolean): void {
   const npcs = rng.shuffle(run.aliveNPCs);
   let left = run.actionsPerDay;
@@ -72,8 +89,11 @@ function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens
     return;
   }
   // Humano atento: metade do dia em pistas e confrontos, metade em álibis
-  for (const clue of run.clueSystem.getAvailable(run.day).slice(0, listens ? 2 : 3)) {
+  for (const clue of pickClues(run).slice(0, listens ? 2 : 3)) {
     run.clueSystem.collect(clue.id);
+    if (clue.count !== undefined) readPlace(run, clue);
+    // Quem conversa reconhece o dono quase sempre
+    if (clue.lost) giveOwner(run, clue, rng.chance(0.85) ? clue.ownerId : rng.pick(possibleOwners(run, clue)));
     left--;
   }
   if (listens) {

@@ -1,5 +1,8 @@
 import { Claim, Conflict, findConflicts, Sighting, Testimony, Verification } from './CaseFile';
 
+/** Quem contradiz é a casa: um cômodo, um objeto. */
+export const HOUSE = 'house';
+
 export type Mark = 'none' | 'suspect' | 'clear';
 
 /** Um voto revelado no Conselho. */
@@ -34,6 +37,10 @@ export class Notebook {
   searched: string[] = [];
   /** O que se achou escondido na mala de alguém. */
   hidden: Array<{ npcId: string; item: string }> = [];
+  /** Quanta gente esteve num cômodo, lido no próprio cômodo. */
+  places: Array<{ night: number; room: string; count: number }> = [];
+  /** Objetos a que o jogador deu um dono, certo ou errado. */
+  belongings: Array<{ night: number; room: string; npcId: string; item: string }> = [];
   met: string[] = [];
   marks: Record<string, Mark> = {};
   /** Laços já percebidos, por um dos dois ids. */
@@ -79,7 +86,20 @@ export class Notebook {
   confrontable(npcId: string): Conflict | undefined {
     const between = findConflicts(this.claims).filter((c) => c.a === npcId || c.b === npcId);
     const seen = this.conflicts().filter((c) => c.a === npcId && this.testimonies.some((t) => t.about === c.a && t.by === c.b && t.night === c.night));
-    return [...seen, ...between].find((c) => !this.confronted.includes(`${c.night}:${npcId}`));
+    return [...seen, ...between, ...this.houseSays(npcId)].find((c) => !this.confronted.includes(`${c.night}:${npcId}`));
+  }
+
+  /** O álibi que os próprios cômodos desmentem: ninguém esteve lá, ou um objeto da pessoa ficou em outro lugar. */
+  houseSays(npcId: string): Conflict[] {
+    return this.claims.filter((c) => c.npcId === npcId && !c.revised).flatMap((c) => [
+      ...this.places.filter((p) => p.night === c.night && p.room === c.room && p.count === 0),
+      ...this.belongings.filter((o) => o.night === c.night && o.npcId === npcId && o.room !== c.room),
+    ].map(({ night, room }) => ({ night, a: npcId, b: HOUSE, room })));
+  }
+
+  /** Quem diz ter passado aquela noite no cômodo. */
+  claimants(night: number, room: string): string[] {
+    return this.claims.filter((c) => c.night === night && c.room === room && !c.revised).map((c) => c.npcId);
   }
 
   /** Mudou a história e o cômodo provou que a nova versão também era mentira. */

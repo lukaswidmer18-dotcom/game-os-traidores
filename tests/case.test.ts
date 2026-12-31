@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PLANTED_TELL } from '../src/data/clues';
+import { reword } from '../src/data/clues';
+import { BELONGINGS, PLANTED_TELLS } from '../src/data/traces';
+import { giveOwner, placeCheck, possibleOwners, readPlace } from '../src/systems/Search';
 import { ALIBI_LINES, GREETINGS, NOTHING_SEEN } from '../src/data/dialogues';
 import { CRIME_ORDER, CRIMES } from '../src/data/crimes';
 import { findConflicts } from '../src/systems/CaseFile';
@@ -71,7 +73,10 @@ describe('o caso é justo', () => {
         for (const fact of clue.traits) {
           expect(run.traits[clue.ownerId][fact.kind] === fact.value).toBe(!clue.planted);
         }
-        expect(clue.description.includes(PLANTED_TELL)).toBe(clue.planted);
+        for (let i = 0; i < 3; i++) {
+          expect(PLANTED_TELLS.some((t) => clue.description.includes(t))).toBe(clue.planted);
+          reword(clue);
+        }
       }
     }
   });
@@ -454,7 +459,8 @@ describe('Conselho vivo', () => {
       const count = (all: Record<string, string | null>) => Object.values(all).filter((t) => t === target).length;
       if (count(table.leanings()) > count(before)) moved++;
       // Traidores não se deixam levar pelo público contra si mesmos; ninguém deixa de suspeitar por causa de uma prova
-      expect(count(table.leanings())).toBeGreaterThanOrEqual(count(before) - 1);
+      // São dois Traidores, e os dois podem mudar de nome ao mesmo tempo
+      expect(count(table.leanings())).toBeGreaterThanOrEqual(count(before) - 2);
     }
     expect(moved).toBeGreaterThan(120);
   });
@@ -1211,5 +1217,99 @@ describe('a partida guarda o lugar', () => {
     expect(whereLeft(run)).toBe('Dia 1, no Escritório, 1 ação restante');
     expect(recap(run, run.actionsPerDay)).toContain('O dia acabou');
     expect([ago(0), ago(60_000), ago(3 * 3_600_000), ago(50 * 3_600_000)]).toEqual(['agora há pouco', 'há 1 minuto', 'há 3 horas', 'há 2 dias']);
+  });
+});
+
+describe('pistas de tipos diferentes', () => {
+  const nights = (n = 200) => SEEDS.slice(0, n).map((seed) => {
+    const run = new RunState('investigator', { seed });
+    resolveNight(run, { kind: 'lock' });
+    return run;
+  });
+
+  it('toda pista diz a verdade sobre a noite, e nenhum texto sai com buraco', () => {
+    const kinds = { place: 0, lost: 0, not: 0, trait: 0 };
+    for (const run of nights()) {
+      for (const clue of run.clueSystem.all()) {
+        for (let i = 0; i < 2; i++) {
+          expect(clue.description.length, clue.id).toBeGreaterThan(8);
+          expect(clue.description).not.toMatch(/undefined|\{|\}/);
+          reword(clue);
+        }
+        const record = run.nights.find((r) => r.night === clue.night);
+        if (!record) continue;
+        for (const f of clue.not ?? []) expect(run.traits[record.culpritId][f.kind]).not.toBe(f.value);
+        if (clue.count !== undefined) {
+          kinds.place++;
+          expect(clue.count).toBe(Object.values(record.truth).filter((r) => r === clue.room).length);
+        } else if (clue.lost) {
+          kinds.lost++;
+          expect(BELONGINGS[clue.ownerId]).toContain(clue.description);
+          expect(possibleOwners(run, clue)).toContain(clue.ownerId);
+          // Inocente perde a coisa onde esteve; o culpado, onde ninguém estava
+          if (clue.ownerId !== record.culpritId) expect(record.truth[clue.ownerId]).toBe(clue.room);
+          else expect(Object.values(record.truth)).not.toContain(clue.room);
+        } else if (clue.not?.length) kinds.not++;
+        else kinds.trait++;
+      }
+    }
+    console.info('famílias', JSON.stringify(kinds));
+    for (const n of Object.values(kinds)) expect(n).toBeGreaterThan(40);
+  });
+
+  it('a véspera traz um tipo extra, e as noites seguintes misturam pelo menos três', () => {
+    let rich = 0;
+    for (const run of nights(120)) {
+      const of = (night: number) => run.clueSystem.all().filter((c) => c.night === night && !c.planted).map((c) => (c.lost ? 'objeto' : c.count !== undefined ? 'lugar' : c.not?.length ? 'exclui' : 'rastro'));
+      expect(of(0).filter((k) => k === 'objeto' || k === 'lugar').length).toBeLessThanOrEqual(1);
+      if (new Set(of(1)).size >= 3) rich++;
+      const rooms = run.clueSystem.all().filter((c) => c.night === 1 && (c.lost || c.count !== undefined)).map((c) => c.room);
+      expect(new Set(rooms).size).toBe(rooms.length);
+    }
+    expect(rich).toBeGreaterThan(95);
+  });
+
+  it('um cômodo vazio desmente quem diz ter estado lá, e nunca um inocente que falou a verdade', () => {
+    let caught = 0;
+    for (const run of nights()) {
+      const clue = run.clueSystem.all().find((c) => c.count === 0);
+      if (!clue) continue;
+      const record = run.nights.find((r) => r.night === clue.night)!;
+      for (const c of Object.values(record.claims)) run.notebook.addClaim(c);
+      readPlace(run, clue);
+      for (const id of run.notebook.claimants(clue.night, clue.room)) {
+        caught++;
+        expect(record.truth[id]).not.toBe(clue.room);
+        expect(run.notebook.houseSays(id)).toHaveLength(1);
+        if (run.isAlive(id)) expect(evidenceAgainst(run, id).some((e) => e.kind === 'place')).toBe(true);
+      }
+      expect(placeCheck(run, clue)).not.toMatch(/undefined/);
+    }
+    expect(caught).toBeGreaterThan(20);
+  });
+
+  it('dar o dono certo a um objeto confirma quem falou a verdade; o errado pode acusar um inocente', () => {
+    for (const run of nights()) {
+      const clue = run.clueSystem.all().find((c) => c.lost && c.night === 0);
+      if (!clue) continue;
+      const record = run.nights[0];
+      for (const c of Object.values(record.claims)) run.notebook.addClaim(c);
+      const note = giveOwner(run, clue, clue.ownerId);
+      const honest = record.truth[clue.ownerId] === record.claims[clue.ownerId].room;
+      expect(note.includes('Bate com o álibi')).toBe(honest);
+      expect(run.notebook.houseSays(clue.ownerId).length > 0).toBe(!honest);
+      giveOwner(run, clue, null);
+      expect(run.notebook.houseSays(clue.ownerId)).toHaveLength(0);
+    }
+  });
+
+  it('partida salva antes disto continua com os mesmos segredos', () => {
+    for (const seed of SEEDS.slice(0, 40)) {
+      const run = new RunState('investigator', { seed });
+      const { keepers, ...old } = JSON.parse(JSON.stringify(run));
+      const back = RunState.fromJSON(JSON.stringify(old));
+      expect(back.keepers).toEqual(keepers);
+      expect(RunState.fromJSON(JSON.stringify(run)).keepers).toEqual(run.keepers);
+    }
   });
 });

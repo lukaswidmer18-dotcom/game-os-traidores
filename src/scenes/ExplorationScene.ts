@@ -40,6 +40,8 @@ import { DialogueBox } from '../ui/DialogueBox';
 import { HUD } from '../ui/HUD';
 import { InterrogationPanel } from '../ui/InterrogationPanel';
 import { houseEmitters } from '../world/emitters';
+import { reword } from '../data/clues';
+import { readPlace } from '../systems/Search';
 import { Journal, JournalTab } from '../ui/Journal';
 import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
 import { showClash } from '../ui/clash';
@@ -191,7 +193,13 @@ export class ExplorationScene extends Phaser.Scene {
     this.touch = new TouchControls(this, () => this.pressAction());
     this.dialogueBox = new DialogueBox(this, VIEW.w, VIEW.h);
     const claimUI = (objs: Phaser.GameObjects.GameObject[]) => this.claimUI(objs);
-    this.journal = new Journal(this, this.run, claimUI);
+    this.journal = new Journal(this, this.run, claimUI, (clue) => {
+      this.journal.close();
+      this.examine.askOwner(clue, (note) => {
+        this.toast(note);
+        this.refreshDay();
+      });
+    });
     this.conversation = new InterrogationPanel(this, this.run, {
       ask: (npc, question) => this.handleAsk(npc, question),
       hearVisit: (visit) => this.withClash(visit.npcId, () => hearVisit(this.run, visit)),
@@ -577,15 +585,21 @@ export class ExplorationScene extends Phaser.Scene {
     const destroy = this.run.isPlayerTraitor();
     for (const clue of this.run.clueSystem.getAvailable(this.run.day)) {
       const pos = CLUE_POSITIONS[clue.id] ? this.nav.nearestFree(CLUE_POSITIONS[clue.id]) : this.spotIn(clue.room, clue.id);
-      const icon = clue.names ? 'paper' : clue.traits.length > 1 ? 'cloak' : clue.traits[0].kind;
+      const icon = clue.lost ? 'trinket' : clue.count !== undefined ? 'cup' : clue.not?.length ? 'paper' : clue.names ? 'paper' : clue.traits.length > 1 ? 'cloak' : clue.traits[0].kind;
       this.addSpot(clue.id, pos.x, pos.y, TEXTURE_KEYS[icon], 0xffd257, destroy ? '[E] recolher o rastro' : '[E] examinar', () => {
         if (!this.spendAction()) return;
         this.run.clueSystem.collect(clue.id);
+        reword(clue);
         this.today.clue = true;
         this.removeSpot(clue.id, PALETTE.particle.cluePickup);
         audio.chime();
         this.cameras.main.shake(80, 0.003);
-        this.dialogueBox.show(destroy ? 'Rastro recolhido' : 'Pista', clue.description);
+        if (clue.lost) this.examine.askOwner(clue, (note) => {
+          this.toast(note);
+          this.refreshDay();
+        });
+        else if (clue.count !== undefined) this.dialogueBox.show('O que o cômodo conta', `${clue.description} ${readPlace(this.run, clue)}`);
+        else this.dialogueBox.show(destroy ? 'Rastro recolhido' : clue.not?.length ? 'Pista: quem não foi' : 'Pista', clue.description);
         this.refreshDay();
       });
     }

@@ -102,7 +102,7 @@ export function explorationNote(run: RunState, at: GuideContext): Note | null {
     };
   }
   if (at.clueLeft && run.clueSystem.getCollected().length === 0) {
-    return { id: 'clue', text: 'Alguém passou com pressa. Rastro não diz nome: diz cabelo, sapato, mão ou cheiro.', how: `Siga a seta até o brilho dourado e ${act}.`, spot: 'clue' };
+    return { id: 'clue', text: 'Alguém passou com pressa. Rastro não diz nome: diz como era, quantos eram ou o que caiu do bolso.', how: `Siga a seta até o brilho dourado e ${act}.`, spot: 'clue' };
   }
   return at.actionsLeft <= 2 ? council : null;
 }

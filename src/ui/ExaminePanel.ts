@@ -4,7 +4,10 @@ import { OBSERVATIONS } from '../data/evidence';
 import { TRAIT_LABEL, TRAIT_VALUES } from '../data/traits';
 import { UI, VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
-import { conclude, Find, sceneFinds } from '../systems/Search';
+import type { Clue } from '../data/clues';
+import { nameOf } from '../data/npcs';
+import { inRoom } from '../data/rooms';
+import { conclude, Find, giveOwner, possibleOwners, sceneFinds } from '../systems/Search';
 import { RunState } from '../systems/RunState';
 import { button, heading, label, panel } from './kit';
 
@@ -51,6 +54,29 @@ export class ExaminePanel {
         label(this.scene, x, 330, `${i + 1}  ${OBSERVATIONS[find.kind].title}`, { size: 17, fontStyle: 'bold', wrap: 180, align: 'center' }).setOrigin(0.5, 0));
     });
     parts.push(button(this.scene, VIEW.w / 2, 426, 180, 32, 'Deixar para depois', () => this.close(), { size: 15 }).root);
+    this.show(parts);
+  }
+
+  /** Um objeto perdido: o jogador decide de quem é, ou deixa para depois. */
+  askOwner(clue: Clue, done: (note: string) => void): void {
+    this.close();
+    this.scene.input.keyboard!.on('keydown', this.onKey);
+    const { scene, run } = this;
+    const owners = possibleOwners(run, clue);
+    const choose = (id: string | null) => {
+      const note = giveOwner(run, clue, id);
+      audio.blip();
+      this.close();
+      done(note);
+    };
+    this.picks = owners.map((id) => () => choose(id));
+    const image = scene.add.image(150, 226, TEXTURE_KEYS.trinket).setScale(6);
+    scene.tweens.add({ targets: image, angle: { from: -5, to: 5 }, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const parts = this.frame('Um objeto perdido', '');
+    parts.push(image, label(scene, 220, 172, clue.description, { size: 20, wrap: 490, lineSpacing: 4 }),
+      label(scene, 220, 240, `Estava ${inRoom(clue.room)}, ${clue.night === 0 ? 'desde a véspera' : `desde a noite ${clue.night}`}. De quem é?`, { size: 16, color: UI.gold, fontStyle: 'bold' }));
+    owners.forEach((id, i) => parts.push(button(scene, 160 + (i % 4) * 160, 300 + Math.floor(i / 4) * 42, 150, 34, `${i + 1}  ${nameOf(id)}`, () => this.picks[i]?.(), { size: 16 }).root));
+    parts.push(button(scene, VIEW.w / 2, 422, 220, 32, 'Guardar sem decidir', () => choose(null), { size: 15 }).root);
     this.show(parts);
   }
 

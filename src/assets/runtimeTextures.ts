@@ -13,6 +13,8 @@ export const TEXTURE_KEYS = {
   cloak: 'clue-cloak',
   paper: 'clue-paper',
   lens: 'clue-lens',
+  cup: 'clue-cup',
+  trinket: 'clue-trinket',
 } as const;
 
 type Floor = 'marble' | 'wood' | 'darkwood' | 'kitchen' | 'grass' | 'stone' | 'carpet';
@@ -127,6 +129,12 @@ const ICONS: Record<string, string[]> = {
   [TEXTURE_KEYS.paper]: [
     '................', '..oooooooooo....', '.owwwwwwwwwwo...', '.owwpppppppqo...', '..owBBBBBpqo....', '..owpppppqo.....', '..owBBBBBqo.....', '..owpppppqo.....',
     '..owBBBppqo.....', '..owpppppqoo....', '..owppprrpqo....', '..owpprRRrqo....', '..oqqqqrrqqqo...', '...ooooooooo....', '................', '................'],
+  [TEXTURE_KEYS.cup]: [
+    '................', '....o....o......', '...owo..owo.....', '....owo..owo....', '...owo..owo.....', '....o....o......', '..oooooooooo....', '..owwwwwwwwqooo.',
+    '..owBBBBBBBqowqo', '..owwwwwwwqqo.qo', '..oqwwwwwwqqowo.', '...oqwwwwqqooo..', '....oqqqqqo.....', '.ooooooooooooo..', '.oqwwwwwwwwqqo..', '..ooooooooooo...'],
+  // Trouxinha de pano: serve para qualquer coisa que caiu do bolso
+  [TEXTURE_KEYS.trinket]: [
+    '................', '.....oo..oo.....', '....orro.orro...', '....orrroorro...', '.....orrrrro....', '......ogggo.....', '.....orrrrro....', '....orrRrrRro...', '...orrrRrrrRro..', '..orrrrrrrrrRro.', '..orwrrrrrrrRro.', '..orwrrrrrrRRro.', '..orrrrrrrRRRro.', '...orrrrRRRRro..', '....ooooooooo...', '................'],
   [TEXTURE_KEYS.lens]: [
     '................', '.....oooo.......', '...ooggggoo.....', '..oggccccggo....', '..ogcwwcccgo....', '.ogcwwcccccgo...', '.ogcwccccccgo...', '.ogccccccccgo...',
     '.ogccccccscgo...', '..ogcccsscgo....', '..oggccccggo....', '...ooggggoobo...', '.....oooo.obbo..', '...........obBo.', '............obo.', '.............o..'],

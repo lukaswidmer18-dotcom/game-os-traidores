@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { portraitKey } from '../assets/portraits';
-import { clueOrigin } from '../data/clues';
+import { Clue, clueOrigin } from '../data/clues';
 import { g, nameOf } from '../data/npcs';
 import { bondLabel, tieLabel } from '../data/relations';
 import { inRoom, roomShort } from '../data/rooms';
@@ -9,6 +9,7 @@ import { UI, VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { memoryLine } from '../systems/Memory';
 import { RunState } from '../systems/RunState';
+import { ownerCheck, placeCheck } from '../systems/Search';
 import { button, heading, label, panel } from './kit';
 
 export type JournalTab = 'board' | 'clues' | 'people' | 'diary';
@@ -41,6 +42,8 @@ export class Journal {
     private readonly scene: Phaser.Scene,
     private readonly run: RunState,
     private readonly claimUI: (objs: Phaser.GameObjects.GameObject[]) => void = () => {},
+    /** Rever de quem é um objeto. Só na exploração. */
+    private readonly onOwner?: (clue: Clue) => void,
     private readonly depth = 24,
   ) {}
 
@@ -204,7 +207,11 @@ export class Journal {
     const { run } = this;
     const clues = run.clueSystem.getCollected();
     const entries = [
-      ...clues.map((c) => ({ title: `Pista, ${clueOrigin(c)}`, text: c.description, color: UI.gold as string })),
+      ...clues.map((c) => ({
+        title: `${c.lost ? 'Objeto perdido' : c.count !== undefined ? 'O que o cômodo conta' : c.not?.length ? 'Quem não foi' : 'Pista'}, ${clueOrigin(c)}`,
+        text: c.description + (c.lost ? ` ${ownerCheck(run, c)}` : c.count !== undefined ? ` ${placeCheck(run, c)}` : ''), color: UI.gold as string,
+        act: c.lost && this.onOwner ? () => this.onOwner!(c) : undefined,
+      })),
       ...run.notebook.sightings.map((s) => ({
         title: `${s.deduced ? 'Sua conclusão' : s.npcId === 'player' ? 'Você viu' : `Relato de ${nameOf(s.npcId)}`}, ${s.night === 0 ? 'véspera' : `noite ${s.night}`}`,
         text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.deduced ? '. Foi o que você leu na cena do crime.' : s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
@@ -234,18 +241,19 @@ export class Journal {
     this.paged([...votes, ...events].sort((a, b) => b.day - a.day), 'Nada digno de nota até agora.');
   }
 
-  private paged(entries: Array<{ title: string; text: string; color: string }>, empty: string): void {
+  private paged(entries: Array<{ title: string; text: string; color: string; act?: () => void }>, empty: string): void {
     const top = Y + 92;
     if (entries.length === 0) {
       this.put(label(this.scene, X + 22, top, empty, { size: 16, color: UI.dim, wrap: W - 50 }));
       return;
     }
-    const size = 6;
+    const size = 5;
     const pages = Math.ceil(entries.length / size);
     let y = top;
     for (const entry of entries.slice(this.page * size, this.page * size + size)) {
       this.put(label(this.scene, X + 22, y, entry.title, { size: 14, color: entry.color, fontStyle: 'bold' }));
-      const text = this.put(label(this.scene, X + 22, y + 17, entry.text, { size: 15, wrap: W - 50, lineSpacing: 0 }));
+      if (entry.act) this.put(button(this.scene, X + W - 78, y + 8, 116, 22, 'De quem é?', entry.act, { size: 13 }).root);
+      const text = this.put(label(this.scene, X + 22, y + 17, entry.text, { size: 15, wrap: W - (entry.act ? 170 : 50), lineSpacing: 0 }));
       y += 25 + text.height;
     }
     if (pages > 1) {

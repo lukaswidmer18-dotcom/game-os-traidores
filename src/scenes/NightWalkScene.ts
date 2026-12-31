@@ -26,6 +26,7 @@ import { bellSaves, trapTonight } from '../systems/Traps';
 import { inRoom } from '../data/rooms';
 import { cloakShape, Relief, Standing } from '../world/Relief';
 import { NavGrid, Point } from '../world/nav';
+import { Torch } from '../world/Torch';
 import { Weather } from '../world/Weather';
 
 export type NightErrand = { kind: 'watch' } | { kind: 'guard' | 'kill'; targetId: string };
@@ -57,6 +58,7 @@ export class NightWalkScene extends Phaser.Scene {
   private nav!: NavGrid;
   private map!: MansionMap;
   private relief!: Relief;
+  private torch!: Torch;
   private cloak = '';
   private lighting!: Lighting;
   private player!: Player;
@@ -131,6 +133,7 @@ export class NightWalkScene extends Phaser.Scene {
     this.eye = this.add.graphics().setDepth(8.6);
     this.relief = new Relief(this, this.map, this.guests.length + 2);
     this.cloak = cloakShape(this);
+    this.torch = new Torch(this, this.map, this.doors, this.player);
     const world = [...this.children.list];
 
     this.lighting = new Lighting(this, this.map.lights, this.map.beams, true);
@@ -163,8 +166,8 @@ export class NightWalkScene extends Phaser.Scene {
   private opening(): string {
     const { errand } = this;
     if (errand.kind === 'kill') return `Chegue até ${nameOf(errand.targetId)} antes que o galo cante, sem que ninguém reconheça você. A seta mostra o caminho.`;
-    if (errand.kind === 'guard') return `Você está perto de ${nameOf(errand.targetId)}. Se alguém vier, acenda a lanterna. Se não vier, a casa é grande.`;
-    return 'Alguém vai sair do quarto esta noite. Ouça os passos. Com a lanterna acesa você vê mais, e é visto também.';
+    if (errand.kind === 'guard') return `Você está perto de ${nameOf(errand.targetId)}. Se alguém vier, aponte a lanterna para o vulto. Se não vier, a casa é grande.`;
+    return 'Alguém vai sair do quarto esta noite. Ouça os passos. A lanterna aponta para onde você anda ou para o mouse: mostra mais, e mostra você também.';
   }
 
   // --- Quem está onde ---
@@ -303,7 +306,9 @@ export class NightWalkScene extends Phaser.Scene {
   update(time: number, delta: number): void {
     const step = Math.min(delta, 60);
     if (!this.ending) this.clock += step;
-    this.lighting.lantern += ((this.lit ? 1 : 0) - this.lighting.lantern) * Math.min(1, step / 130);
+    this.torch.update(step, this.lit, this.ending || this.hidden);
+    this.lighting.torch = this.torch;
+    this.lighting.lantern = 0.45 * this.torch.power;
     this.lighting.update(this.cameras.main, this.player, 1, time);
     const standing: Standing[] = [...this.guests];
     if (this.hood) standing.push({ x: this.hood.x, y: this.hood.y, sprite: { visible: this.hood.visible, alpha: this.hood.alpha, texture: { key: this.cloak } } });
@@ -341,10 +346,12 @@ export class NightWalkScene extends Phaser.Scene {
       const distance = near(npc, this.player);
       const same = npc.roomId === here;
       const known = this.deeds.seen.includes(id);
-      npc.sprite.setAlpha(same || distance < 70 ? 1 : 0.25);
+      npc.sprite.setAlpha(same || distance < 70 || this.torch.on(npc) > 0.1 ? 1 : 0.25);
       if (known) npc.setLit(same);
       const isPrey = this.errand.kind === 'kill' && id === this.plan.victimId;
-      if (!known && same && !this.hidden && distance < (this.lit ? 78 : 26)) {
+      const beam = this.torch.on(npc);
+      if (beam > 0.35 && !this.run.isTaken(id)) npc.dazzle(this.player);
+      if (!known && !this.hidden && (beam > 0.3 || (same && distance < (this.lit ? 40 : 26)))) {
         this.deeds.seen.push(id);
         npc.sprite.clearTint();
         npc.setLit(true);
@@ -352,7 +359,7 @@ export class NightWalkScene extends Phaser.Scene {
       }
       if (this.hidden || !same || this.deeds.noticedBy.includes(id) || this.run.isTaken(id) || isPrey) continue;
       // Luz na cara, corrida ou um esbarrão: também viram você
-      if (distance < (this.lit ? 62 : this.player.running ? 70 : traitor ? 40 : 22)) {
+      if ((beam > 0.55 || distance < (this.lit ? 44 : this.player.running ? 70 : traitor ? 40 : 22))) {
         this.deeds.noticedBy.push(id);
         npc.face(this.player.x - npc.x, this.player.y - npc.y);
         audio.heartbeat();
@@ -369,21 +376,22 @@ export class NightWalkScene extends Phaser.Scene {
     const distance = near(hood, this.player);
     const room = roomAt(hood.x, hood.y)?.id;
     const same = room === here;
-    hood.setAlpha(same ? 1 : distance < 90 ? 0.6 : 0);
+    const beam = this.torch.on(hood);
+    hood.setAlpha(same || beam > 0.1 ? 1 : distance < 90 ? 0.6 : 0);
     if (this.mode === 'done') return;
 
     if (this.mode === 'wait') {
       if (this.clock > this.setOff) this.mode = 'stalk';
       return;
     }
-    const notices = !this.hidden && same && distance < (this.lit ? 116 : this.player.running ? 92 : 40);
+    // Feixe no vulto, ao lado da vítima: ninguém ataca com testemunha
+    const ward = this.guests.find((n) => n.data.id === this.plan.victimId)!;
+    if (beam > 0.25 && near(hood, ward) < 84 && near(ward, this.player) < 160) {
+      this.foil();
+      return;
+    }
+    const notices = !this.hidden && (beam > 0.2 || (same && distance < (this.lit ? 88 : this.player.running ? 92 : 40)));
     if (this.mode === 'stalk' && notices) {
-      // Luz sobre a vítima: o vulto não ataca diante de testemunha
-      const ward = this.guests.find((n) => n.data.id === this.plan.victimId)!;
-      if (this.lit && near(hood, ward) < 74 && near(ward, this.player) < 130) {
-        this.foil();
-        return;
-      }
       this.mode = 'chase';
       this.lostFor = 0;
       audio.stinger('discovery');
@@ -420,14 +428,14 @@ export class NightWalkScene extends Phaser.Scene {
       audio.heartbeat();
     }
     audio.setTension(Phaser.Math.Clamp(1.1 - distance / 320, 0.2, 1));
-    if (same && distance < 125 && this.deeds.marks < 2) this.study(step);
+    if ((same || beam > 0.2) && distance < 160 && (distance < 125 || beam > 0.2) && this.deeds.marks < 2) this.study(step);
     const victim = this.guests.find((n) => n.data.id === this.plan.victimId)!;
     if (this.mode === 'stalk' && near(hood, victim) < 24) this.strike();
   }
 
   /** Observar custa tempo: escondido, os olhos se acostumam mais depressa. */
   private study(step: number): void {
-    this.watched += step * (this.hidden || this.lit ? 1 : 0.55);
+    this.watched += step * (this.hidden || this.torch.on(this.hood!) > 0.2 ? 1 : 0.55);
     const goal = 1500 * (this.deeds.marks + 1);
     const part = Phaser.Math.Clamp((this.watched - 1500 * this.deeds.marks) / 1500, 0, 1);
     this.eye.lineStyle(3, 0x1a1020, 0.9).strokeCircle(this.player.x, this.player.y - 32, 7);
@@ -527,6 +535,7 @@ export class NightWalkScene extends Phaser.Scene {
     audio.stinger('death');
     this.cameras.main.shake(260, 0.006);
     this.cameras.main.flash(240, 120, 10, 24);
+    victim.fall();
     this.tweens.add({ targets: victim.sprite, angle: 90, alpha: 0.6, duration: 420, ease: 'Quad.easeIn' });
     if (this.hood) this.tweens.add({ targets: this.hood, alpha: 0, delay: 500, duration: 700 });
     this.say(this.run.isPlayerTraitor() ? 'Está feito. A casa não disse nada.' : seen ? `${victim.data.name} caiu sem fazer barulho. Você viu tudo, e não a tempo.` : 'Um grito. Longe, depois mais nada.', 3000);

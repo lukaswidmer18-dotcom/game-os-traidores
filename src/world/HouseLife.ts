@@ -230,6 +230,7 @@ export class HouseLife {
       const speaker = line.who === a.data.id ? a : b;
       const near = Phaser.Math.Clamp(1 - (distance - EARSHOT) / (MURMUR - EARSHOT), 0, 1);
       if (near > 0) this.speak(speaker, 9, 0.25 + near * 0.4, pan, 500 + near * 700);
+      speaker.speak(1700);
       this.say(speaker, reach === 'scraps' ? muffle(line.text, this.run.seed + line.text.length) : '...', 2100);
       talk.next = time + 2600;
       return;
@@ -253,6 +254,7 @@ export class HouseLife {
     }
     talk.next = time + LINE_MS;
     const speaker = line.who === a.data.id ? a : b;
+    speaker.speak(LINE_MS - 400);
     this.say(speaker, line.text, LINE_MS - 150);
     this.speak(speaker, Math.min(20, Math.ceil(line.text.length / 3)), 0.85, pan);
   }

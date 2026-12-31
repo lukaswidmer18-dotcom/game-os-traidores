@@ -9,6 +9,7 @@ import { FONT } from '../design/constants';
 import { candleFlicker, roomGlow, spawnDust } from '../design/effects';
 import { LightSource, MoonBeam } from '../design/Lighting';
 import { RunState } from '../systems/RunState';
+import type { Box } from './beam';
 import { Bounds } from './shadows';
 
 const WALLPAPER: Record<string, number> = {
@@ -33,6 +34,7 @@ export interface Chandelier { x: number; y: number; root: Phaser.GameObjects.Con
 
 /** Constrói a mansão: pisos, paredes com colisão, mobília e pontos de luz. */
 export class MansionMap {
+  private boxes: { of: number; list: Box[] } = { of: -1, list: [] };
   walls!: Phaser.Physics.Arcade.StaticGroup;
   readonly lights: LightSource[] = [];
   readonly beams: MoonBeam[] = [];
@@ -305,6 +307,16 @@ export class MansionMap {
         .setOrigin(0.5)
         .setDepth(6);
     });
+  }
+
+  /** As paredes, sem os móveis: é nelas que a luz para. */
+  wallBoxes(): Box[] {
+    const { length } = this.walls.getChildren();
+    if (this.boxes.of !== length) {
+      const solid = (this.walls.getChildren() as Phaser.GameObjects.GameObject[]).filter((o) => !(o instanceof Phaser.GameObjects.Zone));
+      this.boxes = { of: length, list: solid.map((o) => o.body as Phaser.Physics.Arcade.StaticBody).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height })) };
+    }
+    return this.boxes.list;
   }
 
   private addWall(x: number, y: number, w: number, h: number, front = false): void {

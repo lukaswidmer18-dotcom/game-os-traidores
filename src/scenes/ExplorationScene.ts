@@ -57,6 +57,7 @@ import { NavGrid } from '../world/nav';
 import { HouseLife } from '../world/HouseLife';
 import { Weather } from '../world/Weather';
 import { MansionMap } from '../world/MansionMap';
+import { Relief } from '../world/Relief';
 
 /** Zoom do mundo em pixels de tela: cada pixel de arte vira 4x4 no canvas de alta resolução. */
 const WORLD_ZOOM = 2 * VIEW.scale;
@@ -78,6 +79,7 @@ interface Spot {
 export class ExplorationScene extends Phaser.Scene {
   private run!: RunState;
   private map!: MansionMap;
+  private relief!: Relief;
   private nav!: NavGrid;
   private lighting!: Lighting;
   private player!: Player;
@@ -192,6 +194,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.drawCrimeScene();
     this.placeLuggage();
     if (canExamine(this.run)) this.markScene();
+    this.relief = new Relief(this, this.map, this.npcs.length + 1);
     const world = [...this.children.list];
 
     this.lighting = new Lighting(this, this.map.lights, this.map.beams, this.run.rules.dark);
@@ -1013,6 +1016,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.dayProgress += (target - this.dayProgress) * Math.min(1, delta / 1500);
     this.cullScenery();
     this.lighting.update(this.cameras.main, this.player, this.dayProgress, time);
+    this.relief.update(this.lighting, this.player, this.npcs);
 
     audio.listen(this.player.x, this.player.y, roomAt(this.player.x, this.player.y)?.id ?? '');
     if (!this.cutscene.active) this.hearSteps(time);

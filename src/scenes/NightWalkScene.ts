@@ -22,6 +22,7 @@ import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
 import { TouchControls } from '../ui/TouchControls';
 import { DoorLeaves } from '../world/DoorLeaves';
 import { MansionMap } from '../world/MansionMap';
+import { cloakShape, Relief, Standing } from '../world/Relief';
 import { NavGrid, Point } from '../world/nav';
 import { Weather } from '../world/Weather';
 
@@ -51,6 +52,8 @@ export class NightWalkScene extends Phaser.Scene {
   private errand!: NightErrand;
   private nav!: NavGrid;
   private map!: MansionMap;
+  private relief!: Relief;
+  private cloak = '';
   private lighting!: Lighting;
   private player!: Player;
   private doors!: DoorLeaves;
@@ -120,6 +123,8 @@ export class NightWalkScene extends Phaser.Scene {
     if (!this.run.isPlayerTraitor()) this.raiseHood();
     this.arrow = this.add.triangle(0, 0, 0, 12, 7, 0, 14, 12, 0xd8483c).setStrokeStyle(1.5, 0x1a0a10).setDepth(8.5).setVisible(false);
     this.eye = this.add.graphics().setDepth(8.6);
+    this.relief = new Relief(this, this.map, this.guests.length + 2);
+    this.cloak = cloakShape(this);
     const world = [...this.children.list];
 
     this.lighting = new Lighting(this, this.map.lights, this.map.beams, true);
@@ -294,6 +299,9 @@ export class NightWalkScene extends Phaser.Scene {
     if (!this.ending) this.clock += step;
     this.lighting.lantern += ((this.lit ? 1 : 0) - this.lighting.lantern) * Math.min(1, step / 130);
     this.lighting.update(this.cameras.main, this.player, 1, time);
+    const standing: Standing[] = [...this.guests];
+    if (this.hood) standing.push({ x: this.hood.x, y: this.hood.y, sprite: { visible: this.hood.visible, alpha: this.hood.alpha, texture: { key: this.cloak } } });
+    this.relief.update(this.lighting, this.player, standing);
     this.weather.update(this.cameras.main.worldView);
     this.doors.update(this.player, this.hood ? [...this.guests, this.hood] : this.guests);
     this.drawCandle();

@@ -204,6 +204,7 @@ src/
              rules (o que um capítulo pode mudar), Campaign (progresso e desfechos)
              e os que usam o navegador: AudioSystem, CutscenePlayer
   world/     MansionMap (pisos, paredes, mobília, luz), DoorLeaves (portas),
+             Relief (sombras projetadas e lustres), shadows (as contas, sem Phaser),
              Weather (chuva), nav (desvio de móveis e paredes)
   design/    paleta, efeitos, Lighting (mapa de luz por cômodo)
   cinematics/ paint (pintura em pixel), shots (planos), memories (lembranças),

@@ -1,3 +1,4 @@
+import type { Shape } from '../data/shapes';
 import { Claim, Conflict, findConflicts, Sighting, Testimony, Verification } from './CaseFile';
 
 /** Quem contradiz é a casa: um cômodo, um objeto. */
@@ -45,6 +46,8 @@ export class Notebook {
   afraid: Array<{ npcId: string; day: number }> = [];
   /** O que chegou por escrito ou por acaso. */
   notes: Array<{ day: number; title: string; text: string }> = [];
+  /** O contorno visto pelo vidro da porta, como o jogador o lembra. */
+  shapes: Array<{ night: number; shape: Shape }> = [];
   met: string[] = [];
   marks: Record<string, Mark> = {};
   /** Laços já percebidos, por um dos dois ids. */
@@ -77,7 +80,7 @@ export class Notebook {
       const claim = this.claimOf(t.about, t.night);
       // Quem já mudou a história não responde mais pelo próprio deslize
       if (!claim || t.struck || claim.room === t.room || (t.by === t.about && claim.revised)) return [];
-      return [{ night: t.night, a: t.about, b: t.by, room: t.room }];
+      return [{ night: t.night, a: t.about, b: t.by, room: t.room, ...(t.chalk ? { chalk: true } : {}) }];
     });
     return [...findConflicts(this.claims), ...fromTalk];
   }

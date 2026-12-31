@@ -23,6 +23,11 @@ export function inRoom(id: string): string {
   return ROOM_IN[id] ?? id;
 }
 
+/** "até a Biblioteca", para onde um caminho leva. */
+export function toRoom(id: string): string {
+  return inRoom(id).replace(/^na /, 'até a ').replace(/^no /, 'até o ');
+}
+
 export function roomShort(id: string): string {
   return ROOM_SHORT[id] ?? id;
 }

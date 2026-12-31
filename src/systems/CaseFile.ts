@@ -42,6 +42,8 @@ export interface Testimony {
   room: string;
   /** Derrubado: quem contou se atrapalhou. */
   struck?: boolean;
+  /** Não foi visto: o giz nos sapatos mostrou. */
+  chalk?: boolean;
 }
 
 /** Com `a === b`, a pessoa contradisse a si mesma. */
@@ -50,6 +52,7 @@ export interface Conflict {
   a: string;
   b: string;
   room: string;
+  chalk?: boolean;
 }
 
 /** Cômodo a verificar depois que alguém muda a própria história. */

@@ -8,6 +8,7 @@ import { Difficulty } from '../src/systems/rules';
 import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
 import { Chat, drawChat, overhear } from '../src/systems/Household';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
+import { readChalk, rememberShape, sameShape, setTrap, usedLastNight } from '../src/systems/Traps';
 import type { Clue } from '../src/data/clues';
 import { drawHappening, happeningDue, settleHappening } from '../src/systems/Happenings';
 import { washAway, washingDue } from '../src/systems/Plans';
@@ -35,6 +36,7 @@ export function deduce(run: RunState, id: string): number {
     const lost = book.belongings.find((o) => o.night === claim.night && o.npcId === id);
     if (lost) score += lost.room === claim.room ? -1 : 1.6;
   }
+  for (const s of book.shapes) if (s.shape !== 'veiled') score += sameShape(run, s.shape).includes(id) ? 0.8 : -0.6;
   const traits = run.traits[id];
   for (const clue of run.clueSystem.getCollected()) {
     if (clue.planted) continue; // a descrição denuncia
@@ -79,7 +81,8 @@ function pickClues(run: RunState): Clue[] {
   const all = run.clueSystem.getAvailable(run.day);
   const extra = all.filter((c) => c.lost || c.count !== undefined);
   const plain = all.filter((c) => !extra.includes(c));
-  return [plain[0], extra[extra.length - 1], ...plain.slice(1), ...extra.slice(0, -1)].filter(Boolean);
+  const mine = plain.filter((c) => c.trap);
+  return [...mine, ...[plain.filter((c) => !c.trap)[0], extra[extra.length - 1], ...plain.filter((c) => !c.trap).slice(1), ...extra.slice(0, -1)].filter(Boolean)];
 }
 
 function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens: boolean): void {
@@ -93,6 +96,7 @@ function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens
   // Humano atento: metade do dia em pistas e confrontos, metade em álibis
   for (const clue of pickClues(run).slice(0, listens ? 2 : 3)) {
     run.clueSystem.collect(clue.id);
+    if (clue.trap) readChalk(run, clue);
     if (clue.count !== undefined) readPlace(run, clue);
     // Quem conversa reconhece o dono quase sempre
     if (clue.lost) giveOwner(run, clue, rng.chance(0.85) ? clue.ownerId : rng.pick(possibleOwners(run, clue)));
@@ -140,7 +144,7 @@ function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens
 /** Quando o robô prefere calar a acusar e votar. */
 export type Hush = 'never' | 'noProof' | 'always';
 
-export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed }), visits = true, listens = true, hush: Hush = 'never'): { won: boolean; day: number; run: RunState } {
+export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed }), visits = true, listens = true, hush: Hush = 'never', traps = false): { won: boolean; day: number; run: RunState } {
   const rng = new Rng(seed ^ 0x5bd1e995);
   const end = (won: boolean) => ({ won, day: run.day, run });
 
@@ -186,10 +190,18 @@ export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', 
     rememberCouncil(run, { accusedId: bot === 'random' || silent ? undefined : vote, votedId: silent ? null : vote, outId: result.eliminatedId });
     if (run.outcome()) return end(run.outcome() === 'victory');
 
+    if (traps && role !== 'traitor') {
+      // Giz no mais suspeito; na noite seguinte, sino em quem corre mais perigo
+      const byDoubt = [...run.aliveNPCs].sort((a, b) => deduce(run, b.id) - deduce(run, a.id));
+      if (usedLastNight(run, 'chalk')) setTrap(run, usedLastNight(run, 'bell') ? 'flour' : 'bell', ([...run.allies].find((id) => run.isAlive(id))) ?? byDoubt[byDoubt.length - 1].id);
+      else setTrap(run, 'chalk', byDoubt[0].id);
+    }
     const night = role === 'traitor'
       ? resolveNight(run, { kind: 'kill', targetId: rng.pick(run.getAliveFaithfulNPCs()).id })
       : resolveNight(run, bot === 'detective' && nightRisk(run, 'watch') < 0.15 ? { kind: 'watch' } : { kind: 'lock' });
     if (night.playerDead) return end(false);
+    // De memória, acerta quase sempre
+    if (traps && night.glass && rng.chance(0.85)) rememberShape(run, night.glass.night, night.glass.shape);
     if (run.outcome()) return end(run.outcome() === 'victory');
     if (run.day >= MAX_DAYS) return end(role === 'traitor');
     advanceDay(run);

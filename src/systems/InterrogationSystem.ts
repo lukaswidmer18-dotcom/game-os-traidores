@@ -70,7 +70,7 @@ export function conflictNote(run: RunState, npc: NPCData, before: number): strin
   if (conflicts.length <= before) return undefined;
   run.stats.contradictions += conflicts.length - before;
   const other = conflicts[conflicts.length - 1];
-  if (other.b === 'player') return 'Contradição: você viu essa pessoa em outro lugar.';
+  if (other.b === 'player') return other.chalk ? 'Contradição: o giz levou a outro cômodo.' : 'Contradição: você viu essa pessoa em outro lugar.';
   if (other.a === other.b) return 'Contradição: esta versão não bate com a anterior.';
   return `Contradição: esta versão não bate com a de ${nameOf(other.a === npc.id ? other.b : other.a)}.`;
 }
@@ -193,8 +193,8 @@ function confront(run: RunState, npc: NPCData): Answer {
     if (npc.role === 'traitor') run.changeThreat(12);
     return {
       mood: 'angry',
-      text: otherId === HOUSE ? `"${fresh('firme:casa', ['Poeira não fala. Quem fala por ela é você.', 'E se eu tiver limpado? E se eu tiver perdido isso antes?', 'Você quer me condenar por causa de um cômodo?'])}" ${npc.name} sustenta o seu olhar.` : otherId === 'player' ? `"Você me viu? No escuro, de longe, com medo?" ${npc.name} sustenta o seu olhar.` : otherId === npc.id ? `"Você ouviu mal. Eu nunca disse isso." ${npc.name} sustenta o seu olhar.` : `"${fill(fresh(`${npc.id}:firme`, ['Eu sei onde estava. Se {outro} conta outra história, pergunte a {outro} por quê.', ...VOICES[npc.id].firm]), { outro: other })}" ${npc.name} sustenta o seu olhar.`,
-      note: otherId === HOUSE ? 'Negou o que o cômodo mostra. Você pode ter lido errado, ou não.' : otherId === 'player' ? 'Negou o que você viu com os próprios olhos.' : otherId === npc.id ? 'Negou o que você ouviu. Isso continua pesando no Conselho.' : 'Manteve a versão. Uma das duas pessoas está mentindo.',
+      text: otherId === HOUSE ? `"${fresh('firme:casa', ['Poeira não fala. Quem fala por ela é você.', 'E se eu tiver limpado? E se eu tiver perdido isso antes?', 'Você quer me condenar por causa de um cômodo?'])}" ${npc.name} sustenta o seu olhar.` : conflict.chalk ? `"Giz? Qualquer um pode ter calçado os meus sapatos." ${npc.name} sustenta o seu olhar.` : otherId === 'player' ? `"Você me viu? No escuro, de longe, com medo?" ${npc.name} sustenta o seu olhar.` : otherId === npc.id ? `"Você ouviu mal. Eu nunca disse isso." ${npc.name} sustenta o seu olhar.` : `"${fill(fresh(`${npc.id}:firme`, ['Eu sei onde estava. Se {outro} conta outra história, pergunte a {outro} por quê.', ...VOICES[npc.id].firm]), { outro: other })}" ${npc.name} sustenta o seu olhar.`,
+      note: otherId === HOUSE ? 'Negou o que o cômodo mostra. Você pode ter lido errado, ou não.' : conflict.chalk ? 'Negou o que o giz mostrou. Isso continua pesando no Conselho.' : otherId === 'player' ? 'Negou o que você viu com os próprios olhos.' : otherId === npc.id ? 'Negou o que você ouviu. Isso continua pesando no Conselho.' : 'Manteve a versão. Uma das duas pessoas está mentindo.',
     };
   }
 

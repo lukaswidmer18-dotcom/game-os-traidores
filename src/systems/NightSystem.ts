@@ -4,6 +4,7 @@ import { findConflicts, NightRecord } from './CaseFile';
 import { scapegoatOf, silencedOf } from './Plans';
 import { remember } from './Memory';
 import { RunState } from './RunState';
+import { bellSaves, Glass, lookThroughGlass, springTrap } from './Traps';
 
 export type NightAction =
   | { kind: 'lock' }
@@ -16,6 +17,8 @@ export interface NightResult {
   playerDead: boolean;
   victimId: string | null;
   saved: boolean;
+  /** De porta trancada, o que passou pelo vidro. */
+  glass?: Glass;
 }
 
 /** Traidores calam quem os desmente e quem anda perto de você. */
@@ -53,7 +56,9 @@ export function resolveNight(run: RunState, action: NightAction): NightResult {
 
   const culpritId = run.pickCulprit();
   const target = action.kind === 'kill' ? run.npc(action.targetId)! : chooseVictim(run);
-  const saved = action.kind === 'guard' && action.targetId === target.id;
+  const guarded = action.kind === 'guard' && action.targetId === target.id;
+  const rung = !guarded && action.kind !== 'kill' && bellSaves(run, run.day, target.id);
+  const saved = guarded || rung;
   const record = run.recordNight(run.day, culpritId, saved ? null : target.id);
   if (!saved) run.removeNPC(target.id);
 
@@ -64,6 +69,8 @@ export function resolveNight(run: RunState, action: NightAction): NightResult {
     run.changeThreat(18);
     const partner = run.getAliveTraitorNPCs()[0];
     message = `${partner ? `Você e ${partner.name} conduzem` : 'Você conduz'} ${target.name} para longe dos outros. ${gone}`;
+  } else if (rung) {
+    message = rescueByBell(run, target);
   } else if (saved) {
     run.stats.saved++;
     remember(run, target.id, 'saved');
@@ -85,7 +92,19 @@ export function resolveNight(run: RunState, action: NightAction): NightResult {
 
   run.logEvent(saved ? `Você salvou ${target.name} de um ataque.` : `${target.name} foi ${g(target, 'morto', 'morta')} durante a noite.`);
   if (!run.isPlayerTraitor()) run.changeThreat(-12);
-  return { message, playerDead: false, victimId: saved ? null : target.id, saved };
+  const found = action.kind === 'kill' ? '' : springTrap(run, record, target.id);
+  return {
+    message: found ? `${message} ${found}` : message, playerDead: false, victimId: saved ? null : target.id, saved,
+    ...(action.kind === 'lock' && !run.isPlayerTraitor() ? { glass: lookThroughGlass(run, record) } : {}),
+  };
+}
+
+/** O sino salva sem mostrar quem veio. */
+function rescueByBell(run: RunState, target: NPCData): string {
+  run.stats.saved++;
+  remember(run, target.id, 'saved');
+  run.trustSystem.changeTrust(target.id, 20);
+  return `No meio da noite, o sino na porta de ${target.name} acordou a casa. Quem estava ali fugiu antes que alguém visse. ${target.name} está ${g(target, 'vivo', 'viva')}.`;
 }
 
 // --- A noite jogada ---
@@ -103,6 +122,8 @@ export interface NightPlan {
 export interface NightDeeds {
   /** O ataque não se completou. */
   foiled: boolean;
+  /** O vulto chegou à vítima, mesmo sem completar o ataque. */
+  reached?: boolean;
   caught: 'no' | 'hurt' | 'dead';
   /** Quantos traços do vulto ele conseguiu ver. */
   marks: number;
@@ -129,6 +150,9 @@ export function finishNight(run: RunState, plan: NightPlan, deeds: NightDeeds): 
   }
   const { record, culpritId, victimId } = plan;
   const victim = run.npc(victimId)!;
+  const reached = !deeds.foiled || deeds.reached === true;
+  const rung = !deeds.foiled && !run.isPlayerTraitor() && bellSaves(run, record.night, victimId);
+  if (rung) deeds.foiled = true;
   if (deeds.foiled) {
     // Quem escapou conta o que viveu: estava ali, sem mais ninguém
     record.victimId = null;
@@ -136,7 +160,10 @@ export function finishNight(run: RunState, plan: NightPlan, deeds: NightDeeds): 
   }
   run.commitNight(record);
   const parts: string[] = [];
-  if (deeds.foiled) {
+  if (rung) {
+    parts.push(rescueByBell(run, victim));
+    run.logEvent(`O seu sino salvou ${victim.name} de um ataque.`);
+  } else if (deeds.foiled) {
     if (run.isPlayerTraitor()) parts.push('O galo cantou antes de você chegar. Ninguém morreu esta noite, e amanhã vão perguntar por quê.');
     else {
       run.stats.saved++;
@@ -163,6 +190,8 @@ export function finishNight(run: RunState, plan: NightPlan, deeds: NightDeeds): 
       parts.push('Você acordou no tapete do corredor, com um galo na testa.');
     }
     run.changeThreat(6 + deeds.noticedBy.length * 3 - 12);
+    const found = springTrap(run, record, reached ? victimId : null);
+    if (found) parts.push(found);
   } else {
     run.changeThreat(deeds.noticedBy.length * 8);
     for (const id of deeds.noticedBy) {

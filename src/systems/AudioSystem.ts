@@ -592,6 +592,13 @@ class AudioSystem {
     this.play(Math.random() < 0.4 ? 'thunderNear' : 'thunderFar', { rate: 0.88 + Math.random() * 0.22, pan: Math.random() * 1.2 - 0.6, wet: 0.2 }, this.bus.world);
   }
 
+  /** O sino que o jogador amarrou: pequeno, aflito, com lado. */
+  ring(pan = 0): void {
+    if (!this.ready) return;
+    this.duck('voice', 1.2);
+    for (let i = 0; i < 9; i++) this.note(this.ctx!.currentTime + 0.02 + i * 0.12, 'celesta', i % 2 ? 93 : 96, 0.34 - i * 0.022, pan, 0.6, this.bus.world);
+  }
+
   /** Boato ou aviso discreto. */
   blip(): void {
     if (this.ready) this.note(this.ctx!.currentTime, 'celesta', 86, 0.14, 0.2, 0.5, this.bus.sfx);

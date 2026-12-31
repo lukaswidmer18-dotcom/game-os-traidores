@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Player } from '../entities/Player';
-import { Box, fan, litBy, ray, turn } from './beam';
+import { Box, fan, litBy, ray, REACH, turn } from './beam';
 import type { DoorLeaves } from './DoorLeaves';
 import type { MansionMap } from './MansionMap';
 import type { Point } from './shadows';
@@ -87,6 +87,11 @@ export class Torch {
       if (Phaser.Math.Distance.BetweenPoints(at, this.player) > 14) to = Phaser.Math.Angle.BetweenPoints(this.player, at);
     } else if (v.lengthSq() > 0) to = v.angle();
     if (to !== null) this.angle += turn(this.angle, to) * (1 - Math.exp(-delta / 75));
+  }
+
+  /** Longe demais para valer a conta. */
+  reaches(at: Point): boolean {
+    return this.power > 0 && Math.abs(at.x - this.origin.x) < REACH && Math.abs(at.y - this.origin.y) < REACH;
   }
 
   /** Quanto o feixe bate neste ponto agora, de 0 a 1. */

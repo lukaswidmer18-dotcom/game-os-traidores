@@ -216,7 +216,7 @@ export class Journal {
     const clues = run.clueSystem.getCollected();
     const entries = [
       ...clues.map((c) => ({
-        title: `${c.trap ? 'A sua armadilha' : c.lost ? 'Objeto perdido' : c.count !== undefined ? 'O que o cômodo conta' : c.not?.length ? 'Quem não foi' : 'Pista'}, ${clueOrigin(c)}`,
+        title: `${c.trap ? 'A sua armadilha' : c.lamp ? 'À luz da lanterna' : c.lost ? 'Objeto perdido' : c.count !== undefined ? 'O que o cômodo conta' : c.not?.length ? 'Quem não foi' : 'Pista'}, ${clueOrigin(c)}`,
         text: c.description + (c.doubtedBy ? ` Segundo ${nameOf(c.doubtedBy)}, foi posta ali. Enquanto isso, não conta no Conselho.` : '') + (c.lost ? ` ${ownerCheck(run, c)}` : c.count !== undefined ? ` ${placeCheck(run, c)}` : ''), color: UI.gold as string,
         act: c.lost && this.onOwner ? () => this.onOwner!(c) : undefined,
       })),

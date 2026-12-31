@@ -4,6 +4,7 @@ import { RunState } from '../systems/RunState';
 import { firstTime } from '../systems/SaveSystem';
 import { confession } from './confession';
 import { crimeFilm } from './crimes';
+import { solutionFilm } from './solution';
 import { arrival, dawn, dinner, exile, fall, murder, Shot } from './shots';
 
 /** A chegada toca uma vez. O jantar, sempre: o elenco muda a cada caso. */
@@ -32,7 +33,7 @@ export function endingFilm(run: RunState, playerWon: boolean): Shot[] {
   const speech = winner ? [confession(winner.id, run.grudgeOf(winner.id).art, confessionOf(run, winner.id, true))] : [];
   const faithfulWon = playerWon !== playerTraitor;
   if (faithfulWon) {
-    return [dawn(survivors, playerTraitor ? 'A tempestade passou. Eles partiram sem você.' : 'A tempestade passou. Quem restou caminhou até o sol.')];
+    return [dawn(survivors, playerTraitor ? 'A tempestade passou. Eles partiram sem você.' : 'A tempestade passou. Quem restou caminhou até o sol.'), ...solutionFilm(run, playerWon)];
   }
-  return [...speech, fall(playerTraitor ? 'Uma a uma, as luzes se apagaram. As últimas eram suas.' : 'Uma a uma, as luzes se apagaram. Só os culpados ficaram.')];
+  return [...speech, fall(playerTraitor ? 'Uma a uma, as luzes se apagaram. As últimas eram suas.' : 'Uma a uma, as luzes se apagaram. Só os culpados ficaram.'), ...solutionFilm(run, playerWon)];
 }

@@ -1,10 +1,11 @@
 import { randomSeed, Rng } from '../core/rng';
-import { generateHiddenClues, generateNightClues } from '../data/clues';
+import { generateHiddenClues, frame, generateNightClues } from '../data/clues';
 import { guest, GUEST_POOL, NPC_DATA, NPCData, TABLE_SIZE } from '../data/npcs';
 import { BOND_BIAS, drawRelations, drawTie, partnerIn, Relation, Tie, TIE_BIAS, TIE_TRUST } from '../data/relations';
 import { Grudge, MOTIVES } from '../data/motives';
 import { SagaId, sagaBy } from '../data/sagas';
 import type { Bookmark } from './Bookmark';
+import { falseFriendOf, scapegoatOf } from './Plans';
 import type { Memory } from './Memory';
 import type { Reply } from '../data/confidences';
 import { CrimeId, crimeOf, CRIMES } from '../data/crimes';
@@ -138,6 +139,9 @@ export class RunState {
     );
 
     this.trustSystem.changeTrust(this.tie.npcId, TIE_TRUST[this.tie.kind]);
+    // Quem finge amizade começa um pouco mais simpático
+    const friend = falseFriendOf(this);
+    if (friend) this.trustSystem.changeTrust(friend, 12);
 
     const allTraitors = playerRole === 'traitor' ? ['player', ...traitorIds] : traitorIds;
     this.clueSystem.add(...generateHiddenClues(this.rng, this.roster, this.traits, allTraitors));
@@ -205,7 +209,10 @@ export class RunState {
 
   commitNight(record: NightRecord): NightRecord {
     this.nights.push(record);
-    this.clueSystem.add(...generateNightClues(this.rng, record, this.traits, this.rules.plants, this.crime, this.seed));
+    const clues = generateNightClues(this.rng, record, this.traits, this.rules.plants, this.crime, this.seed);
+    const goat = scapegoatOf(this);
+    if (goat && goat !== record.victimId && record.culpritId !== 'player') frame(clues, record, this.traits, goat, new Rng(this.seed ^ ((record.night + 1) * 0x7fb5d329)));
+    this.clueSystem.add(...clues);
     return record;
   }
 

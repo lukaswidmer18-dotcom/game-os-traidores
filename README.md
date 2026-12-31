@@ -125,6 +125,14 @@ A partida se salva sozinha a cada poucos segundos e ao fechar a aba. **Continuar
 
 Cada hóspede tem cerca de trinta falas próprias em `src/data/voices.ts`, e o jogo prefere as que você ainda não ouviu, mesmo entre partidas (`src/systems/Lines.ts`).
 
+### O plano dos Traidores
+
+Cada caso de investigador tem um plano, e o jogo não avisa qual: percebe-se pelos efeitos. Eles apagam pistas, constroem um culpado, fingem amizade ou calam testemunhas, e cada plano deixa uma brecha para quem repara. Na campanha, capítulos seguidos têm planos diferentes. Regras em `src/systems/Plans.ts`.
+
+### A solução em cena
+
+No fim, um filme conta o caso sobre a planta da casa: onde cada um de fato estava, o caminho do culpado, qual era o plano e o que ficou para trás. Dá para rever em **Ver em cena**, na tela final. O roteiro sai de `src/systems/Solution.ts`, que só usa fatos da partida.
+
 ### Acontecimentos
 
 Uma vez por dia, depois da terceira ação, alguma coisa interrompe a rotina e pede uma decisão: as velas se apagam, dois hóspedes brigam, alguém cai, uma carta passa por baixo da porta, a água ameaça levar um de dois rastros. São doze, nenhum se repete na mesma partida, e toda escolha tem um preço ou uma perda. Textos em `src/data/happenings.ts`, regras em `src/systems/Happenings.ts`.

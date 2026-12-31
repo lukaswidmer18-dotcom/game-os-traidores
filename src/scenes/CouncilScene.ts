@@ -131,6 +131,7 @@ export class CouncilScene extends Phaser.Scene {
     }
     this.table = new Table(this.run, mark.table);
     Object.assign(this, { spoke: mark.spoke ?? false, silent: mark.silent ?? false, case: mark.case ?? null, defended: mark.defended, blamed: mark.blamed, words: mark.words ?? INTERRUPTIONS });
+    this.table.courting = mark.case?.id ?? null;
     this.readTheRoom();
     if (mark.vote) this.castVote(mark.vote.id);
     else this.playerTurn();
@@ -493,6 +494,7 @@ export class CouncilScene extends Phaser.Scene {
   private show(id: string, proof: Evidence): void {
     if (this.spoke || this.case?.shown.includes(proof.text) || (this.case && this.case.id !== id)) return;
     this.case ??= { id, shown: [] };
+    this.table.courting = id;
     const { shown } = this.case;
     const reply = presentProof(this.run, id, proof, shown.length);
     shown.push(proof.text);
@@ -557,6 +559,7 @@ export class CouncilScene extends Phaser.Scene {
   private callVote(id: string | null): void {
     if (this.voting) return;
     this.selected = null;
+    this.table.courting = id;
     const counts: Record<string, number> = id === null ? {} : { [id]: 1 };
     for (const target of Object.values(this.table.leanings())) if (target) counts[target] = (counts[target] ?? 0) + 1;
     const leader = Object.keys(counts).reduce<string | null>((a, b) => (a === null || counts[b] > counts[a] ? b : a), null);
@@ -580,6 +583,7 @@ export class CouncilScene extends Phaser.Scene {
     this.slip?.show(null);
     this.clearDock();
     this.calm();
+    this.table.courting = targetId;
     const result = this.table.vote(targetId);
     const title = this.put(heading(this, DOCK.x + 20, DOCK.y + 12, 'Os votos são abertos', 22));
     const tally = this.put(label(this, DOCK.x + 20, DOCK.y + 50, '', { size: 19 }));

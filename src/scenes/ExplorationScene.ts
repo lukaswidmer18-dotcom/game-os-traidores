@@ -42,7 +42,8 @@ import { DialogueBox } from '../ui/DialogueBox';
 import { HUD } from '../ui/HUD';
 import { InterrogationPanel } from '../ui/InterrogationPanel';
 import { houseEmitters } from '../world/emitters';
-import { reword } from '../data/clues';
+import { Clue, reword } from '../data/clues';
+import { washAway, washingDue } from '../systems/Plans';
 import { readPlace } from '../systems/Search';
 import { Journal, JournalTab } from '../ui/Journal';
 import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
@@ -463,6 +464,17 @@ export class ExplorationScene extends Phaser.Scene {
     this.refreshDay();
   }
 
+  /** Um Traidor aproveita que você está longe. O barulho entrega o cômodo. */
+  private hearWashing(): void {
+    const washed = washAway(this.run, roomAt(this.player.x, this.player.y)?.id ?? '');
+    if (!washed) return;
+    this.removeSpot(washed.gone, 0x8fc7ff);
+    this.spawnClue(washed.left);
+    audio.creak();
+    this.run.logEvent(washed.text);
+    this.toast(washed.text);
+  }
+
   private goDark(): void {
     this.darkened = true;
     this.lighting.blackout();
@@ -484,6 +496,7 @@ export class ExplorationScene extends Phaser.Scene {
   /** Alguém tem um motivo para procurar o jogador: atravessa a casa até ele. */
   private guideVisitor(): void {
     if (this.busy() || this.interruptDay()) return;
+    if (washingDue(this.run, this.actionsUsed)) this.hearWashing();
     if (!this.visitor) {
       // Quem está aprendendo primeiro procura os outros; depois é procurado
       if (this.slip && this.run.day === 1 && this.run.notebook.confronted.length === 0 && this.actionsUsed < 5) return;
@@ -621,27 +634,29 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private spawnClues(): void {
+    for (const clue of this.run.clueSystem.getAvailable(this.run.day)) this.spawnClue(clue);
+  }
+
+  private spawnClue(clue: Clue): void {
     const destroy = this.run.isPlayerTraitor();
-    for (const clue of this.run.clueSystem.getAvailable(this.run.day)) {
-      const pos = CLUE_POSITIONS[clue.id] ? this.nav.nearestFree(CLUE_POSITIONS[clue.id]) : this.spotIn(clue.room, clue.id);
-      const icon = clue.lost ? 'trinket' : clue.count !== undefined ? 'cup' : clue.not?.length ? 'paper' : clue.names ? 'paper' : clue.traits.length > 1 ? 'cloak' : clue.traits[0].kind;
-      this.addSpot(clue.id, pos.x, pos.y, TEXTURE_KEYS[icon], 0xffd257, destroy ? '[E] recolher o rastro' : '[E] examinar', () => {
-        if (!this.spendAction()) return;
-        this.run.clueSystem.collect(clue.id);
-        reword(clue);
-        this.today.clue = true;
-        this.removeSpot(clue.id, PALETTE.particle.cluePickup);
-        audio.chime();
-        this.cameras.main.shake(80, 0.003);
-        if (clue.lost) this.examine.askOwner(clue, (note) => {
-          this.toast(note);
-          this.refreshDay();
-        });
-        else if (clue.count !== undefined) this.dialogueBox.show('O que o cômodo conta', `${clue.description} ${readPlace(this.run, clue)}`);
-        else this.dialogueBox.show(destroy ? 'Rastro recolhido' : clue.not?.length ? 'Pista: quem não foi' : 'Pista', clue.description);
+    const pos = CLUE_POSITIONS[clue.id] ? this.nav.nearestFree(CLUE_POSITIONS[clue.id]) : this.spotIn(clue.room, clue.id);
+    const icon = clue.lost ? 'trinket' : clue.count !== undefined ? 'cup' : clue.not?.length ? 'paper' : clue.names ? 'paper' : clue.traits.length > 1 ? 'cloak' : clue.traits[0].kind;
+    this.addSpot(clue.id, pos.x, pos.y, TEXTURE_KEYS[icon], 0xffd257, destroy ? '[E] recolher o rastro' : '[E] examinar', () => {
+      if (!this.spendAction()) return;
+      this.run.clueSystem.collect(clue.id);
+      reword(clue);
+      this.today.clue = true;
+      this.removeSpot(clue.id, PALETTE.particle.cluePickup);
+      audio.chime();
+      this.cameras.main.shake(80, 0.003);
+      if (clue.lost) this.examine.askOwner(clue, (note) => {
+        this.toast(note);
         this.refreshDay();
       });
-    }
+      else if (clue.count !== undefined) this.dialogueBox.show('O que o cômodo conta', `${clue.description} ${readPlace(this.run, clue)}`);
+      else this.dialogueBox.show(destroy ? 'Rastro recolhido' : clue.not?.length ? 'Pista: quem não foi' : 'Pista', clue.description);
+      this.refreshDay();
+    });
   }
 
   /** Posição estável dentro do cômodo, derivada do id e afastada das paredes. */

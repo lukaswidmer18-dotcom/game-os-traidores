@@ -218,6 +218,7 @@ export class Journal {
         color: UI.text as string,
       })),
       ...run.notebook.hidden.map((h) => ({ title: `Na mala de ${nameOf(h.npcId)}`, text: `Escondia ${h.item}.`, color: UI.text as string })),
+      ...run.notebook.afraid.map((a) => ({ title: `${nameOf(a.npcId)} tem medo, dia ${a.day}`, text: 'Viu alguma coisa e recebeu uma ameaça. Se confiar mais em você, talvez fale.', color: UI.text as string })),
       ...run.notebook.notes.map((o) => ({ title: `${o.title}, dia ${o.day}`, text: o.text, color: UI.gold as string })),
       ...run.notebook.overheard.map((o) => ({ title: `Ouvido às escondidas, dia ${o.day}`, text: o.text, color: UI.text as string })),
       ...run.notebook.testimonies.map((t) => ({

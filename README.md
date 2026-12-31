@@ -111,6 +111,8 @@ A lanterna (`L`) também serve de dia. Da cena do crime saem **pegadas que só a
 
 Quem faz aliança com você aceita uma tarefa por dia, sem gastar ação: **seguir alguém à noite**, **perguntar por você** onde uma pessoa esteve ou **estudar uma pista**. O aliado Fiel conta a verdade, com um engano de vez em quando. O Traidor aceita do mesmo jeito, e mente. Dá para conferir com o giz, a farinha, os próprios olhos ou perguntando à pessoa; se o recado cair, você pode cobrar e desfazer a aliança. Quem morre antes de contar deixa um bilhete na mala.
 
+O vulto apaga as velas por onde passa, então o escuro mostra o caminho dele. Quando a sua luz se aproxima, pode se meter atrás de um móvel e esperar: só o feixe em cima, de perto, o tira de lá. O jeito de andar depende do plano dos Traidores, e o que você vir vai para o Livro.
+
 Antes de decidir a noite, dá para armar uma armadilha: **giz nas solas** de alguém (de manhã, as marcas levam até onde a pessoa esteve de verdade), **farinha ao pé da cama** (guarda a pegada e a mão de quem for atacar aquela pessoa) ou **sino na porta** (toca se forem até ela e salva em pouco mais da metade das vezes). É uma por noite, e a mesma não serve duas noites seguidas. De porta trancada, você vê sombras pelo vidro: a que para diante da sua porta é a do culpado, e o Livro guarda o contorno de que você se lembrar.
 
 Regras em `src/systems/NightSystem.ts` (`planNight`, `finishNight`), cena em `src/scenes/NightWalkScene.ts`.

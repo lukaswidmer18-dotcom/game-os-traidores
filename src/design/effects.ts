@@ -96,7 +96,7 @@ export function candleFlicker(
   scene: Phaser.Scene,
   x: number,
   y: number,
-): void {
+): Phaser.GameObjects.Arc {
   const g = scene.add.circle(x, y, 50, PALETTE.atmosphere.candle, 0.05).setDepth(0);
   scene.tweens.add({
     targets: g,
@@ -107,6 +107,7 @@ export function candleFlicker(
     repeat: -1,
     ease: 'Sine.easeInOut',
   });
+  return g;
 }
 
 export function hoverBtn(

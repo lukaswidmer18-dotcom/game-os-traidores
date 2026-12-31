@@ -82,13 +82,20 @@ export class NavGrid {
   }
 
   /** Ponto livre mais próximo; o próprio ponto, se já estiver livre. */
-  nearestFree(p: Point): Point {
+  /** O pé de uma cama, sempre dentro do quarto dela: o ponto livre mais próximo pode estar do outro lado da parede. */
+  bedside(bed: { room: string; x: number; y: number }): Point {
+    const room = ROOMS.find((r) => r.id === bed.room)!;
+    return this.nearestFree({ x: room.x + bed.x, y: room.y + bed.y }, room);
+  }
+
+  nearestFree(p: Point, inside?: { x: number; y: number; w: number; h: number }): Point {
     if (this.isFree(p)) return p;
     let best = p;
     let bestDistance = Infinity;
     for (let i = 0; i < this.blocked.length; i++) {
       if (this.blocked[i]) continue;
       const c = this.center(i);
+      if (inside && (c.x < inside.x || c.y < inside.y || c.x > inside.x + inside.w || c.y > inside.y + inside.h)) continue;
       const d = (c.x - p.x) ** 2 + (c.y - p.y) ** 2;
       if (d < bestDistance) [best, bestDistance] = [c, d];
     }

@@ -49,6 +49,8 @@ import { callOut, canSend, errandDue, errandReport, errandTargets, foundOut, sen
 import type { ErrandKind } from '../src/data/errands';
 import { hearVisit as hearNews } from '../src/systems/Visits';
 import { tracksTo, unseen } from '../src/systems/Lamp';
+import { candlesLeft, gaitOf, noteSight } from '../src/systems/Prowl';
+import { ROOMS as HOUSE_ROOMS } from '../src/data/world';
 import { TRAP_ORDER } from '../src/data/traps';
 import { SHAPE_BY_NPC } from '../src/data/shapes';
 import { bedOf as bedFor } from '../src/systems/Search';
@@ -1781,5 +1783,56 @@ describe('o que só a lanterna mostra', () => {
     console.log('lanterna', without, using, 'com tudo', all);
     expect(using).toBeGreaterThanOrEqual(without - 0.03);
     expect(all).toBeLessThan(0.95);
+  });
+});
+
+describe('o jeito do vulto', () => {
+  it('vem do plano: quem incrimina passa pela cama do bode, quem finge amizade recua', () => {
+    const seen = new Set<string>();
+    for (const run of cases()) {
+      const plan = planOf(run)!;
+      const victim = run.aliveNPCs[0].id;
+      const gait = gaitOf(run, victim);
+      seen.add(plan);
+      expect(Boolean(gait.shy)).toBe(plan === 'friend');
+      expect(gait.detour ?? null).toBe(plan === 'framer' && scapegoatOf(run) !== victim ? scapegoatOf(run) : null);
+      expect(gaitOf(run, scapegoatOf(run) ?? victim).detour).toBeUndefined();
+      expect(gaitOf(RunState.fromJSON(JSON.stringify(run)), victim)).toEqual(gait);
+    }
+    expect(seen.size).toBe(4);
+    // O jogador corre a 125: ninguém o alcança em linha reta
+    for (const run of cases().slice(0, 40)) expect(gaitOf(run, '').chase).toBeLessThan(125);
+  });
+
+  it('deixa parte das velas acesas, as mesmas ao recarregar, e anota só o que se viu', () => {
+    const run = new RunState('investigator', { seed: 8 });
+    const rooms = ['a', 'b', 'c', 'd', 'e', 'a', 'b'];
+    const left = candlesLeft(run, rooms);
+    expect(left).toHaveLength(3);
+    expect(candlesLeft(RunState.fromJSON(JSON.stringify(run)), rooms)).toEqual(left);
+    const [a] = run.roster;
+    noteSight(run, 'detour', a.id);
+    noteSight(run, 'detour', a.id);
+    noteSight(run, 'fled');
+    expect(run.notebook.notes).toHaveLength(2);
+    for (const n of run.notebook.notes) expect(n.text).not.toMatch(/Traidor|Fiel|undefined/);
+  });
+});
+
+describe('camas', () => {
+  it('o pé de cada cama fica no próprio quarto, e dá para chegar lá', () => {
+    const run = new RunState('investigator', { seed: 2 });
+    for (const gates of [new Set<string>(), new Set(['basement', 'crypt', 'cellar_basement', 'chapel_crypt'])]) {
+      const nav = new NavGrid(gates);
+      const spots = run.roster.map((n) => {
+        const bed = bedFor(run, n.id);
+        const room = HOUSE_ROOMS.find((r) => r.id === bed.room)!;
+        const at = nav.bedside(bed);
+        expect(at.x > room.x && at.x < room.x + room.w && at.y > room.y && at.y < room.y + room.h).toBe(true);
+        expect(nav.path(nav.nearestFree({ x: 368, y: 470 }), at).length).toBeGreaterThan(0);
+        return `${Math.round(at.x)},${Math.round(at.y)}`;
+      });
+      expect(new Set(spots).size).toBe(8);
+    }
   });
 });

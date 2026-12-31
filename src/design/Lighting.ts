@@ -50,6 +50,10 @@ export class Lighting {
   /** Luar a mais, para a noite jogada continuar legível. */
   moonlight = 0;
   torch: Torch | null = null;
+  /** Na casa às escuras, os cômodos em que ainda há velas. */
+  private readonly candlelit = new Set<string>();
+  /** Muda a cada vela acesa ou apagada: quem guarda contas de luz refaz as suas. */
+  version = 0;
 
   constructor(scene: Phaser.Scene, private readonly lights: LightSource[], private readonly beams: MoonBeam[] = [], private dark = false) {
     if (dark) this.moonlight = DARK_MOON;
@@ -68,7 +72,24 @@ export class Lighting {
   /** As velas se apagam, e só lareira e fogão seguem acesos. */
   blackout(): void {
     this.dark = true;
+    this.version++;
     this.moonlight = DARK_MOON;
+  }
+
+  leaveCandles(rooms: string[]): void {
+    for (const id of rooms) this.candlelit.add(id);
+    this.version++;
+  }
+
+  /** Sopra as velas de um cômodo. Falso se já não havia nenhuma. */
+  snuff(roomId: string): boolean {
+    if (!this.candlelit.delete(roomId)) return false;
+    this.version++;
+    return true;
+  }
+
+  hasCandles(roomId: string): boolean {
+    return !this.dark || this.candlelit.has(roomId) || HEARTHS.has(roomId);
   }
 
   get isDark(): boolean {
@@ -81,7 +102,7 @@ export class Lighting {
 
   /** Esta luz está acesa agora? */
   burns(light: LightSource): boolean {
-    return !this.dark || light.color !== 'fire' || HEARTHS.has(light.roomId);
+    return light.color !== 'fire' || this.hasCandles(light.roomId);
   }
 
   lightning(): void {

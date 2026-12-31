@@ -43,7 +43,8 @@ export class Relief {
   private readonly still: Phaser.GameObjects.Graphics;
   private readonly moving: Phaser.GameObjects.Graphics;
   private readonly sources = new Map<string, Source[]>();
-  private dark: boolean | null = null;
+  private dark = false;
+  private version = -1;
   private torch: Torch | null = null;
 
   constructor(private readonly scene: Phaser.Scene, private readonly map: MansionMap, heads: number) {
@@ -55,10 +56,12 @@ export class Relief {
   }
 
   update(lighting: Lighting, player: Standing, others: Standing[]): void {
-    if (this.dark !== lighting.isDark) {
+    if (this.version !== lighting.version) {
+      this.version = lighting.version;
       this.dark = lighting.isDark;
       this.light(lighting);
       this.drawStill();
+      this.map.showFlames((roomId) => lighting.hasCandles(roomId));
     }
     this.torch = lighting.torch;
     this.drawMoving(player);

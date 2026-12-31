@@ -7,6 +7,7 @@ import { SagaId, sagaBy } from '../data/sagas';
 import type { Bookmark } from './Bookmark';
 import { falseFriendOf, scapegoatOf } from './Plans';
 import type { Errand } from './Errands';
+import { hideMarks } from './Lamp';
 import type { Trap } from './Traps';
 import type { Memory } from './Memory';
 import type { Reply } from '../data/confidences';
@@ -218,7 +219,7 @@ export class RunState {
     const clues = generateNightClues(this.rng, record, this.traits, this.rules.plants, this.crime, this.seed);
     const goat = scapegoatOf(this);
     if (goat && goat !== record.victimId && record.culpritId !== 'player') frame(clues, record, this.traits, goat, new Rng(this.seed ^ ((record.night + 1) * 0x7fb5d329)));
-    this.clueSystem.add(...clues);
+    this.clueSystem.add(...clues, ...hideMarks(record, this.traits, clues, this.seed));
     return record;
   }
 

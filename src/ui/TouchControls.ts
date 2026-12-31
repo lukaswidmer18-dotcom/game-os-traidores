@@ -9,7 +9,7 @@ export class TouchControls {
   readonly enabled: boolean;
   private pointerId = -1;
 
-  constructor(scene: Phaser.Scene, onAction: () => void) {
+  constructor(scene: Phaser.Scene, onAction: () => void, onLamp?: () => void) {
     this.enabled = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     if (!this.enabled) return;
 
@@ -17,6 +17,7 @@ export class TouchControls {
     const knob = scene.add.circle(0, 0, 20, UI.brass, 0.75).setDepth(8).setVisible(false);
     const act = button(scene, VIEW.w - 64, VIEW.h - 166, 88, 64, 'Agir', onAction, { size: 20, tone: 'gold' }).root.setDepth(8);
     pin(scene, 1, act);
+    if (onLamp) pin(scene, 1, button(scene, VIEW.w - 64, VIEW.h - 220, 88, 34, 'Luz', onLamp, { size: 15 }).root.setDepth(8));
 
     const local = (p: Phaser.Input.Pointer) => ({ x: p.x / VIEW.scale - sideMargin(), y: p.y / VIEW.scale });
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => {

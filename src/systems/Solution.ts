@@ -87,7 +87,7 @@ export function whatWasMissed(run: RunState): FaceBeat[] {
         : clue.names ? clue.description : `${clue.traits.map((t) => TRAIT_LABEL[t.kind][t.value]).join(', ')}, como ${nameOf(culpritId)}.`;
       out.push({
         kind: 'missed', faces: [culpritId], room: clue.room, weight: (empty ? 5 : guilty ? 4 : clue.names ? 3 : 2) + night * 0.1,
-        caption: clue.washed ? 'Limparam antes de você' : 'Você passou perto', detail: `${clue.washed ? 'Isto esteve' : 'Isto ficou'} ${inRoom(clue.room)} ${when}. ${what}`,
+        caption: clue.washed ? 'Limparam antes de você' : 'Você passou perto', detail: `${clue.washed ? 'Isto esteve' : 'Isto ficou'} ${inRoom(clue.room)} ${when}. ${clue.hidden ? 'Só a lanterna mostrava. ' : ''}${what}`,
       });
     }
     for (const seen of Object.values(sightings)) {

@@ -34,6 +34,8 @@ import { bedOf, canExamine, canPlant, plantIn, searched, searchLuggage } from '.
 import { drawHappening, Happening, happeningDue, settleHappening } from '../systems/Happenings';
 import { HappeningPanel } from '../ui/HappeningPanel';
 import { canSend, errandDue, errandReport, foundOut, sendAlly, unspoken } from '../systems/Errands';
+import { LAMP_LESSON } from '../data/lamp';
+import { tracksTo, unseen } from '../systems/Lamp';
 import { readChalk } from '../systems/Traps';
 import { ExaminePanel } from '../ui/ExaminePanel';
 import { HAIL } from '../data/visits';
@@ -85,6 +87,14 @@ export class ExplorationScene extends Phaser.Scene {
   private map!: MansionMap;
   private relief!: Relief;
   private torch!: Torch;
+  /** O que o jogador decidiu sobre a lanterna; null, a casa decide. */
+  private lampWish: boolean | null = null;
+  private needsLamp = false;
+  /** Pegadas que só aparecem na luz, e as marcas que ela ainda não achou. */
+  private tracks: Array<{ x: number; y: number; ux: number; uy: number }> = [];
+  private tracksDrawn!: Phaser.GameObjects.Graphics;
+  private tracking = false;
+  private marks: Array<{ clue: Clue; x: number; y: number; lit: number }> = [];
   private nav!: NavGrid;
   private lighting!: Lighting;
   private player!: Player;
@@ -195,6 +205,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.spawnNPCs();
     this.spawnClues();
     this.drawTrail();
+    this.layMarks();
     this.spawnKeys();
     this.spawnDocument();
     for (const v of this.run.notebook.verifications) if (!v.done) this.spawnVerification(v.id);
@@ -208,7 +219,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.lighting = new Lighting(this, this.map.lights, this.map.beams, this.run.rules.dark);
     vignette(this).setDepth(-40);
     this.hud = new HUD(this, () => this.toggleJournal('board'), () => this.toggleMap(), () => this.togglePause());
-    this.touch = new TouchControls(this, () => this.pressAction());
+    this.touch = new TouchControls(this, () => this.pressAction(), () => this.toggleLamp());
     this.dialogueBox = new DialogueBox(this, VIEW.w, VIEW.h);
     const claimUI = (objs: Phaser.GameObjects.GameObject[]) => this.claimUI(objs);
     this.journal = new Journal(this, this.run, claimUI, (clue) => {
@@ -674,15 +685,84 @@ export class ExplorationScene extends Phaser.Scene {
       this.removeSpot(clue.id, PALETTE.particle.cluePickup);
       audio.chime();
       this.cameras.main.shake(80, 0.003);
+      if (clue.id === tracksTo(this.run)?.id || clue.id.startsWith('clue_lamp')) this.tracks = [];
       if (clue.lost) this.examine.askOwner(clue, (note) => {
         this.toast(note);
         this.refreshDay();
       });
       else if (clue.trap) this.readTrap(clue);
       else if (clue.count !== undefined) this.dialogueBox.show('O que o cômodo conta', `${clue.description} ${readPlace(this.run, clue)}`);
+      else if (clue.lamp) this.dialogueBox.show('Fim das pegadas', firstTime('lanterna') ? `${clue.description} ${LAMP_LESSON}` : clue.description);
       else this.dialogueBox.show(destroy ? 'Rastro recolhido' : clue.not?.length ? 'Pista: quem não foi' : 'Pista', clue.description);
       this.refreshDay();
     });
+  }
+
+  /** Deixa no lugar o que só a lanterna vai mostrar. */
+  private layMarks(): void {
+    this.lampWish = null;
+    this.needsLamp = this.tracking = false;
+    this.tracksDrawn = this.add.graphics().setDepth(-6.85);
+    this.marks = unseen(this.run).map((clue) => ({ clue, ...this.spotIn(clue.room, clue.id), lit: 0 }));
+    const end = tracksTo(this.run);
+    this.tracks = end ? this.footsteps(this.nav.nearestFree(this.crimeSpot()), this.spotIn(end.room, end.id)) : [];
+  }
+
+  /** Uma pegada a cada passo, alternando os pés, pelo caminho que a pessoa faria. */
+  private footsteps(from: { x: number; y: number }, to: { x: number; y: number }): Array<{ x: number; y: number; ux: number; uy: number }> {
+    const out: Array<{ x: number; y: number; ux: number; uy: number }> = [];
+    let last = from;
+    let gone = 0;
+    for (const point of [...this.nav.path(from, to), to]) {
+      const d = Phaser.Math.Distance.BetweenPoints(last, point);
+      const [ux, uy] = d > 0 ? [(point.x - last.x) / d, (point.y - last.y) / d] : [0, 0];
+      for (let at = 13 - gone; at <= d; at += 13) {
+        const side = out.length % 2 ? 4 : -4;
+        out.push({ x: last.x + ux * at - uy * side, y: last.y + uy * at + ux * side + 8, ux, uy });
+      }
+      gone = (gone + d) % 13;
+      last = point;
+    }
+    return out;
+  }
+
+  /** O feixe acende as pegadas que toca e, com um instante de atenção, revela uma marca. */
+  private searchByLamp(delta: number): void {
+    const g = this.tracksDrawn.clear();
+    if (this.torch.power < 0.3) return;
+    let seen = 0;
+    for (const p of this.tracks) {
+      const light = this.torch.reaches(p) ? this.torch.on({ x: p.x, y: p.y - 6 }) : 0;
+      if (light < 0.04) continue;
+      seen++;
+      g.fillStyle(0xd6f1ff, 0.85 * light).fillEllipse(p.x, p.y, 3.4 + Math.abs(p.ux) * 3.6, 3.4 + Math.abs(p.uy) * 3.6);
+      g.fillStyle(0xd6f1ff, 0.6 * light).fillCircle(p.x - p.ux * 5, p.y - p.uy * 5, 1.5);
+    }
+    if (seen > 3 && !this.tracking) {
+      this.tracking = true;
+      audio.blip();
+      this.refreshDay();
+    }
+    if (this.busy()) return;
+    for (const mark of this.marks) {
+      const light = this.torch.reaches(mark) ? this.torch.on(mark) : 0;
+      mark.lit = light > 0.25 ? mark.lit + delta : 0;
+      if (mark.lit < 450) continue;
+      this.marks = this.marks.filter((m) => m !== mark);
+      mark.clue.hidden = false;
+      this.spawnClue(mark.clue);
+      this.claimWorld(burst(this, mark.x, mark.y, SPECTACLE.burstCount, 0xd6f1ff));
+      audio.blip();
+      this.toast('A luz mostrou alguma coisa.');
+      return;
+    }
+  }
+
+  private toggleLamp(): void {
+    if (this.busy() || !this.opened) return;
+    this.lampWish = !(this.lampWish ?? this.needsLamp);
+    if (this.lampWish) audio.latch();
+    else audio.snuff();
   }
 
   private readTrap(clue: Clue): void {
@@ -702,20 +782,8 @@ export class ExplorationScene extends Phaser.Scene {
     const bed = bedOf(this.run, clue.about!);
     const home = ROOMS.find((r) => r.id === bed.room)!;
     const from = this.nav.nearestFree({ x: home.x + bed.x, y: home.y + bed.y });
-    let last = from;
-    let left = false;
-    let gone = 0;
-    for (const point of [...this.nav.path(from, spot), spot]) {
-      const d = Phaser.Math.Distance.BetweenPoints(last, point);
-      const [ux, uy] = d > 0 ? [(point.x - last.x) / d, (point.y - last.y) / d] : [0, 0];
-      for (let at = 13 - gone; at <= d; at += 13) {
-        left = !left;
-        const side = left ? 4 : -4;
-        const [x, y] = [last.x + ux * at - uy * side, last.y + uy * at + ux * side + 8];
-        this.trail.fillStyle(0xf4f0ff, 0.85).fillEllipse(x, y, 3 + Math.abs(ux) * 3, 3 + Math.abs(uy) * 3).fillStyle(0xf4f0ff, 0.6).fillCircle(x - ux * 4.5, y - uy * 4.5, 1.3);
-      }
-      gone = (gone + d) % 13;
-      last = point;
+    for (const { x, y, ux, uy } of this.footsteps(from, spot)) {
+      this.trail.fillStyle(0xf4f0ff, 0.85).fillEllipse(x, y, 3 + Math.abs(ux) * 3, 3 + Math.abs(uy) * 3).fillStyle(0xf4f0ff, 0.6).fillCircle(x - ux * 4.5, y - uy * 4.5, 1.3);
     }
   }
 
@@ -974,6 +1042,7 @@ export class ExplorationScene extends Phaser.Scene {
     keys.on('keydown-E', () => this.pressAction());
     keys.on('keydown-SPACE', () => !this.cutscene.active && this.pressAction());
     keys.on('keydown-Q', () => this.toggleMap());
+    keys.on('keydown-L', () => this.toggleLamp());
     keys.on('keydown-J', () => this.toggleJournal('board'));
     keys.on('keydown-C', () => this.toggleJournal('clues'));
     keys.on('keydown-TAB', () => this.goToCouncil());
@@ -1105,10 +1174,15 @@ export class ExplorationScene extends Phaser.Scene {
   /** Onde não há velas, a lanterna sai do cinto: casa apagada ou do lado de fora. */
   private shine(delta: number): void {
     const here = roomAt(this.player.x, this.player.y);
-    const held = this.opened && (this.lighting.isDark || OUTDOORS.has(here?.id ?? ''));
+    const needs = this.lighting.isDark || OUTDOORS.has(here?.id ?? '');
+    // Mudou a luz em volta: a escolha anterior não vale mais
+    if (needs !== this.needsLamp) this.lampWish = needs ? null : this.lampWish;
+    this.needsLamp = needs;
+    const held = this.opened && (this.lampWish ?? needs);
     this.torch.update(delta, held, this.busy());
     this.lighting.torch = this.torch;
     this.lighting.lantern = 1 - 0.55 * this.torch.power;
+    this.searchByLamp(delta);
     if (this.torch.power > 0.5 && !this.busy()) for (const npc of this.npcs) if (this.torch.on(npc) > 0.45) npc.dazzle(this.player);
   }
 
@@ -1177,7 +1251,8 @@ export class ExplorationScene extends Phaser.Scene {
     this.hud.setHint(
       this.nearSpot?.hint
         ?? (this.nearNPC ? this.talkHint(this.nearNPC) : null)
-        ?? (door ? (door.lever || this.run.items.has(door.door.keyId ?? '') ? door.door.unlockHint : '[E] porta trancada') : ''),
+        ?? (door ? (door.lever || this.run.items.has(door.door.keyId ?? '') ? door.door.unlockHint : '[E] porta trancada') : this.tracks.length > 0 && !this.tracking && here?.id === this.run.lastNight.crimeRoom && this.torch.power < 0.3
+          ? (this.touch.enabled ? 'Acenda a lanterna e olhe o chão' : '[L] acender a lanterna e olhar o chão') : ''),
     );
   }
 
@@ -1306,6 +1381,7 @@ export class ExplorationScene extends Phaser.Scene {
     const mute = this.run.errands.map((e) => e.allyId).find((id) => unspoken(this.run, id));
     if (mute) return `${nameOf(mute)} morreu com um recado para você. Procure na mala, ${inRoom(bedOf(this.run, mute).room)}.`;
     if (!this.run.level.guidance) return 'Compare as versões no Livro. Ninguém vai fazer isso por você.';
+    if (this.tracking && this.tracks.length > 0) return 'Siga as pegadas. Elas só aparecem na luz da lanterna.';
     const chalk = this.run.clueSystem.getAvailable(this.run.day).find((c) => c.trap === 'chalk' && c.night === this.run.lastNight.night);
     if (chalk && left > 0) return `O giz sai da cama de ${nameOf(chalk.about!)}, ${inRoom(bedOf(this.run, chalk.about!).room)}. Siga as marcas.`;
     const { exId } = this.run.story ?? {};

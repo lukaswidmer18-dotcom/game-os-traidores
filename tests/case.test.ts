@@ -48,6 +48,7 @@ import { bellSaves, lookThroughGlass, readChalk, rememberShape, sameShape, setTr
 import { callOut, canSend, errandDue, errandReport, errandTargets, foundOut, sendAlly } from '../src/systems/Errands';
 import type { ErrandKind } from '../src/data/errands';
 import { hearVisit as hearNews } from '../src/systems/Visits';
+import { tracksTo, unseen } from '../src/systems/Lamp';
 import { TRAP_ORDER } from '../src/data/traps';
 import { SHAPE_BY_NPC } from '../src/data/shapes';
 import { bedOf as bedFor } from '../src/systems/Search';
@@ -1276,10 +1277,10 @@ describe('pistas de tipos diferentes', () => {
   it('a véspera traz um tipo extra, e as noites seguintes misturam pelo menos três', () => {
     let rich = 0;
     for (const run of nights(120)) {
-      const of = (night: number) => run.clueSystem.all().filter((c) => c.night === night && !c.planted).map((c) => (c.lost ? 'objeto' : c.count !== undefined ? 'lugar' : c.not?.length ? 'exclui' : 'rastro'));
+      const of = (night: number) => run.clueSystem.all().filter((c) => c.night === night && !c.planted && !c.lamp).map((c) => (c.lost ? 'objeto' : c.count !== undefined ? 'lugar' : c.not?.length ? 'exclui' : 'rastro'));
       expect(of(0).filter((k) => k === 'objeto' || k === 'lugar').length).toBeLessThanOrEqual(1);
       if (new Set(of(1)).size >= 3) rich++;
-      const rooms = run.clueSystem.all().filter((c) => c.night === 1 && (c.lost || c.count !== undefined)).map((c) => c.room);
+      const rooms = run.clueSystem.all().filter((c) => c.night === 1 && !c.lamp && (c.lost || c.count !== undefined)).map((c) => c.room);
       expect(new Set(rooms).size).toBe(rooms.length);
     }
     expect(rich).toBeGreaterThan(95);
@@ -1725,5 +1726,60 @@ describe('aliado com tarefas', () => {
     console.log('aliado', without, using, 'com armadilhas', both);
     expect(using).toBeGreaterThanOrEqual(without - 0.03);
     expect(both).toBeLessThan(0.95);
+  });
+});
+
+describe('o que só a lanterna mostra', () => {
+  it('diz a verdade, não repete o traço das outras pistas e fica fora do caminho comum', () => {
+    let dust = 0;
+    let trails = 0;
+    for (const seed of SEEDS) {
+      const run = new RunState('investigator', { seed });
+      resolveNight(run, { kind: 'lock' });
+      run.day++;
+      for (const clue of run.clueSystem.all().filter((c) => c.lamp)) {
+        const { truth, crimeRoom, culpritId } = run.nights.find((n) => n.night === clue.night)!;
+        const others = run.clueSystem.all().filter((c) => c !== clue && c.night === clue.night);
+        expect(run.clueSystem.getAvailable(run.day)).not.toContain(clue);
+        expect(clue.description).not.toMatch(/undefined|[{}]/);
+        expect(clue.room).not.toBe(crimeRoom);
+        expect(others.map((c) => c.room)).not.toContain(clue.room);
+        if (clue.count !== undefined) {
+          dust++;
+          expect(clue.count).toBe(Math.min(3, Object.values(truth).filter((r) => r === clue.room).length));
+          continue;
+        }
+        trails++;
+        const [{ kind, value }] = clue.traits;
+        expect(run.traits[culpritId][kind]).toBe(value);
+        expect(others.filter((c) => !c.planted).flatMap((c) => c.traits.map((t) => t.kind))).not.toContain(kind);
+        expect(Object.values(truth)).not.toContain(clue.room);
+      }
+    }
+    expect(dust).toBeGreaterThan(SEEDS.length);
+    expect(trails).toBeGreaterThan(SEEDS.length);
+  });
+
+  it('as pegadas duram um dia, e a luz fica gravada no salvamento', () => {
+    const run = new RunState('investigator', { seed: 4 });
+    const first = tracksTo(run)!;
+    expect(unseen(run)).toContain(first);
+    first.hidden = false;
+    const back = RunState.fromJSON(JSON.stringify(run));
+    expect(unseen(back).map((c) => c.id)).not.toContain(first.id);
+    expect(back.clueSystem.getAvailable(1).map((c) => c.id)).toContain(first.id);
+    resolveNight(back, { kind: 'lock' });
+    back.day++;
+    expect(back.clueSystem.getAvailable(2).map((c) => c.id)).not.toContain(first.id);
+    expect(tracksTo(back)?.id).toBe('clue_lamp_1');
+    expect(unseen(new RunState('traitor', { seed: 4 }))).toEqual([]);
+  });
+
+  it('ajuda quem procura, sem resolver o caso', () => {
+    const rate = (traps: boolean, allies: boolean, lamp: boolean) => SEEDS.filter((seed) => play(seed, 'detective', 'investigator', new RunState('investigator', { seed }), true, true, 'never', traps, allies, lamp).won).length / SEEDS.length;
+    const [without, using, all] = [rate(false, false, false), rate(false, false, true), rate(true, true, true)];
+    console.log('lanterna', without, using, 'com tudo', all);
+    expect(using).toBeGreaterThanOrEqual(without - 0.03);
+    expect(all).toBeLessThan(0.95);
   });
 });

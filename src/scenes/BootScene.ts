@@ -26,7 +26,7 @@ const ROLES: Array<{ role: PlayerRole; title: string; text: string }> = [
   { role: 'traitor', title: 'Traidor', text: 'Mate, invente um álibi e deixe outro levar a culpa.' },
 ];
 const CONTROLS: Array<[string, string]> = [
-  ['Andar', 'setas ou WASD'], ['Correr', 'Shift'], ['Agir', 'E'], ['Livro', 'J'], ['Mapa', 'Q'], ['Silenciar', 'M'], ['No celular', 'arraste e toque'],
+  ['Andar', 'setas ou WASD'], ['Correr', 'Shift'], ['Agir', 'E'], ['Livro', 'J'], ['Mapa', 'Q'], ['Lanterna', 'L'], ['Silenciar', 'M'], ['No celular', 'arraste e toque'],
 ];
 
 interface Item {

@@ -9,6 +9,7 @@ import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
 import { Chat, drawChat, overhear } from '../src/systems/Household';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
 import { canSend, errandDue, errandReport, errandTargets, foundOut, sendAlly } from '../src/systems/Errands';
+import { unseen } from '../src/systems/Lamp';
 import { readChalk, rememberShape, sameShape, setTrap, usedLastNight } from '../src/systems/Traps';
 import type { Clue } from '../src/data/clues';
 import { drawHappening, happeningDue, settleHappening } from '../src/systems/Happenings';
@@ -105,8 +106,8 @@ function pickClues(run: RunState): Clue[] {
   const all = run.clueSystem.getAvailable(run.day);
   const extra = all.filter((c) => c.lost || c.count !== undefined);
   const plain = all.filter((c) => !extra.includes(c));
-  const mine = plain.filter((c) => c.trap);
-  return [...mine, ...[plain.filter((c) => !c.trap)[0], extra[extra.length - 1], ...plain.filter((c) => !c.trap).slice(1), ...extra.slice(0, -1)].filter(Boolean)];
+  const mine = plain.filter((c) => c.trap || c.lamp);
+  return [...mine, ...[plain.filter((c) => !c.trap && !c.lamp)[0], extra[extra.length - 1], ...plain.filter((c) => !c.trap && !c.lamp).slice(1), ...extra.slice(0, -1)].filter(Boolean)];
 }
 
 function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens: boolean): void {
@@ -168,7 +169,7 @@ function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens
 /** Quando o robô prefere calar a acusar e votar. */
 export type Hush = 'never' | 'noProof' | 'always';
 
-export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed }), visits = true, listens = true, hush: Hush = 'never', traps = false, allies = false): { won: boolean; day: number; run: RunState } {
+export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed }), visits = true, listens = true, hush: Hush = 'never', traps = false, allies = false, lamp = false): { won: boolean; day: number; run: RunState } {
   const rng = new Rng(seed ^ 0x5bd1e995);
   const end = (won: boolean) => ({ won, day: run.day, run });
 
@@ -188,6 +189,8 @@ export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', 
       vote = bot === 'random' ? rng.pick(faithful).id
         : [...faithful].sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0].id;
     } else {
+      // Achar as marcas custa tempo de quem joga, não ação; examinar custa
+      if (lamp) for (const clue of unseen(run)) clue.hidden = false;
       investigate(run, bot, rng, visits, listens);
       if (allies) partner(run);
       for (const speech of runDebate(run)) replica(run, speech);

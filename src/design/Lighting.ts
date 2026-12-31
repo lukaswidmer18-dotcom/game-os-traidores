@@ -26,6 +26,8 @@ const HEARTHS = new Set(['hall', 'kitchen']);
 const W = 328;
 const H = 140;
 const TINT = { fire: [255, 176, 92], room: [214, 180, 170], lantern: [255, 226, 178] } as const;
+/** Luar numa casa sem velas: escuro, mas dá para ver onde se pisa. */
+const DARK_MOON = 26;
 const DUSK = [112, 92, 116];
 const NIGHT = [44, 42, 84];
 
@@ -44,7 +46,8 @@ export class Lighting {
   /** Luar a mais, para a noite jogada continuar legível. */
   moonlight = 0;
 
-  constructor(scene: Phaser.Scene, private readonly lights: LightSource[], private readonly beams: MoonBeam[] = [], private readonly dark = false) {
+  constructor(scene: Phaser.Scene, private readonly lights: LightSource[], private readonly beams: MoonBeam[] = [], private dark = false) {
+    if (dark) this.moonlight = DARK_MOON;
     if (scene.textures.exists('lightmap')) scene.textures.remove('lightmap');
     this.texture = scene.textures.createCanvas('lightmap', W, H)!;
     this.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
@@ -55,6 +58,12 @@ export class Lighting {
       .setBlendMode(Phaser.BlendModes.MULTIPLY)
       .setDepth(-50);
     this.glows = { fire: makeGlow('fire'), room: makeGlow('room'), lantern: makeGlow('lantern') };
+  }
+
+  /** As velas se apagam, e só lareira e fogão seguem acesos. */
+  blackout(): void {
+    this.dark = true;
+    this.moonlight = DARK_MOON;
   }
 
   lightning(): void {

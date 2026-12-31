@@ -30,6 +30,8 @@ import { CutscenePlayer, CutsceneStep } from '../systems/CutscenePlayer';
 import { Answer, ask, pendingConfidence, QuestionId, replyTo, verifyStory } from '../systems/InterrogationSystem';
 import { DaySoFar, drawVisit, hearVisit, replyToVisit, Visit, visitDue } from '../systems/Visits';
 import { bedOf, canExamine, canPlant, plantIn, searched, searchLuggage } from '../systems/Search';
+import { drawHappening, Happening, happeningDue, settleHappening } from '../systems/Happenings';
+import { HappeningPanel } from '../ui/HappeningPanel';
 import { ExaminePanel } from '../ui/ExaminePanel';
 import { HAIL } from '../data/visits';
 import { explorationNote, listenNote, Note, VISIT_NOTE } from '../systems/Guide';
@@ -115,6 +117,10 @@ export class ExplorationScene extends Phaser.Scene {
   private visitor: { npc: NPC; visit: Visit; since: number; goal?: { x: number; y: number }; bubble: Phaser.GameObjects.Text } | null = null;
   private life!: HouseLife;
   private examine!: ExaminePanel;
+  private happening!: HappeningPanel;
+  private current: Happening | null = null;
+  /** Alguém apagou as velas: vale até o Conselho. */
+  private darkened = false;
   private today: DaySoFar = { made: 0, visitors: [] };
   private talkOpenedAt = 0;
   /** Bilhetes do primeiro capítulo. Nulo quando o jogador não precisa deles. */
@@ -234,10 +240,22 @@ export class ExplorationScene extends Phaser.Scene {
       this.toast(note);
       this.refreshDay();
     }, claimUI);
+    this.happening = new HappeningPanel(this, (choice) => {
+      if (choice.cost) this.spendAction();
+      const outcome = settleHappening(this.run, this.current!, choice.id);
+      if (outcome.bonus) this.actionsUsed = Math.max(0, this.actionsUsed - 1);
+      if (outcome.dark) this.goDark();
+      for (const id of outcome.gone ?? []) this.removeSpot(id, PALETTE.particle.cluePickup);
+      this.refreshDay();
+      return outcome;
+    }, () => {
+      this.current = null;
+      this.refreshDay();
+    }, claimUI);
     this.cutscene = new CutscenePlayer(this, claimUI);
     this.pause = new PausePanel(this, () => (this.keep() ? 'Partida salva neste lugar.' : 'O seu lugar fica guardado sozinho.'), claimUI, () => { this.leaving = true; });
     this.atlas = new MapPanel(this, this.run, {
-      people: () => (this.run.rules.dark ? [] : this.npcs.map((n) => ({ id: n.data.id, roomId: roomAt(n.x, n.y)?.id ?? n.roomId }))),
+      people: () => (this.run.rules.dark || this.darkened ? [] : this.npcs.map((n) => ({ id: n.data.id, roomId: roomAt(n.x, n.y)?.id ?? n.roomId }))),
       here: () => roomAt(this.player.x, this.player.y)?.id ?? '',
       me: () => this.player,
       whispering: () => this.life.whispering(),
@@ -260,6 +278,9 @@ export class ExplorationScene extends Phaser.Scene {
     }, claimUI) : null;
 
     this.setupCameras(world);
+    this.current = null;
+    this.darkened = false;
+    if (this.resumed?.dark) this.goDark();
     this.life = new HouseLife(this, this.run, this.npcs, {
       nav: this.nav,
       player: () => this.player,
@@ -442,9 +463,27 @@ export class ExplorationScene extends Phaser.Scene {
     this.refreshDay();
   }
 
+  private goDark(): void {
+    this.darkened = true;
+    this.lighting.blackout();
+  }
+
+  /** No meio do dia, uma coisa interrompe tudo. No primeiro dia dos bilhetes, não. */
+  private interruptDay(): boolean {
+    if (this.slip && this.run.day === 1) return false;
+    if (this.visitor || this.life.chatPlace() || !happeningDue(this.run, this.actionsUsed)) return false;
+    this.current = drawHappening(this.run);
+    if (!this.current) return false;
+    this.player.freeze();
+    audio.stinger('discovery');
+    this.cameras.main.shake(180, 0.003);
+    this.happening.open(this.current);
+    return true;
+  }
+
   /** Alguém tem um motivo para procurar o jogador: atravessa a casa até ele. */
   private guideVisitor(): void {
-    if (this.busy()) return;
+    if (this.busy() || this.interruptDay()) return;
     if (!this.visitor) {
       // Quem está aprendendo primeiro procura os outros; depois é procurado
       if (this.slip && this.run.day === 1 && this.run.notebook.confronted.length === 0 && this.actionsUsed < 5) return;
@@ -772,7 +811,7 @@ export class ExplorationScene extends Phaser.Scene {
   // --- Mapa e viagem ---
 
   private toggleMap(): void {
-    if (this.examine.isVisible() || this.leaving || this.traveling || this.cutscene.active || this.conversation.isVisible() || this.journal.isVisible() || this.pause.isVisible()) return;
+    if (this.examine.isVisible() || this.happening.isVisible() || this.leaving || this.traveling || this.cutscene.active || this.conversation.isVisible() || this.journal.isVisible() || this.pause.isVisible()) return;
     if (this.dialogueBox.isVisible()) this.dialogueBox.hide();
     this.atlas.toggle();
   }
@@ -891,22 +930,22 @@ export class ExplorationScene extends Phaser.Scene {
    * uma pergunta que espera resposta, vale o último lugar guardado.
    */
   private keep(): boolean {
-    if (!this.opened || this.leaving || this.cutscene.active || this.conversation.isAwaiting()) return false;
+    if (!this.opened || this.leaving || this.cutscene.active || this.conversation.isAwaiting() || this.current) return false;
     const { x, y } = this.player;
     saveRun(this.run, {
       scene: 'day', at: { x: Math.round(x), y: Math.round(y) }, room: roomAt(x, y)?.id ?? 'hall',
-      used: this.actionsUsed, asked: [...this.asked], events: this.eventsFired, chats: this.life.chatsDone(), today: this.today, visit: this.visitor?.visit,
+      used: this.actionsUsed, asked: [...this.asked], events: this.eventsFired, chats: this.life.chatsDone(), dark: this.darkened || undefined, today: this.today, visit: this.visitor?.visit,
       guests: Object.fromEntries(this.npcs.map((n) => [n.data.id, { x: Math.round(n.x), y: Math.round(n.y), room: n.roomId }])),
     });
     return true;
   }
 
   private busy(): boolean {
-    return this.leaving || this.traveling || this.atlas.isVisible() || this.examine.isVisible() || this.cutscene.active || this.dialogueBox.isVisible() || this.journal.isVisible() || this.conversation.isVisible() || this.pause.isVisible();
+    return this.leaving || this.traveling || this.atlas.isVisible() || this.examine.isVisible() || this.happening.isVisible() || this.cutscene.active || this.dialogueBox.isVisible() || this.journal.isVisible() || this.conversation.isVisible() || this.pause.isVisible();
   }
 
   private toggleJournal(tab: JournalTab): void {
-    if (this.examine.isVisible() || this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.conversation.isVisible()) return;
+    if (this.examine.isVisible() || this.happening.isVisible() || this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.conversation.isVisible()) return;
     if (this.journal.isVisible()) {
       this.journal.close();
       this.refreshDay();
@@ -918,7 +957,7 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   private pressAction(): void {
-    if (this.examine.isVisible() || this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.journal.isVisible() || this.pause.isVisible()) return;
+    if (this.examine.isVisible() || this.happening.isVisible() || this.leaving || this.traveling || this.atlas.isVisible() || this.cutscene.active || this.journal.isVisible() || this.pause.isVisible()) return;
     if (this.dialogueBox.isVisible()) {
       this.dialogueBox.hide();
       return;
@@ -983,7 +1022,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.lookAround();
     this.life.update(time);
     this.visitor?.bubble.setPosition(this.visitor.npc.x, this.visitor.npc.y - 32);
-    this.hud.drawDots(this.player, this.run.rules.dark ? [] : this.npcs.map((n) => ({ x: n.x, y: n.y, color: n.data.color })));
+    this.hud.drawDots(this.player, this.run.rules.dark || this.darkened ? [] : this.npcs.map((n) => ({ x: n.x, y: n.y, color: n.data.color })));
   }
 
   /** Tapete por cima do piso abafa o passo. */

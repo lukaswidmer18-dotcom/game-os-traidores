@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { HAPPENINGS, HappeningId } from '../src/data/happenings';
+import { drawHappening, happeningDue, settleHappening } from '../src/systems/Happenings';
 import { reword } from '../src/data/clues';
 import { BELONGINGS, PLANTED_TELLS } from '../src/data/traces';
 import { giveOwner, placeCheck, possibleOwners, readPlace } from '../src/systems/Search';
@@ -1311,5 +1313,61 @@ describe('pistas de tipos diferentes', () => {
       expect(back.keepers).toEqual(keepers);
       expect(RunState.fromJSON(JSON.stringify(run)).keepers).toEqual(run.keepers);
     }
+  });
+});
+
+describe('acontecimentos do dia', () => {
+  it('cabem em toda situação, não se repetem na partida, e toda escolha termina', () => {
+    const seen = new Set<string>();
+    for (const seed of SEEDS.slice(0, 300)) {
+      for (const role of ['investigator', 'traitor'] as const) {
+        for (let pick = 0; pick < 3; pick++) {
+          const run = new RunState(role, { seed });
+          for (let day = 1; day <= 4; day++) {
+            run.day = day;
+            expect(happeningDue(run, 2)).toBe(false);
+            expect(happeningDue(run, 3)).toBe(true);
+            const event = drawHappening(run);
+            if (!event) continue;
+            seen.add(event.id);
+            expect(event.text).not.toMatch(/undefined|\{|\}/);
+            expect(event.choices.length).toBeGreaterThan(1);
+            expect(event.choices.some((c) => !c.cost), event.id).toBe(true);
+            for (const id of event.who) expect(run.isAlive(id) && !run.isTaken(id)).toBe(true);
+            const out = settleHappening(run, event, event.choices[pick % event.choices.length].id);
+            expect(`${out.text}${out.note ?? ''}`).not.toMatch(/undefined|\{|\}/);
+            expect(happeningDue(run, 3)).toBe(false);
+          }
+          const ids = run.happened.map((h) => h.split(':')[1]);
+          expect(new Set(ids).size).toBe(ids.length);
+          expect(RunState.fromJSON(JSON.stringify(run)).happened).toEqual(run.happened);
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual((Object.keys(HAPPENINGS) as HappeningId[]).sort());
+  });
+
+  it('a carta diz a verdade, e a mala aberta à força só expõe quem mentiu', () => {
+    let letters = 0;
+    let bags = 0;
+    for (let seed = 1; seed <= 900; seed++) {
+      const run = new RunState('investigator', { seed });
+      const event = drawHappening(run);
+      const { truth, claims } = run.lastNight;
+      const lied = (id: string) => truth[id] !== claims[id].room;
+      if (event?.id === 'letter') {
+        letters++;
+        expect(event.who.filter(lied)).toHaveLength(1);
+      }
+      if (event?.id === 'luggage') {
+        settleHappening(run, event, 'support');
+        for (const { npcId } of run.notebook.hidden) {
+          bags++;
+          expect(lied(npcId)).toBe(true);
+        }
+      }
+    }
+    expect(letters).toBeGreaterThan(20);
+    expect(bags).toBeGreaterThan(20);
   });
 });

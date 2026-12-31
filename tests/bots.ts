@@ -9,6 +9,7 @@ import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
 import { Chat, drawChat, overhear } from '../src/systems/Household';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
 import type { Clue } from '../src/data/clues';
+import { drawHappening, happeningDue, settleHappening } from '../src/systems/Happenings';
 import { canExamine, conclude, giveOwner, possibleOwners, readPlace, sceneFinds } from '../src/systems/Search';
 import { rememberCouncil } from '../src/systems/Memory';
 import { computeVotes, Table } from '../src/systems/VoteSystem';
@@ -101,6 +102,14 @@ function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens
     left--;
   }
   if (visits) receive(run, 0, true);
+  if (listens && happeningDue(run, 3)) {
+    const event = drawHappening(run);
+    const choice = event && rng.pick(event.choices);
+    if (event && choice) {
+      const out = settleHappening(run, event, choice.id);
+      left += (out.bonus ? 1 : 0) - (choice.cost ? 1 : 0);
+    }
+  }
   if (listens) eavesdrop(run, 0);
   for (const n of npcs) {
     if (left <= 0) break;

@@ -21,6 +21,7 @@ const CX = VIEW.w / 2;
 export class NightScene extends Phaser.Scene {
   private run!: RunState;
   private leaving = false;
+  private decided = false;
   private slip: NoteSlip | null = null;
   private stage!: Phaser.GameObjects.Container;
 
@@ -30,7 +31,7 @@ export class NightScene extends Phaser.Scene {
 
   create(data: { result?: NightResult } = {}): void {
     this.run = getRun();
-    this.leaving = false;
+    this.leaving = this.decided = false;
     ensurePortraits(this);
     useLogicalView(this.cameras.main);
     audio.startAmbient('night');
@@ -157,8 +158,8 @@ export class NightScene extends Phaser.Scene {
   }
 
   private walk(errand: NightErrand): void {
-    if (this.leaving) return;
-    this.leaving = true;
+    if (this.leaving || this.decided) return;
+    this.leaving = this.decided = true;
     this.slip?.show(null);
     fadeOutTo(this, 'NightWalkScene', errand);
   }
@@ -166,6 +167,9 @@ export class NightScene extends Phaser.Scene {
   // --- Desfecho ---
 
   private resolve(action: NightAction): void {
+    // Durante a transição os botões ainda recebem toque: a noite só acontece uma vez
+    if (this.leaving || this.decided) return;
+    this.decided = true;
     this.slip?.show(null);
     this.stage.removeAll(true);
     const result = resolveNight(this.run, action);

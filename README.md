@@ -125,6 +125,10 @@ A partida se salva sozinha a cada poucos segundos e ao fechar a aba. **Continuar
 
 Cada hóspede tem cerca de trinta falas próprias em `src/data/voices.ts`, e o jogo prefere as que você ainda não ouviu, mesmo entre partidas (`src/systems/Lines.ts`).
 
+### Acontecimentos
+
+Uma vez por dia, depois da terceira ação, alguma coisa interrompe a rotina e pede uma decisão: as velas se apagam, dois hóspedes brigam, alguém cai, uma carta passa por baixo da porta, a água ameaça levar um de dois rastros. São doze, nenhum se repete na mesma partida, e toda escolha tem um preço ou uma perda. Textos em `src/data/happenings.ts`, regras em `src/systems/Happenings.ts`.
+
 ### Pistas
 
 Cada noite mistura tipos que se resolvem de jeitos diferentes:

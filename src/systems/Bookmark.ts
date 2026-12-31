@@ -19,6 +19,8 @@ export interface DayMark {
   asked: string[];
   events: number;
   chats: number;
+  /** Um acontecimento apagou as velas até o Conselho. */
+  dark?: boolean;
   today: DaySoFar;
   /** Quem vinha falar com o jogador. */
   visit?: Visit;

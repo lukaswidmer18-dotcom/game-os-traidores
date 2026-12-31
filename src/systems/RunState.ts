@@ -94,6 +94,8 @@ export class RunState {
   readonly items = new Set<string>();
   readonly openedDoors = new Set<string>();
   readonly eventLog: Array<{ day: number; text: string }> = [];
+  /** O que já interrompeu um dia desta partida, no formato "dia:acontecimento". */
+  readonly happened: string[] = [];
   /** De onde a partida continua. Nulo: do começo do dia. */
   bookmark: Bookmark | null = null;
   stats = { actions: 0, contradictions: 0, rightVotes: 0, wrongVotes: 0, saved: 0 };
@@ -294,7 +296,7 @@ export class RunState {
       v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, story: this.story, cast: this.roster.map((n) => n.id), crime: this.crime, document: this.document?.page, visited: [...this.visited], reply: this.reply, memories: this.memories, playerRole: this.playerRole, rng: this.rng.getState(),
       alive: this.aliveNPCs.map((n) => n.id), nights: this.nights, day: this.day, playerThreat: this.playerThreat,
       allies: [...this.allies], items: [...this.items], openedDoors: [...this.openedDoors], eventLog: this.eventLog,
-      stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook }, bookmark: this.bookmark ?? undefined, keepers: this.keepers,
+      stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook }, bookmark: this.bookmark ?? undefined, keepers: this.keepers, happened: this.happened,
     };
   }
 
@@ -321,6 +323,7 @@ export class RunState {
     run.clueSystem.restore(data.clues);
     Object.assign(run.notebook, data.notebook);
     run.bookmark = data.bookmark ?? null;
+    run.happened.push(...(data.happened ?? []));
     // Os segredos possíveis aumentaram: numa partida antiga, vale o cômodo em que a pessoa de fato estava
     const keepers: SecretKeeper[] = data.keepers ?? run.keepers.map((k) => ({ ...k, secretId: SECRETS.find((s) => s.room === data.nights[0].truth[k.npcId])?.id ?? k.secretId }));
     run.keepers.splice(0, run.keepers.length, ...keepers);

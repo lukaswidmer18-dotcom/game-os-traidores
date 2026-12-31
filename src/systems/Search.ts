@@ -1,9 +1,11 @@
 import { Rng } from '../core/rng';
 import { DIARY, HIDDEN, KEEPSAKES, OBSERVATIONS } from '../data/evidence';
-import { nameOf } from '../data/npcs';
+import { joinNames, nameOf } from '../data/npcs';
 import { inRoom } from '../data/rooms';
 import { TRAIT_KINDS, TraitKind } from '../data/traits';
 import { partnerIn } from '../data/relations';
+import { fresh } from './Lines';
+import { Clue } from '../data/clues';
 import { remember } from './Memory';
 import { RunState } from './RunState';
 
@@ -59,7 +61,7 @@ export function searchLuggage(run: RunState, npcId: string, noticed: boolean): {
     // Só a vítima desta noite pôde escrever sobre ela
     if (run.lastNight.victimId === npcId && truth[seen.id] && !book.testimonies.some((t) => t.by === npcId && t.night === night)) {
       book.testimonies.push({ by: npcId, night, about: seen.id, room: truth[seen.id] });
-      return { text: DIARY.replace('{nome}', seen.name).replace('{onde}', inRoom(truth[seen.id])), note: 'Quem escreveu não tem mais motivo para mentir. Está no Livro.' };
+      return { text: fresh('diário', DIARY).replace('{nome}', seen.name).replace('{onde}', inRoom(truth[seen.id])), note: 'Quem escreveu não tem mais motivo para mentir. Está no Livro.' };
     }
     return { text: KEEPSAKES[npcId], note: 'Ninguém veio buscar.' };
   }
@@ -102,4 +104,42 @@ export function bedOf(run: RunState, npcId: string): { room: string; x: number; 
   ];
   const order = new Rng(run.seed ^ 0x3bed).shuffle(run.roster.map((n) => n.id));
   return beds[order.indexOf(npcId) % beds.length];
+}
+
+// --- Lugares e objetos ---
+
+/** Lido no cômodo: quanta gente esteve lá. Compara na hora com quem diz ter estado. */
+export function readPlace(run: RunState, clue: Clue): string {
+  run.notebook.places.push({ night: clue.night, room: clue.room, count: clue.count! });
+  return placeCheck(run, clue);
+}
+
+export function placeCheck(run: RunState, clue: Clue): string {
+  const there = run.notebook.claimants(clue.night, clue.room);
+  if (there.length === 0) return 'Ninguém disse ter estado aqui. Por enquanto.';
+  const who = `${there.length === 1 ? 'Diz' : 'Dizem'} ter estado aqui: ${joinNames(there)}.`;
+  return there.length > clue.count! ? `${who} A conta não fecha.` : who;
+}
+
+/** Quem pode ser o dono: todos os que passaram aquela noite na casa. */
+export function possibleOwners(run: RunState, clue: Clue): string[] {
+  const { truth } = run.nights.find((n) => n.night === clue.night)!;
+  return run.roster.filter((n) => truth[n.id]).map((n) => n.id);
+}
+
+/** O palpite é do jogador. O jogo compara com o álibi, mas não diz se o dono está certo. */
+export function giveOwner(run: RunState, clue: Clue, npcId: string | null): string {
+  clue.guess = npcId;
+  run.notebook.belongings = run.notebook.belongings.filter((o) => o.night !== clue.night || o.room !== clue.room);
+  if (!npcId) return 'Guardado sem dono. Dá para decidir depois, no Livro.';
+  run.notebook.belongings.push({ night: clue.night, room: clue.room, npcId, item: clue.description });
+  return ownerCheck(run, clue);
+}
+
+export function ownerCheck(run: RunState, clue: Clue): string {
+  if (!clue.guess) return 'Você ainda não decidiu de quem é.';
+  const claim = run.notebook.claimOf(clue.guess, clue.night);
+  const mine = `Para você, é de ${nameOf(clue.guess)}.`;
+  if (!claim) return `${mine} Falta saber onde essa pessoa diz que estava.`;
+  return claim.room === clue.room ? `${mine} Bate com o álibi.` : `${mine} O álibi diz outra coisa: ${inRoom(claim.room)}.`;
 }

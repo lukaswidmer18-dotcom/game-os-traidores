@@ -125,6 +125,17 @@ A partida se salva sozinha a cada poucos segundos e ao fechar a aba. **Continuar
 
 Cada hóspede tem cerca de trinta falas próprias em `src/data/voices.ts`, e o jogo prefere as que você ainda não ouviu, mesmo entre partidas (`src/systems/Lines.ts`).
 
+### Pistas
+
+Cada noite mistura tipos que se resolvem de jeitos diferentes:
+
+- **Rastro:** um traço de quem passou (cabelo, calçado, mão, cheiro).
+- **Quem não foi:** um traço que o culpado não tem.
+- **O que o cômodo conta:** quantas pessoas estiveram ali, para comparar com os álibis. Um cômodo vazio desmente quem jura ter estado nele.
+- **Objeto perdido:** uma coisa que caiu do bolso de alguém. Quem conversou com os hóspedes reconhece o dono; o palpite é seu, pode estar errado e pode ser mudado no Livro.
+
+O caso decide o que a pista diz; as palavras são escolhidas na leitura, entre as que você ainda não leu. As plantadas têm oito defeitos possíveis. Textos em `src/data/traces.ts`, regras em `src/data/clues.ts`.
+
 ### Escutar às escondidas
 
 Quando duas pessoas se afastam para conversar, dá para ouvir as vozes do lado de onde elas vêm. De longe chegam palavras soltas; dentro do círculo dourado, as frases inteiras, mesmo através da parede; no vermelho, notam você. Com você por perto a conversa espera. No fim, o jogo mostra o que você descobriu e guarda tudo no Livro.

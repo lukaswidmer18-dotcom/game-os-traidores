@@ -10,6 +10,7 @@ import { inRoom } from '../data/rooms';
 import type { Mood } from '../assets/portraits';
 import { TraitFact } from '../data/traits';
 import { Claim, reviseStory, secretById } from './CaseFile';
+import { callOut, foundOut } from './Errands';
 import { isSilenced, scapegoatOf, silencedAnswer } from './Plans';
 import { HOUSE } from './Notebook';
 import { RunState } from './RunState';
@@ -46,7 +47,7 @@ export function ask(run: RunState, npc: NPCData, question: QuestionId): Answer {
     case 'sighting': return askSighting(run, npc);
     case 'opinion': return askOpinion(run, npc);
     case 'confront': return confront(run, npc);
-    case 'alliance': return proposeAlliance(run, npc);
+    case 'alliance': return run.allies.has(npc.id) && foundOut(run, npc.id) ? callOut(run, npc.id) : proposeAlliance(run, npc);
     case 'motive': return askMotive(run, npc);
     case 'us': return talkAboutUs(run, npc);
   }
@@ -61,7 +62,9 @@ function askAlibi(run: RunState, npc: NPCData): Answer {
   const [alone, together] = ALIBI_LINES[npc.id];
   const line = company ? fresh(`${npc.id}:junto`, [bare(together), ...VOICES[npc.id].together]) : fresh(`${npc.id}:só`, [bare(alone), ...VOICES[npc.id].alone]);
   const text = `"${fill(line, { onde: inRoom(claim.room), com: joinNames(claim.with) })}"`;
-  return { text, note: conflictNote(run, npc, before) };
+  const relay = run.notebook.relays.find((r) => r.npcId === npc.id && r.night === claim.night && !r.struck);
+  const told = relay && (relay.room === claim.room ? `É o que ${nameOf(relay.by)} contou.` : `Não foi isso que ${nameOf(relay.by)} contou a você.`);
+  return { text, note: [conflictNote(run, npc, before), told].filter(Boolean).join(' ') || undefined };
 }
 
 /** Avisa quando a nova informação colide com algo já anotado. */
@@ -225,7 +228,7 @@ function proposeAlliance(run: RunState, npc: NPCData): Answer {
   return {
     mood: 'smile',
     text: `"${fresh(`${npc.id}:aliança`, VOICES[npc.id].allyYes)}" ${npc.name} aperta a sua mão.`,
-    note: `${g(npc, 'Aliado', 'Aliada')}. Se for Fiel, seguirá seu voto. Se não for...`,
+    note: `${g(npc, 'Aliado', 'Aliada')}. Agora aceita uma tarefa por dia. Se for Fiel, dirá a verdade.`,
   };
 }
 

@@ -90,6 +90,8 @@ export class Lighting {
 
   /** progress 0 = entardecer, 1 = noite fechada. */
   update(cam: Phaser.Cameras.Scene2D.Camera, player: { x: number; y: number }, progress: number, time: number): void {
+    // No primeiro quadro a câmera ainda não tem tamanho, e toda conta daria infinito
+    if (cam.worldView.width === 0) return;
     const ctx = this.texture.context;
     // O mapa de luz cobre a faixa toda; a câmera mostra só o miolo que couber na janela
     const unit = cam.worldView.width / (VIEW.w + sideMargin() * 2);

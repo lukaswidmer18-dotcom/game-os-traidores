@@ -8,6 +8,7 @@ import { RESEWN } from '../data/plans';
 import { scapegoatOf } from './Plans';
 import { fresh } from './Lines';
 import { Clue } from '../data/clues';
+import { lastNote } from './Errands';
 import { remember } from './Memory';
 import { RunState } from './RunState';
 
@@ -59,6 +60,8 @@ export function searchLuggage(run: RunState, npcId: string, noticed: boolean): {
   const after = caught ? ` ${nameOf(npcId)} vai saber que foi você.` : '';
 
   if (!run.isAlive(npcId)) {
+    const last = lastNote(run, npcId);
+    if (last) return last;
     const seen = rng.shuffle(run.aliveNPCs).find((n) => truth[n.id] && truth[n.id] !== claims[n.id]?.room) ?? rng.pick(run.aliveNPCs);
     // Só a vítima desta noite pôde escrever sobre ela
     if (run.lastNight.victimId === npcId && truth[seen.id] && !book.testimonies.some((t) => t.by === npcId && t.night === night)) {

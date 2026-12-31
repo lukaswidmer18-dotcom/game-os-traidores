@@ -11,6 +11,7 @@ import {
 import { Claim, Conflict, Sighting, Testimony } from './CaseFile';
 import { Answer, CLOSED_TRUST, pendingConfidence } from './InterrogationSystem';
 import { DEBT_VISIT } from '../data/memories';
+import { takeReport } from './Errands';
 import { feels, remember } from './Memory';
 import { falseFriendOf, isSilenced, scapegoatOf } from './Plans';
 import { RunState } from './RunState';
@@ -23,7 +24,7 @@ import { RunState } from './RunState';
  * mas o jogo não avisa: cabe ao jogador notar e apontar. Um inocente nervoso
  * também tropeça de vez em quando, então nem isso é prova.
  */
-export type VisitKind = 'defense' | 'report' | 'whisper' | 'motive' | 'suspect';
+export type VisitKind = 'defense' | 'report' | 'whisper' | 'motive' | 'suspect' | 'relay';
 
 export interface Visit {
   npcId: string;
@@ -37,6 +38,12 @@ export interface Visit {
   claim?: Claim;
   testimony?: Testimony;
   sighting?: Sighting;
+  /** Recado de uma tarefa: o dia em que foi pedida. */
+  errand?: number;
+  /** O que outra pessoa disse, contado por quem foi perguntar. */
+  relay?: Claim;
+  /** Pista que, para quem a estudou, foi posta ali. */
+  doubts?: string;
   /** Veio pagar um favor. */
   debt?: boolean;
   /** Cômodo citado por engano ao se defender. */
@@ -208,8 +215,8 @@ export function hearVisit(run: RunState, visit: Visit): Answer {
   const book = run.notebook;
   if (visit.debt) run.memories[visit.npcId].paid = true;
   book.meet(visit.npcId);
-  run.logEvent(`${nameOf(visit.npcId)} procurou você.`);
-  let note: string | undefined;
+  run.logEvent(visit.errand !== undefined ? `${nameOf(visit.npcId)} trouxe o recado que você pediu.` : `${nameOf(visit.npcId)} procurou você.`);
+  let note = visit.errand !== undefined ? takeReport(run, visit) : undefined;
   if (visit.claim) {
     book.addClaim(visit.claim);
     note = 'Álibi anotado no Livro.';
@@ -256,7 +263,11 @@ export function repliesTo(run: RunState, visit: Visit, retold: boolean): Array<{
       { id: 'why', label: 'E quem mais nesta casa sabe disso?' },
       { id: 'doubt', label: 'Isso é um belo motivo para um crime.' },
     ];
-    default: return [
+    default: if (!visit.again) return [
+      { id: 'thank', label: 'Está bem. Você fez o que pôde.' },
+      { id: 'doubt', label: 'Não acredito em uma palavra.' },
+    ];
+    return [
       { id: 'thank', label: visit.kind === 'defense' ? 'Eu acredito em você.' : 'Fez bem em me contar.' },
       { id: 'press', label: visit.kind === 'defense' ? 'Conte de novo, desde o começo.' : 'Como pode ter certeza?' },
       { id: 'doubt', label: 'Não acredito em uma palavra.' },
@@ -330,6 +341,7 @@ function pointOut(run: RunState, visit: Visit, quote: (lines: string[]) => strin
   // Relato derrubado: deixa de valer contra os outros e passa a pesar sobre quem contou
   book.stumbles.push({ npcId, night: run.lastNight.night });
   if (visit.testimony) visit.testimony.struck = true;
+  for (const r of book.relays) if (visit.relay && r.by === npcId && r.npcId === visit.relay.npcId && r.night === visit.relay.night) r.struck = true;
   if (visit.sighting) book.sightings = book.sightings.filter((s) => s !== visit.sighting);
   run.addSuspicion(npcId, 10);
   return { mood: 'nervous', text: quote(CORNERED), note: 'O relato caiu. Pode ser mentira, pode ser medo.', free: true };

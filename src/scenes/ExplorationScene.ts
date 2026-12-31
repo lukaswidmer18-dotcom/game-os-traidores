@@ -33,6 +33,7 @@ import { DaySoFar, drawVisit, hearVisit, replyToVisit, Visit, visitDue } from '.
 import { bedOf, canExamine, canPlant, plantIn, searched, searchLuggage } from '../systems/Search';
 import { drawHappening, Happening, happeningDue, settleHappening } from '../systems/Happenings';
 import { HappeningPanel } from '../ui/HappeningPanel';
+import { canSend, errandDue, errandReport, foundOut, sendAlly, unspoken } from '../systems/Errands';
 import { readChalk } from '../systems/Traps';
 import { ExaminePanel } from '../ui/ExaminePanel';
 import { HAIL } from '../data/visits';
@@ -221,6 +222,12 @@ export class ExplorationScene extends Phaser.Scene {
       ask: (npc, question) => this.handleAsk(npc, question),
       hearVisit: (visit) => this.withClash(visit.npcId, () => hearVisit(this.run, visit)),
       replyToVisit: (visit, reply) => this.withClash(visit.npcId, () => replyToVisit(this.run, visit, reply)),
+      send: (npc, kind, target) => {
+        audio.chime();
+        const answer = sendAlly(this.run, npc.id, kind, target, this.actionsUsed);
+        this.refreshDay();
+        return answer;
+      },
       canAct: () => this.actionsUsed < this.run.actionsPerDay,
       reply: (npc, reply) => {
         const answer = replyTo(this.run, npc, reply);
@@ -233,7 +240,8 @@ export class ExplorationScene extends Phaser.Scene {
         return answer;
       },
       isAsked: (npcId, question) =>
-        (question === 'alliance' && (this.run.allies.has(npcId) || this.isPartner(npcId))) || this.asked.has(`${npcId}:${question}`),
+        question === 'alliance' && this.run.allies.has(npcId) && !this.run.isPlayerTraitor() ? !canSend(this.run, npcId) && !foundOut(this.run, npcId)
+          : (question === 'alliance' && (this.run.allies.has(npcId) || this.isPartner(npcId))) || this.asked.has(`${npcId}:${question}`),
       onClose: () => {
         this.frameTalk(false);
         this.visiting = false;
@@ -507,6 +515,10 @@ export class ExplorationScene extends Phaser.Scene {
   private guideVisitor(): void {
     if (this.busy() || this.interruptDay()) return;
     if (washingDue(this.run, this.actionsUsed)) this.hearWashing();
+    // Recado de aliado não conta como visita, mas também não corta uma conversa às escondidas
+    const news = !this.visitor && !this.life.chatPlace() ? errandDue(this.run, this.actionsUsed) : undefined;
+    const messenger = news && this.npcs.find((n) => n.data.id === news.allyId);
+    if (news && messenger) this.summon(messenger, errandReport(this.run, news));
     if (!this.visitor) {
       // Quem está aprendendo primeiro procura os outros; depois é procurado
       if (this.slip && this.run.day === 1 && this.run.notebook.confronted.length === 0 && this.actionsUsed < 5) return;
@@ -1291,6 +1303,8 @@ export class ExplorationScene extends Phaser.Scene {
         ? 'Recolha os rastros dourados: o que sobrar vai à mesa do Conselho.'
         : 'Descubra em quem o grupo já não confia. É essa pessoa que deve cair.';
     }
+    const mute = this.run.errands.map((e) => e.allyId).find((id) => unspoken(this.run, id));
+    if (mute) return `${nameOf(mute)} morreu com um recado para você. Procure na mala, ${inRoom(bedOf(this.run, mute).room)}.`;
     if (!this.run.level.guidance) return 'Compare as versões no Livro. Ninguém vai fazer isso por você.';
     const chalk = this.run.clueSystem.getAvailable(this.run.day).find((c) => c.trap === 'chalk' && c.night === this.run.lastNight.night);
     if (chalk && left > 0) return `O giz sai da cama de ${nameOf(chalk.about!)}, ${inRoom(bedOf(this.run, chalk.about!).room)}. Siga as marcas.`;

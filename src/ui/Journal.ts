@@ -1,15 +1,17 @@
 import Phaser from 'phaser';
 import { portraitKey } from '../assets/portraits';
 import { Clue, clueOrigin } from '../data/clues';
-import { g, nameOf } from '../data/npcs';
+import { g, joinNames, nameOf } from '../data/npcs';
 import { bondLabel, tieLabel } from '../data/relations';
-import { inRoom, roomShort } from '../data/rooms';
+import { inRoom, roomShort, toRoom } from '../data/rooms';
+import { SHAPE_TEXT } from '../data/traps';
 import { TRAIT_KINDS, TRAIT_LABEL } from '../data/traits';
 import { UI, VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { memoryLine } from '../systems/Memory';
 import { RunState } from '../systems/RunState';
 import { ownerCheck, placeCheck } from '../systems/Search';
+import { sameShape } from '../systems/Traps';
 import { button, heading, label, panel } from './kit';
 
 export type JournalTab = 'board' | 'clues' | 'people' | 'diary';
@@ -208,7 +210,7 @@ export class Journal {
     const clues = run.clueSystem.getCollected();
     const entries = [
       ...clues.map((c) => ({
-        title: `${c.lost ? 'Objeto perdido' : c.count !== undefined ? 'O que o cômodo conta' : c.not?.length ? 'Quem não foi' : 'Pista'}, ${clueOrigin(c)}`,
+        title: `${c.trap ? 'A sua armadilha' : c.lost ? 'Objeto perdido' : c.count !== undefined ? 'O que o cômodo conta' : c.not?.length ? 'Quem não foi' : 'Pista'}, ${clueOrigin(c)}`,
         text: c.description + (c.lost ? ` ${ownerCheck(run, c)}` : c.count !== undefined ? ` ${placeCheck(run, c)}` : ''), color: UI.gold as string,
         act: c.lost && this.onOwner ? () => this.onOwner!(c) : undefined,
       })),
@@ -217,13 +219,17 @@ export class Journal {
         text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.deduced ? '. Foi o que você leu na cena do crime.' : s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
         color: UI.text as string,
       })),
+      ...run.notebook.shapes.map((s) => {
+        const like = sameShape(run, s.shape);
+        return { title: `Pelo vidro da porta, noite ${s.night}`, text: `${SHAPE_TEXT[s.shape].seen}. ${like.length > 0 ? `Na casa, têm esse contorno: ${joinNames(like)}.` : 'Pode ser qualquer pessoa.'}`, color: UI.text as string };
+      }),
       ...run.notebook.hidden.map((h) => ({ title: `Na mala de ${nameOf(h.npcId)}`, text: `Escondia ${h.item}.`, color: UI.text as string })),
       ...run.notebook.afraid.map((a) => ({ title: `${nameOf(a.npcId)} tem medo, dia ${a.day}`, text: 'Viu alguma coisa e recebeu uma ameaça. Se confiar mais em você, talvez fale.', color: UI.text as string })),
       ...run.notebook.notes.map((o) => ({ title: `${o.title}, dia ${o.day}`, text: o.text, color: UI.gold as string })),
       ...run.notebook.overheard.map((o) => ({ title: `Ouvido às escondidas, dia ${o.day}`, text: o.text, color: UI.text as string })),
       ...run.notebook.testimonies.map((t) => ({
-        title: t.by === 'player' ? `Você viu, noite ${t.night}` : `${t.struck ? 'Relato derrubado de' : t.by === t.about ? 'Deslize de' : 'Relato de'} ${nameOf(t.by)}, ${t.night === 0 ? 'véspera' : `noite ${t.night}`}`,
-        text: t.by === 'player' ? `${nameOf(t.about)} estava ${inRoom(t.room)}. Você viu com os próprios olhos.` : t.by === t.about ? `Ao repetir a história, disse que estava ${inRoom(t.room)}.`
+        title: t.chalk ? `O giz nas solas, noite ${t.night}` : t.by === 'player' ? `Você viu, noite ${t.night}` : `${t.struck ? 'Relato derrubado de' : t.by === t.about ? 'Deslize de' : 'Relato de'} ${nameOf(t.by)}, ${t.night === 0 ? 'véspera' : `noite ${t.night}`}`,
+        text: t.chalk ? `As marcas de ${nameOf(t.about)} levaram ${toRoom(t.room)}.` : t.by === 'player' ? `${nameOf(t.about)} estava ${inRoom(t.room)}. Você viu com os próprios olhos.` : t.by === t.about ? `Ao repetir a história, disse que estava ${inRoom(t.room)}.`
           : `Diz ter visto ${nameOf(t.about)} ${inRoom(t.room)}.${t.struck ? ' Atrapalhou-se ao repetir.' : ' É a palavra de quem contou.'}`,
         color: (t.struck ? UI.dim : UI.text) as string,
       })),

@@ -1,6 +1,8 @@
 import { joinNames, nameOf } from '../data/npcs';
 import { BOND_DEFENSE, isHostile, partnerIn, TIE_DEFENSE } from '../data/relations';
-import { inRoom } from '../data/rooms';
+import { inRoom, toRoom } from '../data/rooms';
+import { SHAPE_TEXT } from '../data/traps';
+import { sameShape } from './Traps';
 import { TRAIT_LABEL } from '../data/traits';
 import {
   CRACK, DEFENDED, INTERRUPT, LAST_WORD, NO_PROOF_REPLY, PROOF_REPLIES, ProofKind, REPLICA, SIDE, SILENCE,
@@ -112,7 +114,8 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
   if (!book.isCleared(npcId)) {
     for (const c of book.conflictsOf(npcId).slice(0, 2)) {
       const other = nameOf(c.a === npcId ? c.b : c.a);
-      if (c.b === 'player') out.push({ text: `Você viu com os próprios olhos ${inRoom(c.room)} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 20, kind: 'witnessed' });
+      if (c.chalk) out.push({ text: `O giz nos sapatos levou ${toRoom(c.room)} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 18, kind: 'witnessed' });
+      else if (c.b === 'player') out.push({ text: `Você viu com os próprios olhos ${inRoom(c.room)} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 20, kind: 'witnessed' });
       else if (c.a === c.b) out.push({ text: `Contradisse a própria história (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 15, kind: 'self' });
       else out.push({ text: `Versão contradita por ${other} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 11, kind: 'conflict', otherId: c.a === npcId ? c.b : c.a });
     }
@@ -134,6 +137,9 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
   if (hidden && !book.isCleared(npcId)) out.push({ text: `Escondia na mala ${hidden.item}`, weight: 13, kind: 'hidden' });
   if (out.length > 0 && book.motives.includes(npcId)) out.push({ text: `Tinha motivo: ${run.grudgeOf(npcId).title.toLowerCase()}`, weight: 6, kind: 'motive' });
   const traits = run.traits[npcId];
+  for (const s of book.shapes) {
+    if (sameShape(run, s.shape).includes(npcId)) out.push({ text: `${SHAPE_TEXT[s.shape].seen}, como quem parou à sua porta (noite ${s.night})`, weight: 6, kind: 'trait' });
+  }
   let physical = 0;
   for (const clue of run.clueSystem.getCollected()) {
     if (clue.names?.includes(npcId)) out.push({ text: 'Nome citado no pacto da Cripta', weight: 10, kind: 'pact' });

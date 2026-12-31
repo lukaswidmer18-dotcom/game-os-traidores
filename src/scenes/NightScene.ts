@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { ensurePortraits } from '../assets/portraits';
-import { NPCData } from '../data/npcs';
+import { nameOf, NPCData } from '../data/npcs';
 import { PALETTE, UI, VIEW, WIDE } from '../design/constants';
 import { drawTwinStars, fadeOutTo, fogRise } from '../design/effects';
 import { endingFilm, nightFilm } from '../cinematics/films';
@@ -14,6 +14,9 @@ import { PausePanel } from '../ui/PausePanel';
 import { NoteSlip } from '../ui/NoteSlip';
 import { getRun, MAX_DAYS, RunState } from '../systems/RunState';
 import { LivePortrait } from '../ui/LivePortrait';
+import { TRAP_ORDER, TrapKind, TRAPS } from '../data/traps';
+import { rememberShape, setTrap, trapTonight, usedLastNight } from '../systems/Traps';
+import { watchGlass } from './GlassScene';
 import { button, heading, label, panel, Typewriter, useLogicalView, vignette } from '../ui/kit';
 
 const CX = VIEW.w / 2;
@@ -51,7 +54,7 @@ export class NightScene extends Phaser.Scene {
     if (this.run.isPlayerTraitor()) {
       this.pickPerson('Quem não verá o amanhecer?', 'Mortos não desmentem álibis.', (npc) => this.choosePath(npc));
     } else {
-      this.slip = notesFor(this.run) ? new NoteSlip(this, { x: CX - 160, y: 352, w: 320, depth: 6 }) : null;
+      this.slip = notesFor(this.run) ? new NoteSlip(this, { x: CX - 160, y: 398, w: 320, depth: 6 }) : null;
       this.slip?.show(nightNote(this.run));
       this.chooseAction();
     }
@@ -97,7 +100,7 @@ export class NightScene extends Phaser.Scene {
     this.stage.removeAll(true);
     this.put(label(this, CX, 78, 'Os corredores estão vazios. O que você faz?', { size: 19, color: UI.dim }).setOrigin(0.5, 0));
     const options = [
-      { kind: 'lock' as const, title: 'Trancar a porta', text: 'Ninguém entra. Você também não vê nada.', act: () => this.resolve({ kind: 'lock' }) },
+      { kind: 'lock' as const, title: 'Trancar a porta', text: 'Ninguém entra. Pelo vidro da porta, você só vê sombras.', act: () => this.resolve({ kind: 'lock' }) },
       { kind: 'watch' as const, title: 'Vigiar o corredor', text: 'Ande pela casa no escuro: siga os passos, veja quem não está na cama.', walk: () => this.walk({ kind: 'watch' }), act: () => this.resolve({ kind: 'watch' }) },
       {
         kind: 'guard' as const, title: 'Proteger alguém', text: 'Comece a noite ao lado de alguém. Se o vulto vier, a sua luz pode impedir.',
@@ -125,12 +128,43 @@ export class NightScene extends Phaser.Scene {
       skip.on('pointerover', () => skip.setColor('#efe6da'));
       skip.on('pointerout', () => skip.setColor('#b3a2ac'));
     });
+    this.trapButton();
+  }
+
+  /** Antes de decidir a noite, dá para deixar uma armadilha armada. */
+  private trapButton(): void {
+    const trap = trapTonight(this.run);
+    const text = trap ? `${TRAPS[trap.kind].title}: ${nameOf(trap.targetId)}. Trocar` : 'Armar uma armadilha antes';
+    this.put(button(this, CX, 362, 320, 34, text, () => this.chooseTrap(), { size: 16, tone: trap ? 'plain' : 'gold' }).root);
+  }
+
+  private chooseTrap(): void {
+    if (this.leaving || this.decided) return;
+    this.stage.removeAll(true);
+    this.put(label(this, CX, 78, 'Uma por noite. De manhã, você vê o que ela apanhou.', { size: 19, color: UI.dim }).setOrigin(0.5, 0));
+    TRAP_ORDER.forEach((kind: TrapKind, i) => {
+      const { title, question, text, who, hint } = TRAPS[kind];
+      const x = 150 + i * 250;
+      this.put(panel(this, x - 118, 124, 236, 212));
+      this.put(heading(this, x, 138, title, 23).setOrigin(0.5, 0));
+      this.put(label(this, x, 174, question, { size: 16, wrap: 204, align: 'center', color: UI.gold, fontStyle: 'bold' }).setOrigin(0.5, 0));
+      this.put(label(this, x, 218, text, { size: 16, wrap: 204, align: 'center' }).setOrigin(0.5, 0));
+      const spent = usedLastNight(this.run, kind);
+      const choose = this.put(button(this, x, 308, 190, 32, spent ? 'Usada ontem' : 'Escolher', () => this.pickPerson(who, hint, (npc) => {
+        setTrap(this.run, kind, npc.id);
+        this.keep();
+        audio.chime();
+        this.chooseAction();
+      }), { size: 16, tone: 'gold' }).root);
+      if (spent) choose.setAlpha(0.4).iterate((part: Phaser.GameObjects.GameObject) => part.disableInteractive?.());
+    });
+    this.put(button(this, CX, 362, 140, 30, 'Voltar', () => this.chooseAction(), { size: 15 }).root);
   }
 
   private pickPerson(title: string, hint: string, choose: (npc: NPCData) => void): void {
     this.stage.removeAll(true);
     this.put(label(this, CX, 76, title, { size: 21 }).setOrigin(0.5, 0));
-    this.put(label(this, CX, 104, hint, { size: 16, color: UI.dim }).setOrigin(0.5, 0));
+    this.put(label(this, CX, 104, hint, { size: 16, color: UI.dim, wrap: 640, align: 'center' }).setOrigin(0.5, 0));
     const people = this.run.isPlayerTraitor() ? this.run.getAliveFaithfulNPCs() : this.run.aliveNPCs;
     const gap = Math.min(94, 740 / people.length);
     people.forEach((npc, i) => {
@@ -174,7 +208,17 @@ export class NightScene extends Phaser.Scene {
     this.stage.removeAll(true);
     const result = resolveNight(this.run, action);
     this.keep(result);
-    playFilm(this, nightFilm(result.saved), () => this.showResult(result));
+    const film = () => playFilm(this, nightFilm(result.saved), () => this.showResult(result));
+    if (!result.glass) {
+      film();
+      return;
+    }
+    const { glass } = result;
+    watchGlass(this, glass, result.victimId !== null, (shape) => {
+      if (shape) rememberShape(this.run, glass.night, shape);
+      this.keep(result);
+      film();
+    });
   }
 
   private showResult(result: NightResult): void {

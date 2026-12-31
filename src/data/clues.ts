@@ -6,6 +6,7 @@ import { TRAIT_KINDS, TRAIT_VALUES, TraitFact, TraitKind, Traits } from './trait
 import { fresh } from '../systems/Lines';
 import type { Rules } from '../systems/rules';
 import type { CrimeId } from './crimes';
+import type { TrapKind } from './traps';
 import { falseTrait, NightRecord } from '../systems/CaseFile';
 
 export interface Clue {
@@ -38,6 +39,9 @@ export interface Clue {
   collected: boolean;
   /** Pista comum: o texto pode ser dito de vários jeitos. As especiais têm o seu. */
   plain?: boolean;
+  /** Nasceu de uma armadilha do jogador, armada para esta pessoa. */
+  trap?: TrapKind;
+  about?: string;
   /** Último dia em que ainda existe. A chuva apaga alguns rastros. */
   expires?: number;
 }

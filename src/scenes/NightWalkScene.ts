@@ -22,6 +22,8 @@ import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
 import { TouchControls } from '../ui/TouchControls';
 import { DoorLeaves } from '../world/DoorLeaves';
 import { MansionMap } from '../world/MansionMap';
+import { bellSaves, trapTonight } from '../systems/Traps';
+import { inRoom } from '../data/rooms';
 import { cloakShape, Relief, Standing } from '../world/Relief';
 import { NavGrid, Point } from '../world/nav';
 import { Weather } from '../world/Weather';
@@ -35,6 +37,8 @@ const NIGHT_MS = 95_000;
 const STRIKE_MS = 62_000;
 const STALK = 48;
 const CHASE = 108;
+/** Quanto o sino segura o vulto. */
+const BELL_MS = 7000;
 /** Peças que escondem uma pessoa. */
 const COVER = new Set(['shelf', 'shelf2', 'wardrobe', 'clock', 'piano', 'sofa', 'barrel', 'crate', 'statue', 'bed', 'bedRed', 'bedMaster', 'pew', 'altar', 'stall', 'hay',
   'boat', 'screen', 'tomb', 'hedge', 'bush', 'tree', 'treeRed', 'counter', 'stage', 'wineRack', 'medCabinet', 'armchair', 'sarcophagus', 'fountain', 'councilTable']);
@@ -85,6 +89,8 @@ export class NightWalkScene extends Phaser.Scene {
   private lampButton!: ReturnType<typeof button>;
   private arrow!: Phaser.GameObjects.Triangle;
   private eye!: Phaser.GameObjects.Graphics;
+  /** Até quando o sino chama; zero, ainda não tocou. */
+  private rang = 0;
 
   constructor() {
     super({ key: 'NightWalkScene' });
@@ -100,7 +106,7 @@ export class NightWalkScene extends Phaser.Scene {
     this.hood = null;
     this.route = [];
     this.mode = 'wait';
-    this.clock = this.lostFor = this.repath = this.watched = this.stepAt = this.beatAt = 0;
+    this.clock = this.lostFor = this.repath = this.watched = this.rang = this.stepAt = this.beatAt = 0;
     this.lit = this.hidden = this.ending = false;
     this.notice = null;
     this.deeds = { foiled: false, caught: 'no', marks: 0, seen: [], noticedBy: [] };
@@ -323,6 +329,7 @@ export class NightWalkScene extends Phaser.Scene {
     this.lookAround(here?.id);
     if (this.hood) this.moveHood(step, time, here?.id);
     if (this.errand.kind === 'kill') this.pointToPrey(time);
+    if (this.rang > this.clock) this.pointToBell(time);
     if (this.clock > NIGHT_MS) this.dawn();
   }
 
@@ -401,6 +408,7 @@ export class NightWalkScene extends Phaser.Scene {
     }
     this.advance(hood, step, this.mode === 'chase' ? CHASE : STALK);
 
+    this.approach(hood);
     // Passos no escuro: a direção vem pelo som
     const cadence = this.mode === 'chase' ? 230 : 470;
     if (time - this.stepAt > cadence && distance < 330) {
@@ -447,6 +455,29 @@ export class NightWalkScene extends Phaser.Scene {
     body.setDepth(5 + body.y / 10000);
   }
 
+  /** Perto da vítima, o sino que o jogador amarrou toca e segura o vulto por um instante. */
+  private approach(hood: Phaser.GameObjects.Container): void {
+    const victim = this.guests.find((n) => n.data.id === this.plan.victimId)!;
+    if (near(hood, victim) > 86) return;
+    this.deeds.reached = true;
+    const trap = trapTonight(this.run);
+    if (this.rang > 0 || this.mode !== 'stalk' || trap?.kind !== 'bell' || trap.targetId !== this.plan.victimId) return;
+    this.rang = this.clock + BELL_MS;
+    this.mode = 'wait';
+    this.setOff = this.rang;
+    audio.ring(Phaser.Math.Clamp((victim.x - this.player.x) / 200, -1, 1));
+    this.say(`O sino! Alguém está perto de ${victim.data.name}, ${inRoom(victim.roomId)}.`, 3200);
+  }
+
+  private pointToBell(time: number): void {
+    const victim = this.guests.find((n) => n.data.id === this.plan.victimId)!;
+    if (near(victim, this.player) < 60 || this.hidden) return;
+    const to = this.nav.path(this.player, victim).find((p) => near(p, this.player) > 30) ?? victim;
+    const angle = Phaser.Math.Angle.BetweenPoints(this.player, to);
+    const reach = 34 + Math.sin(time / 160) * 3;
+    this.arrow.setVisible(true).setPosition(this.player.x + Math.cos(angle) * reach, this.player.y + Math.sin(angle) * reach).setRotation(angle + Math.PI / 2);
+  }
+
   private pointToPrey(time: number): void {
     const target = this.guests.find((n) => n.data.id === this.plan.victimId)!;
     this.repath -= this.game.loop.delta;
@@ -467,7 +498,7 @@ export class NightWalkScene extends Phaser.Scene {
     const hood = this.hood!;
     this.mode = 'done';
     this.ending = true;
-    this.deeds.foiled = true;
+    this.deeds.foiled = this.deeds.reached = true;
     this.deeds.marks = Math.max(this.deeds.marks, 2);
     const ward = this.guests.find((n) => n.data.id === this.plan.victimId)!;
     if (!this.deeds.seen.includes(ward.data.id)) this.deeds.seen.push(ward.data.id);
@@ -483,6 +514,14 @@ export class NightWalkScene extends Phaser.Scene {
   private strike(): void {
     this.mode = 'done';
     this.ending = true;
+    this.deeds.reached = true;
+    if (!this.run.isPlayerTraitor() && bellSaves(this.run, this.run.day, this.plan.victimId)) {
+      audio.ring();
+      this.say('O sino não para de tocar. Portas se abrem, e o vulto some no escuro.', 3200);
+      this.tweens.add({ targets: this.hood, alpha: 0, duration: 500 });
+      this.time.delayedCall(3600, () => this.leave());
+      return;
+    }
     const victim = this.guests.find((n) => n.data.id === this.plan.victimId)!;
     const seen = near(victim, this.player) < 150 && roomAt(this.player.x, this.player.y)?.id === victim.roomId;
     audio.stinger('death');

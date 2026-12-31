@@ -32,6 +32,7 @@ import { DaySoFar, drawVisit, hearVisit, replyToVisit, Visit, visitDue } from '.
 import { bedOf, canExamine, canPlant, plantIn, searched, searchLuggage } from '../systems/Search';
 import { drawHappening, Happening, happeningDue, settleHappening } from '../systems/Happenings';
 import { HappeningPanel } from '../ui/HappeningPanel';
+import { readChalk } from '../systems/Traps';
 import { ExaminePanel } from '../ui/ExaminePanel';
 import { HAIL } from '../data/visits';
 import { explorationNote, listenNote, Note, VISIT_NOTE } from '../systems/Guide';
@@ -132,6 +133,7 @@ export class ExplorationScene extends Phaser.Scene {
   private walked = 0;
   private bookRead = false;
   private visiting = false;
+  private trail!: Phaser.GameObjects.Graphics;
   private arrow!: Phaser.GameObjects.Triangle;
   private arrowAt = 0;
   private arrowTo: { x: number; y: number } | null = null;
@@ -188,6 +190,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.map.onSpawn = (obj) => this.claimWorld(obj);
     this.spawnNPCs();
     this.spawnClues();
+    this.drawTrail();
     this.spawnKeys();
     this.spawnDocument();
     for (const v of this.run.notebook.verifications) if (!v.done) this.spawnVerification(v.id);
@@ -642,8 +645,10 @@ export class ExplorationScene extends Phaser.Scene {
 
   private spawnClue(clue: Clue): void {
     const destroy = this.run.isPlayerTraitor();
-    const pos = CLUE_POSITIONS[clue.id] ? this.nav.nearestFree(CLUE_POSITIONS[clue.id]) : this.spotIn(clue.room, clue.id);
-    const icon = clue.lost ? 'trinket' : clue.count !== undefined ? 'cup' : clue.not?.length ? 'paper' : clue.names ? 'paper' : clue.traits.length > 1 ? 'cloak' : clue.traits[0].kind;
+    const bed = clue.trap === 'flour' ? bedOf(this.run, clue.about!) : null;
+    const home = bed && ROOMS.find((r) => r.id === bed.room)!;
+    const pos = bed && home ? this.nav.nearestFree({ x: home.x + bed.x, y: home.y + bed.y }) : CLUE_POSITIONS[clue.id] ? this.nav.nearestFree(CLUE_POSITIONS[clue.id]) : this.spotIn(clue.room, clue.id);
+    const icon = clue.trap ? 'shoes' : clue.lost ? 'trinket' : clue.count !== undefined ? 'cup' : clue.not?.length ? 'paper' : clue.names ? 'paper' : clue.traits.length > 1 ? 'cloak' : clue.traits[0].kind;
     this.addSpot(clue.id, pos.x, pos.y, TEXTURE_KEYS[icon], 0xffd257, destroy ? '[E] recolher o rastro' : '[E] examinar', () => {
       if (!this.spendAction()) return;
       this.run.clueSystem.collect(clue.id);
@@ -656,10 +661,45 @@ export class ExplorationScene extends Phaser.Scene {
         this.toast(note);
         this.refreshDay();
       });
+      else if (clue.trap) this.readTrap(clue);
       else if (clue.count !== undefined) this.dialogueBox.show('O que o cômodo conta', `${clue.description} ${readPlace(this.run, clue)}`);
       else this.dialogueBox.show(destroy ? 'Rastro recolhido' : clue.not?.length ? 'Pista: quem não foi' : 'Pista', clue.description);
       this.refreshDay();
     });
+  }
+
+  private readTrap(clue: Clue): void {
+    const before = this.run.stats.contradictions;
+    const note = readChalk(this.run, clue);
+    if (this.run.stats.contradictions > before) audio.contradiction();
+    this.dialogueBox.show('A sua armadilha', `${clue.description} ${note}`.trim());
+    this.tweens.add({ targets: this.trail, alpha: 0, duration: 2600 });
+  }
+
+  /** O giz desenha no chão o caminho da cama até onde a pessoa passou a noite. */
+  private drawTrail(): void {
+    const clue = this.run.clueSystem.getAvailable(this.run.day).find((c) => c.trap === 'chalk');
+    this.trail = this.add.graphics().setDepth(-6.9);
+    const spot = clue && this.spots.find((s) => s.id === clue.id);
+    if (!clue || !spot) return;
+    const bed = bedOf(this.run, clue.about!);
+    const home = ROOMS.find((r) => r.id === bed.room)!;
+    const from = this.nav.nearestFree({ x: home.x + bed.x, y: home.y + bed.y });
+    let last = from;
+    let left = false;
+    let gone = 0;
+    for (const point of [...this.nav.path(from, spot), spot]) {
+      const d = Phaser.Math.Distance.BetweenPoints(last, point);
+      const [ux, uy] = d > 0 ? [(point.x - last.x) / d, (point.y - last.y) / d] : [0, 0];
+      for (let at = 13 - gone; at <= d; at += 13) {
+        left = !left;
+        const side = left ? 4 : -4;
+        const [x, y] = [last.x + ux * at - uy * side, last.y + uy * at + ux * side + 8];
+        this.trail.fillStyle(0xf4f0ff, 0.85).fillEllipse(x, y, 3 + Math.abs(ux) * 3, 3 + Math.abs(uy) * 3).fillStyle(0xf4f0ff, 0.6).fillCircle(x - ux * 4.5, y - uy * 4.5, 1.3);
+      }
+      gone = (gone + d) % 13;
+      last = point;
+    }
   }
 
   /** Posição estável dentro do cômodo, derivada do id e afastada das paredes. */
@@ -1236,6 +1276,8 @@ export class ExplorationScene extends Phaser.Scene {
         : 'Descubra em quem o grupo já não confia. É essa pessoa que deve cair.';
     }
     if (!this.run.level.guidance) return 'Compare as versões no Livro. Ninguém vai fazer isso por você.';
+    const chalk = this.run.clueSystem.getAvailable(this.run.day).find((c) => c.trap === 'chalk' && c.night === this.run.lastNight.night);
+    if (chalk && left > 0) return `O giz sai da cama de ${nameOf(chalk.about!)}, ${inRoom(bedOf(this.run, chalk.about!).room)}. Siga as marcas.`;
     const { exId } = this.run.story ?? {};
     if (exId && this.run.isAlive(exId) && this.actionsUsed >= 2 && pendingConfidence(this.run, exId)) return `${nameOf(exId)} quer falar com você. O mapa mostra onde.`;
     const pending = book.verifications.find((v) => !v.done);

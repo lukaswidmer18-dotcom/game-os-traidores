@@ -44,6 +44,10 @@ import { CONFIDENCES, ECHOES } from '../src/data/confidences';
 import { CHAPTERS, ENDINGS } from '../src/data/campaign';
 import { chapterOf, endingTitle, SAGAS, sagaBy } from '../src/data/sagas';
 import { aftermathPages, chooseEnding, finishChapter, newCampaign, rescue, startChapter, storyOf, takeBoon } from '../src/systems/Campaign';
+import { bellSaves, lookThroughGlass, readChalk, rememberShape, sameShape, setTrap, shapeOf, trapTonight, usedLastNight } from '../src/systems/Traps';
+import { TRAP_ORDER } from '../src/data/traps';
+import { SHAPE_BY_NPC } from '../src/data/shapes';
+import { bedOf as bedFor } from '../src/systems/Search';
 import { chapterRate, play, winRate } from './bots';
 
 const SEEDS = Array.from({ length: 400 }, (_, i) => i + 1);
@@ -1394,8 +1398,11 @@ describe('planos dos Traidores', () => {
     expect(Object.keys(counts).sort()).toEqual(Object.keys(PLANS).sort());
     for (const n of Object.values(counts)) expect(n).toBeGreaterThan(60);
     expect(planOf(startChapter(newCampaign('davi'), 3))).toBeNull();
-    const chapters = [1, 2, 3].map((chapter) => planOf(startChapter({ ...newCampaign('davi'), chapter }, 50)));
-    for (let i = 1; i < 3; i++) if (chapters[i]) expect(chapters[i]).not.toBe(chapters[i - 1]);
+    for (let story = 1; story <= 40; story++) {
+      const campaign = newCampaign('davi', 'normal', story);
+      const chapters = [1, 2, 3].map((chapter) => planOf(startChapter({ ...campaign, chapter }, 50)));
+      for (let i = 1; i < 3; i++) if (chapters[i]) expect(chapters[i]).not.toBe(chapters[i - 1]);
+    }
   });
 
   it('a limpeza leva uma pista comum, longe do jogador, e deixa o traço de um Traidor vivo', () => {
@@ -1514,5 +1521,97 @@ describe('o filme da solução', () => {
     }
     expect([...kinds].sort()).toEqual(expect.arrayContaining(['missed', 'night', 'plan', 'proof']));
     expect(solve(new RunState('traitor', { seed: 3 }), true)).toEqual([]);
+  });
+});
+
+describe('armadilhas e sombras', () => {
+  const nights = (kind: (typeof TRAP_ORDER)[number], pick: (run: RunState, victim: string) => string) => SEEDS.slice(0, 200).map((seed) => {
+    const run = new RunState('investigator', { seed });
+    const plan = planNight(run);
+    const targetId = pick(run, plan.victimId);
+    setTrap(run, kind, targetId);
+    const result = finishNight(run, plan, { foiled: false, caught: 'no', marks: 0, seen: [], noticedBy: [] });
+    run.day++;
+    return { run, plan, targetId, result, clue: run.clueSystem.all().find((c) => c.trap) };
+  });
+
+  it('o giz termina onde a pessoa esteve, e desmente só quem mentiu', () => {
+    let lies = 0;
+    for (const { run, plan, targetId, clue } of nights('chalk', (r, victim) => r.aliveNPCs.find((n) => n.id !== victim)!.id)) {
+      expect(clue!.room).toBe(plan.record.truth[targetId]);
+      expect(clue!.description).not.toMatch(/[{}]|undefined/);
+      const claim = plan.record.claims[targetId];
+      run.notebook.addClaim(claim);
+      const before = run.notebook.conflictsOf(targetId).length;
+      const note = readChalk(run, clue!);
+      const lied = claim.room !== plan.record.truth[targetId];
+      expect(run.notebook.conflictsOf(targetId).length > before).toBe(lied);
+      expect(note.includes('Não bate')).toBe(lied);
+      if (lied) {
+        lies++;
+        expect(run.notebook.confrontable(targetId)?.chalk).toBe(true);
+        expect(evidenceAgainst(run, targetId).some((e) => e.text.startsWith('O giz'))).toBe(true);
+      }
+    }
+    expect(lies).toBeGreaterThan(15);
+  });
+
+  it('a farinha só marca quem veio atrás da pessoa, com os traços de verdade', () => {
+    for (const { run, plan, targetId, clue, result } of nights('flour', (_, victim) => victim)) {
+      expect(clue!.room).toBe(bedFor(run, targetId).room);
+      for (const f of clue!.traits) expect(run.traits[plan.culpritId][f.kind]).toBe(f.value);
+      expect(result.message).toContain('tem pegadas');
+    }
+    for (const { clue, result } of nights('flour', (r, victim) => r.aliveNPCs.find((n) => n.id !== victim)!.id)) {
+      expect(clue).toBeUndefined();
+      expect(result.message).toContain('amanheceu lisa');
+    }
+  });
+
+  it('o sino salva em pouco mais da metade das vezes, e nunca outra pessoa', () => {
+    const hit = nights('bell', (_, victim) => victim);
+    const saved = hit.filter((n) => n.result.saved);
+    expect(saved.length / hit.length).toBeGreaterThan(0.48);
+    expect(saved.length / hit.length).toBeLessThan(0.72);
+    for (const { run, targetId, result } of hit) expect(run.isAlive(targetId)).toBe(result.saved);
+    for (const { result } of nights('bell', (r, victim) => r.aliveNPCs.find((n) => n.id !== victim)!.id)) expect(result.saved).toBe(false);
+  });
+
+  it('é uma por noite, não repete na seguinte e sobrevive ao salvamento', () => {
+    const run = new RunState('investigator', { seed: 5 });
+    setTrap(run, 'chalk', run.roster[0].id);
+    setTrap(run, 'bell', run.roster[1].id);
+    rememberShape(run, 1, 'bun');
+    const back = RunState.fromJSON(JSON.stringify(run));
+    expect(back.traps).toHaveLength(1);
+    expect(trapTonight(back)).toEqual({ night: 1, kind: 'bell', targetId: run.roster[1].id });
+    expect(back.notebook.shapes).toEqual([{ night: 1, shape: 'bun' }]);
+    expect(bellSaves(back, 1, run.roster[1].id)).toBe(bellSaves(run, 1, run.roster[1].id));
+    back.day++;
+    expect(usedLastNight(back, 'bell')).toBe(true);
+    expect(usedLastNight(back, 'chalk')).toBe(false);
+  });
+
+  it('a sombra que para é a do culpado, e o contorno nunca vale por um nome', () => {
+    expect(Object.keys(SHAPE_BY_NPC).sort()).toEqual(GUEST_POOL.map((n) => n.id).sort());
+    let veiled = 0;
+    for (const run of cases()) {
+      const { victimId } = resolveNight(run, { kind: 'lock' });
+      const glass = lookThroughGlass(run, run.lastNight);
+      if (glass.shape === 'veiled') veiled++;
+      else expect(glass.shape).toBe(shapeOf(run.lastNight.culpritId));
+      for (const shape of [glass.shape, ...glass.passers]) expect(sameShape(run, shape).length).not.toBe(1);
+      expect(glass.at).toBeLessThanOrEqual(glass.passers.length);
+      expect(victimId).not.toBeNull();
+    }
+    expect(veiled / SEEDS.length).toBeLessThan(0.5);
+  });
+
+  it('ajudam um bom detetive, sem resolver o caso por ele', () => {
+    const rate = (traps: boolean) => SEEDS.filter((seed) => play(seed, 'detective', 'investigator', new RunState('investigator', { seed }), true, true, 'never', traps).won).length / SEEDS.length;
+    const [without, using] = [rate(false), rate(true)];
+    console.log('armadilhas', without, using);
+    expect(using).toBeGreaterThanOrEqual(without - 0.02);
+    expect(using).toBeLessThan(0.94);
   });
 });

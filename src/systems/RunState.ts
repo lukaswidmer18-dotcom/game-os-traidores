@@ -6,6 +6,7 @@ import { Grudge, MOTIVES } from '../data/motives';
 import { SagaId, sagaBy } from '../data/sagas';
 import type { Bookmark } from './Bookmark';
 import { falseFriendOf, scapegoatOf } from './Plans';
+import type { Trap } from './Traps';
 import type { Memory } from './Memory';
 import type { Reply } from '../data/confidences';
 import { CrimeId, crimeOf, CRIMES } from '../data/crimes';
@@ -99,6 +100,8 @@ export class RunState {
   readonly happened: string[] = [];
   /** De onde a partida continua. Nulo: do começo do dia. */
   bookmark: Bookmark | null = null;
+  /** O que o jogador armou, uma por noite. */
+  traps: Trap[] = [];
   stats = { actions: 0, contradictions: 0, rightVotes: 0, wrongVotes: 0, saved: 0 };
 
   constructor(playerRole: PlayerRole = 'investigator', options: RunOptions = {}) {
@@ -303,7 +306,7 @@ export class RunState {
       v: 1, seed: this.seed, daily: this.daily, rules: this.rules, chapter: this.chapter ?? undefined, story: this.story, cast: this.roster.map((n) => n.id), crime: this.crime, document: this.document?.page, visited: [...this.visited], reply: this.reply, memories: this.memories, playerRole: this.playerRole, rng: this.rng.getState(),
       alive: this.aliveNPCs.map((n) => n.id), nights: this.nights, day: this.day, playerThreat: this.playerThreat,
       allies: [...this.allies], items: [...this.items], openedDoors: [...this.openedDoors], eventLog: this.eventLog,
-      stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook }, bookmark: this.bookmark ?? undefined, keepers: this.keepers, happened: this.happened,
+      stats: this.stats, trust: this.trustSystem.toJSON(), clues: this.clueSystem.all(), notebook: { ...this.notebook }, bookmark: this.bookmark ?? undefined, keepers: this.keepers, happened: this.happened, traps: this.traps,
     };
   }
 
@@ -331,6 +334,7 @@ export class RunState {
     Object.assign(run.notebook, data.notebook);
     run.bookmark = data.bookmark ?? null;
     run.happened.push(...(data.happened ?? []));
+    run.traps = data.traps ?? [];
     // Os segredos possíveis aumentaram: numa partida antiga, vale o cômodo em que a pessoa de fato estava
     const keepers: SecretKeeper[] = data.keepers ?? run.keepers.map((k) => ({ ...k, secretId: SECRETS.find((s) => s.room === data.nights[0].truth[k.npcId])?.id ?? k.secretId }));
     run.keepers.splice(0, run.keepers.length, ...keepers);

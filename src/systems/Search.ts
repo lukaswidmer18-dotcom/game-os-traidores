@@ -4,6 +4,8 @@ import { joinNames, nameOf } from '../data/npcs';
 import { inRoom } from '../data/rooms';
 import { TRAIT_KINDS, TraitKind } from '../data/traits';
 import { partnerIn } from '../data/relations';
+import { RESEWN } from '../data/plans';
+import { scapegoatOf } from './Plans';
 import { fresh } from './Lines';
 import { Clue } from '../data/clues';
 import { remember } from './Memory';
@@ -64,6 +66,12 @@ export function searchLuggage(run: RunState, npcId: string, noticed: boolean): {
       return { text: fresh('diário', DIARY).replace('{nome}', seen.name).replace('{onde}', inRoom(truth[seen.id])), note: 'Quem escreveu não tem mais motivo para mentir. Está no Livro.' };
     }
     return { text: KEEPSAKES[npcId], note: 'Ninguém veio buscar.' };
+  }
+  // Alguém entrou aqui antes: o objeto é igual aos outros, a costura do forro, não
+  if (scapegoatOf(run) === npcId && run.day > 1 && !book.hidden.some((h) => h.npcId === npcId)) {
+    const item = rng.pick(HIDDEN);
+    book.hidden.push({ npcId, item });
+    return { text: `No fundo, debaixo do forro: ${item}. ${RESEWN}`, note: `Alguém escondeu isto. Mas quem?${after}` };
   }
   const lied = claims[npcId] && truth[npcId] !== claims[npcId].room;
   if (lied && rng.chance(0.6) && !book.hidden.some((h) => h.npcId === npcId)) {

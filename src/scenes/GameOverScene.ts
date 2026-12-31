@@ -14,6 +14,7 @@ import { chapterOf } from '../data/sagas';
 import { finishChapter, newCampaign } from '../systems/Campaign';
 import { clearSavedRun, loadCampaign, freshCase, loadCareer, loadDifficulty, recordResult, saveCampaign, saveNotes, slotOf } from '../systems/SaveSystem';
 import { LivePortrait } from '../ui/LivePortrait';
+import { solutionFilm } from '../cinematics/solution';
 import { button, heading, label, panel, useLogicalView, vignette } from '../ui/kit';
 
 
@@ -114,6 +115,8 @@ export class GameOverScene extends Phaser.Scene {
   private drawReconstruction(run: RunState): void {
     panel(this, 240, 112, 536, 364);
     heading(this, 260, 122, 'Reconstituição do caso', 22);
+    const film = solutionFilm(run, this.won);
+    if (film.length > 0) button(this, 706, 136, 116, 28, 'Ver em cena', () => playFilm(this, film, () => {}), { size: 14 });
     let y = 158;
     for (const night of run.nights.slice(-4)) {
       const crime = night.victimId ? `matou ${nameOf(night.victimId)}` : night.night === 0 ? CRIMES[run.crime].deed : 'atacou e fracassou';

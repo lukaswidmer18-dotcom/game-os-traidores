@@ -12,6 +12,7 @@ import { Claim, Conflict, Sighting, Testimony } from './CaseFile';
 import { Answer, CLOSED_TRUST, pendingConfidence } from './InterrogationSystem';
 import { DEBT_VISIT } from '../data/memories';
 import { feels, remember } from './Memory';
+import { falseFriendOf, isSilenced, scapegoatOf } from './Plans';
 import { RunState } from './RunState';
 
 /**
@@ -86,6 +87,12 @@ export function drawVisit(run: RunState, day: DaySoFar): Visit | null {
     const visit = spared && defense(run, rng, spared, 'council');
     if (visit) return visit;
   }
+  // O falso amigo vem antes de todos, com alguma coisa contra outra pessoa
+  const friend = talkers.find((n) => n.id === falseFriendOf(run));
+  if (friend && day.made === 0 && rng.chance(0.75)) {
+    const visit = report(run, rng, friend, 'quiet') ?? whisper(run, rng, friend, 'quiet');
+    if (visit) return visit;
+  }
   // Quem deve um favor vem pagar com o que sabe. Um Traidor também sabe parecer grato
   const debtor = !run.isPlayerTraitor() && talkers.find((n) => feels(run, n.id) === 'grateful' && !run.memories[n.id].paid);
   if (debtor) {
@@ -155,7 +162,8 @@ function report(run: RunState, rng: Rng, npc: NPCData, cause: VisitCause): Visit
   const liar = npc.role === 'traitor' && rng.chance(0.85);
   const pool = npc.role === 'traitor' ? others.filter((n) => n.role === 'faithful') : others;
   if (pool.length === 0) return null;
-  const about = rng.pick(pool);
+  const goat = npc.role === 'traitor' ? pool.find((n) => n.id === scapegoatOf(run)) : undefined;
+  const about = goat ?? rng.pick(pool);
   const elsewhere = NIGHT_ROOMS.filter((r) => r !== truth[about.id] && r !== claims[about.id].room && r !== claims[npc.id]?.room);
   const room = liar ? (rng.chance(0.35) ? crimeRoom : rng.pick(elsewhere)) : truth[about.id];
 
@@ -175,7 +183,7 @@ function report(run: RunState, rng: Rng, npc: NPCData, cause: VisitCause): Visit
 
 function whisper(run: RunState, rng: Rng, npc: NPCData, cause: VisitCause): Visit | null {
   const sighting = run.lastNight.sightings[npc.id];
-  if (!sighting || run.notebook.sightings.some((s) => s.npcId === npc.id && s.night === sighting.night)) return null;
+  if (!sighting || isSilenced(run, npc.id) || run.notebook.sightings.some((s) => s.npcId === npc.id && s.night === sighting.night)) return null;
   const { kind, value: first } = sighting.trait;
   const flawed = falters(run, rng, npc.role === 'traitor');
   const value = flawed ? rng.pick(TRAIT_VALUES[kind].filter((v) => v !== first)) : first;

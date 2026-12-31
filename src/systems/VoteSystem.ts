@@ -1,6 +1,7 @@
 import { NPCData } from '../data/npcs';
 import { Ballot } from './Notebook';
 import { feels } from './Memory';
+import { falseFriendOf } from './Plans';
 import { RunState } from './RunState';
 
 export interface VoteResult {
@@ -39,6 +40,8 @@ interface Temper {
 export class Table {
   private readonly tempers: Record<string, Temper> = {};
   private readonly order: string[];
+  /** Contra quem o jogador está falando: o falso amigo diz concordar. */
+  courting: string | null = null;
 
   constructor(private readonly run: RunState, saved?: TableState) {
     if (saved) {
@@ -89,6 +92,7 @@ export class Table {
     const voter = run.npc(voterId)!;
     if (run.isTaken(voterId)) return null;
     const mind = this.mind(voter);
+    if (this.courting && this.courting !== voterId && run.isAlive(this.courting) && falseFriendOf(run) === voterId) return this.courting;
     if (voter.role !== 'traitor' || !this.tempers[voterId].mask) return mind;
     const decoy = this.ranked(run.aliveNPCs).find((n) => n.id !== voterId && n.id !== mind);
     return decoy?.id ?? mind;

@@ -10,6 +10,7 @@ import { Chat, drawChat, overhear } from '../src/systems/Household';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
 import type { Clue } from '../src/data/clues';
 import { drawHappening, happeningDue, settleHappening } from '../src/systems/Happenings';
+import { washAway, washingDue } from '../src/systems/Plans';
 import { canExamine, conclude, giveOwner, possibleOwners, readPlace, sceneFinds } from '../src/systems/Search';
 import { rememberCouncil } from '../src/systems/Memory';
 import { computeVotes, Table } from '../src/systems/VoteSystem';
@@ -97,6 +98,7 @@ function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens
     if (clue.lost) giveOwner(run, clue, rng.chance(0.85) ? clue.ownerId : rng.pick(possibleOwners(run, clue)));
     left--;
   }
+  if (washingDue(run, 4)) washAway(run, '');
   if (listens) {
     search(run);
     left--;

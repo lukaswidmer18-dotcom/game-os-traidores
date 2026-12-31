@@ -9,6 +9,7 @@ import { FONT } from '../design/constants';
 import { candleFlicker, roomGlow, spawnDust } from '../design/effects';
 import { LightSource, MoonBeam } from '../design/Lighting';
 import { RunState } from '../systems/RunState';
+import { Bounds } from './shadows';
 
 const WALLPAPER: Record<string, number> = {
   foyer: 0x4a2a3a, library: 0x2c4238, office: 0x2f3a52, hall: 0x5a2530, corridor: 0x3b2f52, kitchen: 0x5a4a38,
@@ -17,22 +18,37 @@ const WALLPAPER: Record<string, number> = {
   laundry: 0x4a5a64, infirmary: 0x46605a, servants: 0x4a3c30,
 };
 
+/** Peças rasas demais para fazer sombra. */
+const FLAT = new Set(['pond', 'flowerbed', 'line', 'stage']);
+/** Peças de pé redondo. */
+const ROUND = new Set(['fountain', 'councilTable', 'tree', 'treeRed', 'plant', 'bush', 'candelabra', 'barrel', 'globe', 'lamp', 'sack']);
+/** Lustres: só nos salões, longe do meio da leitura. */
+const CHANDELIERS: Record<string, [x: number, y: number]> = { foyer: [144, 128], hall: [150, 138], council: [144, 118], theater: [136, 150], billiard: [118, 116] };
+/** Quanto a parede da frente sobe por cima do piso. */
+const LIP = 7;
+
+/** Um móvel que faz sombra: a base no chão, a altura e o cômodo. */
+export interface Caster { base: Bounds; tall: number; round: boolean; room: (typeof ROOMS)[number] }
+export interface Chandelier { x: number; y: number; root: Phaser.GameObjects.Container; flames: Phaser.GameObjects.Container }
+
 /** Constrói a mansão: pisos, paredes com colisão, mobília e pontos de luz. */
 export class MansionMap {
   walls!: Phaser.Physics.Arcade.StaticGroup;
   readonly lights: LightSource[] = [];
   readonly beams: MoonBeam[] = [];
+  readonly casters: Caster[] = [];
+  readonly chandeliers: Chandelier[] = [];
   /** A cena registra aqui o que nasce depois da montagem (duas câmeras). */
   onSpawn: ((obj: Phaser.GameObjects.GameObject) => void) | null = null;
 
   constructor(private readonly scene: Phaser.Scene, private readonly run: RunState) {}
 
-  private candle(x: number, y: number, depth = -4): void {
+  private candle(x: number, y: number, depth = -4, base = y): void {
     candleFlicker(this.scene, x, y);
     const flame = this.scene.add.ellipse(x, y - 1, 3, 6, 0xffe9a0).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD);
     this.scene.tweens.add({ targets: flame, scaleY: 0.6, scaleX: 1.3, duration: 90 + ((x * 7) % 60), yoyo: true, repeat: -1 });
     const room = ROOMS.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
-    this.lights.push({ x, y, radius: 92, color: 'fire', strength: 0.95, roomId: room?.id ?? '' });
+    this.lights.push({ x, y, radius: 92, color: 'fire', strength: 0.95, roomId: room?.id ?? '', ground: { x, y: Math.max(base, (room?.y ?? 0) + 30) } });
   }
 
   /** Brasas que sobem da lareira. */
@@ -72,10 +88,48 @@ export class MansionMap {
 
       roomGlow(this.scene, cx, cy, room.glowColor, Math.min(room.w, room.h) * 0.42);
 
+      this.addCorners(room);
       this.addRoomWalls(room);
       this.addDoorGlow(room);
       this.decorateRoom(room);
+      const lamp = CHANDELIERS[room.id];
+      if (lamp) this.hangChandelier(room.x + lamp[0], room.y + lamp[1], room.id);
     }
+  }
+
+  /** O piso escurece junto das paredes, e o cômodo ganha fundo. */
+  private addCorners(room: (typeof ROOMS)[number]): void {
+    const g = this.scene.add.graphics().setDepth(-7.4);
+    const top = OUTDOORS.has(room.id) ? 0 : 29;
+    const [x, y, w, h] = [room.x + 5, room.y + top, room.w - 10, room.h - top - 5];
+    const k = OUTDOORS.has(room.id) ? 0.25 : 0.5;
+    g.fillGradientStyle(0, 0, 0, 0, k, k, 0, 0).fillRect(x, y, w, 20);
+    g.fillGradientStyle(0, 0, 0, 0, k, 0, k, 0).fillRect(x, y, 18, h);
+    g.fillGradientStyle(0, 0, 0, 0, 0, k, 0, k).fillRect(x + w - 18, y, 18, h);
+  }
+
+  /** Pende do teto: a Relief move cada um conforme a câmera. */
+  private hangChandelier(x: number, y: number, roomId: string): void {
+    this.scene.add.ellipse(x, y, 66, 26, 0x05020a, 0.2).setDepth(-5.5);
+    const iron = this.scene.add.graphics();
+    const arms = [0, 1, 2, 3, 4, 5].map((i) => ({ x: Math.cos((i * Math.PI) / 3 + 0.3) * 26, y: Math.sin((i * Math.PI) / 3 + 0.3) * 9 }));
+    // A corrente se perde no escuro antes de chegar ao cômodo de cima
+    for (let i = 0; i < 9; i++) iron.fillStyle(0x3a2618, 1 - i * 0.11).fillRect(-1, -20 - i * 6, 2, 5);
+    iron.lineStyle(4, 0x1a0f0c, 1).strokeEllipse(0, 1, 54, 20);
+    iron.lineStyle(2, 0xa87a34, 1).strokeEllipse(0, 0, 54, 20);
+    iron.lineStyle(1, 0x7a5424, 1);
+    for (const a of arms) iron.lineBetween(0, -14, a.x, a.y);
+    iron.fillStyle(0xc8963c, 1).fillCircle(0, -14, 3);
+    for (const a of arms) iron.fillStyle(0xefe2c4, 1).fillRect(Math.round(a.x) - 1, Math.round(a.y) - 8, 3, 7);
+    const flames = this.scene.add.container(0, 0, arms.map((a, i) => {
+      const flame = this.scene.add.ellipse(Math.round(a.x) + 0.5, Math.round(a.y) - 11, 3, 6, 0xffe9a0).setBlendMode(Phaser.BlendModes.ADD);
+      this.scene.tweens.add({ targets: flame, scaleY: 0.65, duration: 95 + i * 13, yoyo: true, repeat: -1 });
+      return flame;
+    }));
+    const root = this.scene.add.container(x, y - 46, [iron, flames]).setDepth(6.6);
+    this.chandeliers.push({ x, y, root, flames });
+    // Luz de cima: clareia o meio da sala e não empurra sombra para lado nenhum
+    this.lights.push({ x, y, radius: 96, color: 'fire', strength: 0.5, roomId });
   }
 
   private addRoomWalls(room: (typeof ROOMS)[number]): void {
@@ -87,7 +141,7 @@ export class MansionMap {
     this.addVerticalWall(room.x, room.y, room.h, leftDoors);
     this.addVerticalWall(room.x + room.w, room.y, room.h, rightDoors);
     this.addHorizontalWall(room.x, room.y, room.w, topDoors);
-    this.addHorizontalWall(room.x, room.y + room.h, room.w, bottomDoors);
+    this.addHorizontalWall(room.x, room.y + room.h, room.w, bottomDoors, true);
   }
 
   private addVerticalWall(
@@ -119,6 +173,7 @@ export class MansionMap {
     y: number,
     width: number,
     doorways: Array<{ offset: number; size?: number }>,
+    front = false,
   ): void {
     const sorted = [...doorways].sort((a, b) => a.offset - b.offset);
     let start = left;
@@ -128,13 +183,13 @@ export class MansionMap {
       const doorLeft = Phaser.Math.Clamp(left + doorway.offset - size / 2, left, left + width);
       const doorRight = Phaser.Math.Clamp(left + doorway.offset + size / 2, left, left + width);
       if (doorLeft > start) {
-        this.addWall((start + doorLeft) / 2, y, doorLeft - start, WALL_THICKNESS);
+        this.addWall((start + doorLeft) / 2, y, doorLeft - start, WALL_THICKNESS, front);
       }
       start = doorRight;
     }
 
     if (start < left + width) {
-      this.addWall((start + left + width) / 2, y, left + width - start, WALL_THICKNESS);
+      this.addWall((start + left + width) / 2, y, left + width - start, WALL_THICKNESS, front);
     }
   }
 
@@ -209,12 +264,17 @@ export class MansionMap {
       .setDepth(wall ? -6 : 5 + (y - 14) / 10000);
     const size = FOOTPRINT[piece];
     if (size && !wall) {
+      const inside = ROOMS.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+      if (inside && !FLAT.has(piece)) {
+        const base = { x: x - size[0] / 2, y: y - size[1], w: size[0], h: size[1] };
+        this.casters.push({ base, tall: Math.min(44, Math.max(10, this.scene.textures.get(furnitureKey(piece)).getSourceImage().height - size[1] * 0.6)), round: ROUND.has(piece), room: inside });
+      }
       this.scene.add.ellipse(x + 3, y - 1, size[0] + 8, 9, 0x05020a, 0.32).setDepth(-5.5);
       const zone = this.scene.add.zone(x, y - size[1] / 2, size[0], size[1]);
       this.scene.physics.add.existing(zone, true);
       this.walls.add(zone);
     }
-    for (const [dx, dy] of FLAMES[piece] ?? []) this.candle(x + dx, y + dy, wall ? -4 : 5 + (y - 13.9) / 10000);
+    for (const [dx, dy] of FLAMES[piece] ?? []) this.candle(x + dx, y + dy, wall ? -4 : 5 + (y - 13.9) / 10000, y);
     if (piece === 'fireplace') this.embers(x, y - 24);
     if (piece === 'window') {
       const room = ROOMS.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
@@ -247,12 +307,17 @@ export class MansionMap {
     });
   }
 
-  private addWall(x: number, y: number, w: number, h: number): void {
+  private addWall(x: number, y: number, w: number, h: number, front = false): void {
     const thickness = 10;
     const wall = this.scene.add
       .tileSprite(x, y, Math.max(w, thickness), Math.max(h, thickness), furnitureKey('wall'))
       .setDepth(-7);
     this.scene.physics.add.existing(wall, true);
     this.walls.add(wall);
+    if (!front) return;
+    // A parede da frente tem altura: quem encosta nela passa por trás
+    const depth = 5 + (y - 9) / 10000;
+    this.scene.add.tileSprite(x, y - LIP / 2, w, thickness + LIP, furnitureKey('wall')).setDepth(depth);
+    this.scene.add.rectangle(x, y - LIP - 4.5, w, 1, 0xd8a888, 0.5).setDepth(depth);
   }
 }

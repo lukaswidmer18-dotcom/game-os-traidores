@@ -10,6 +10,8 @@ export interface LightSource {
   color: 'fire' | 'room' | 'lantern';
   strength: number;
   roomId: string;
+  /** Onde a chama se apoia no chão: é daí que saem as sombras. */
+  ground?: { x: number; y: number };
 }
 
 /** Luar que entra por uma janela da parede do fundo. */
@@ -66,6 +68,19 @@ export class Lighting {
     this.moonlight = DARK_MOON;
   }
 
+  get isDark(): boolean {
+    return this.dark;
+  }
+
+  get flashing(): number {
+    return this.flash;
+  }
+
+  /** Esta luz está acesa agora? */
+  burns(light: LightSource): boolean {
+    return !this.dark || light.color !== 'fire' || HEARTHS.has(light.roomId);
+  }
+
   lightning(): void {
     this.flash = 1;
   }
@@ -105,7 +120,7 @@ export class Lighting {
     };
 
     this.lights.forEach((light, i) => {
-      if (this.dark && light.color === 'fire' && !HEARTHS.has(light.roomId)) return;
+      if (!this.burns(light)) return;
       const room = ROOMS.find((candidate) => candidate.id === light.roomId);
       const occupied = room === here;
       const flicker = light.color === 'fire' ? 0.88 + 0.12 * Math.sin(time / 90 + i * 1.7) * Math.sin(time / 217 + i) : 1;

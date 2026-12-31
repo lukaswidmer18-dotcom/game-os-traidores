@@ -41,6 +41,8 @@ export class Notebook {
   places: Array<{ night: number; room: string; count: number }> = [];
   /** Objetos a que o jogador deu um dono, certo ou errado. */
   belongings: Array<{ night: number; room: string; npcId: string; item: string }> = [];
+  /** Quem se calou por medo, e em que dia. */
+  afraid: Array<{ npcId: string; day: number }> = [];
   /** O que chegou por escrito ou por acaso. */
   notes: Array<{ day: number; title: string; text: string }> = [];
   met: string[] = [];

@@ -42,6 +42,8 @@ export interface Clue {
   /** Nasceu de uma armadilha do jogador, armada para esta pessoa. */
   trap?: TrapKind;
   about?: string;
+  /** Quem estudou a pista e disse que ela foi posta ali. */
+  doubtedBy?: string;
   /** Último dia em que ainda existe. A chuva apaga alguns rastros. */
   expires?: number;
 }

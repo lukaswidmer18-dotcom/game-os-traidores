@@ -152,6 +152,12 @@ export class Journal {
       nights.forEach((night, i) => {
         const claim = book.claimOf(npc.id, night);
         if (!claim) {
+          const relay = book.relays.find((r) => r.npcId === npc.id && r.night === night && !r.struck);
+          if (relay) {
+            this.put(label(scene, colX(i), y + 2, `${roomShort(relay.room)}?`, { size: 15, color: UI.dim }));
+            this.put(label(scene, colX(i), y + 20, `segundo ${nameOf(relay.by)}`, { size: 13, color: UI.dim }));
+            return;
+          }
           const died = run.nights.find((n) => n.victimId === npc.id);
           const gone = !alive && night >= (died?.night ?? run.notebook.councils.find((c) => c.eliminatedId === npc.id)?.day ?? 99);
           this.put(label(scene, colX(i), y + 10, gone ? '✝' : '?', { size: 15, color: '#6a5c70' }));
@@ -211,14 +217,19 @@ export class Journal {
     const entries = [
       ...clues.map((c) => ({
         title: `${c.trap ? 'A sua armadilha' : c.lost ? 'Objeto perdido' : c.count !== undefined ? 'O que o cômodo conta' : c.not?.length ? 'Quem não foi' : 'Pista'}, ${clueOrigin(c)}`,
-        text: c.description + (c.lost ? ` ${ownerCheck(run, c)}` : c.count !== undefined ? ` ${placeCheck(run, c)}` : ''), color: UI.gold as string,
+        text: c.description + (c.doubtedBy ? ` Segundo ${nameOf(c.doubtedBy)}, foi posta ali. Enquanto isso, não conta no Conselho.` : '') + (c.lost ? ` ${ownerCheck(run, c)}` : c.count !== undefined ? ` ${placeCheck(run, c)}` : ''), color: UI.gold as string,
         act: c.lost && this.onOwner ? () => this.onOwner!(c) : undefined,
       })),
       ...run.notebook.sightings.map((s) => ({
-        title: `${s.deduced ? 'Sua conclusão' : s.npcId === 'player' ? 'Você viu' : `Relato de ${nameOf(s.npcId)}`}, ${s.night === 0 ? 'véspera' : `noite ${s.night}`}`,
-        text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.deduced ? '. Foi o que você leu na cena do crime.' : s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
+        title: `${s.studied ? `Estudo de ${nameOf(s.npcId)}` : s.deduced ? 'Sua conclusão' : s.npcId === 'player' ? 'Você viu' : `Relato de ${nameOf(s.npcId)}`}, ${s.night === 0 ? 'véspera' : `noite ${s.night}`}`,
+        text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.studied ? '. Lido na pista que você emprestou.' : s.deduced ? '. Foi o que você leu na cena do crime.' : s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
         color: UI.text as string,
       })),
+      ...run.notebook.relays.map((r) => ({
+        title: `${r.struck ? 'Recado derrubado de' : 'Recado de'} ${nameOf(r.by)}, ${r.night === 0 ? 'véspera' : `noite ${r.night}`}`, color: (r.struck ? UI.dim : UI.text) as string,
+        text: `${nameOf(r.npcId)} teria dito que estava ${inRoom(r.room)}${r.with.length > 0 ? `, com ${joinNames(r.with)}` : ''}.`,
+      })),
+      ...run.notebook.betrayals.map((b) => ({ title: `Aliança desfeita, dia ${b.day}`, text: `${nameOf(b.npcId)}: ${b.why}`, color: UI.danger as string })),
       ...run.notebook.shapes.map((s) => {
         const like = sameShape(run, s.shape);
         return { title: `Pelo vidro da porta, noite ${s.night}`, text: `${SHAPE_TEXT[s.shape].seen}. ${like.length > 0 ? `Na casa, têm esse contorno: ${joinNames(like)}.` : 'Pode ser qualquer pessoa.'}`, color: UI.text as string };
@@ -230,7 +241,7 @@ export class Journal {
       ...run.notebook.testimonies.map((t) => ({
         title: t.chalk ? `O giz nas solas, noite ${t.night}` : t.by === 'player' ? `Você viu, noite ${t.night}` : `${t.struck ? 'Relato derrubado de' : t.by === t.about ? 'Deslize de' : 'Relato de'} ${nameOf(t.by)}, ${t.night === 0 ? 'véspera' : `noite ${t.night}`}`,
         text: t.chalk ? `As marcas de ${nameOf(t.about)} levaram ${toRoom(t.room)}.` : t.by === 'player' ? `${nameOf(t.about)} estava ${inRoom(t.room)}. Você viu com os próprios olhos.` : t.by === t.about ? `Ao repetir a história, disse que estava ${inRoom(t.room)}.`
-          : `Diz ter visto ${nameOf(t.about)} ${inRoom(t.room)}.${t.struck ? ' Atrapalhou-se ao repetir.' : ' É a palavra de quem contou.'}`,
+          : `${t.errand ? 'Seguiu' : 'Diz ter visto'} ${nameOf(t.about)}${t.errand ? '. Diz que passou a noite' : ''} ${inRoom(t.room)}.${t.struck ? ' Atrapalhou-se ao repetir.' : ' É a palavra de quem contou.'}`,
         color: (t.struck ? UI.dim : UI.text) as string,
       })),
     ].reverse();

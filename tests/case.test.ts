@@ -45,6 +45,9 @@ import { CHAPTERS, ENDINGS } from '../src/data/campaign';
 import { chapterOf, endingTitle, SAGAS, sagaBy } from '../src/data/sagas';
 import { aftermathPages, chooseEnding, finishChapter, newCampaign, rescue, startChapter, storyOf, takeBoon } from '../src/systems/Campaign';
 import { bellSaves, lookThroughGlass, readChalk, rememberShape, sameShape, setTrap, shapeOf, trapTonight, usedLastNight } from '../src/systems/Traps';
+import { callOut, canSend, errandDue, errandReport, errandTargets, foundOut, sendAlly } from '../src/systems/Errands';
+import type { ErrandKind } from '../src/data/errands';
+import { hearVisit as hearNews } from '../src/systems/Visits';
 import { TRAP_ORDER } from '../src/data/traps';
 import { SHAPE_BY_NPC } from '../src/data/shapes';
 import { bedOf as bedFor } from '../src/systems/Search';
@@ -1613,5 +1616,114 @@ describe('armadilhas e sombras', () => {
     console.log('armadilhas', without, using);
     expect(using).toBeGreaterThanOrEqual(without - 0.02);
     expect(using).toBeLessThan(0.94);
+  });
+});
+
+describe('aliado com tarefas', () => {
+  /** Manda um aliado e devolve o recado, já na manhã seguinte. */
+  const sent = (kind: ErrandKind, role: 'faithful' | 'traitor') => SEEDS.flatMap((seed) => {
+    const run = new RunState('investigator', { seed });
+    for (const clue of run.clueSystem.getAvailable(1)) run.clueSystem.collect(clue.id);
+    const ally = run.aliveNPCs.find((n) => n.role === role)!;
+    run.allies.add(ally.id);
+    const [target] = run.rng.shuffle(errandTargets(run, ally.id, kind));
+    if (!target) return [];
+    sendAlly(run, ally.id, kind, target, 0);
+    const errand = run.errands[0];
+    if (kind !== 'ask') {
+      resolveNight(run, { kind: 'lock' });
+      run.day++;
+      if (!run.isAlive(ally.id)) return [];
+    }
+    return [{ run, ally, target, errand, visit: errandReport(run, errand) }];
+  });
+
+  it('o Fiel conta a verdade, com um engano de vez em quando; o Traidor, bem menos', () => {
+    const honest = (role: 'faithful' | 'traitor') => {
+      const told = sent('follow', role).filter(({ visit }) => visit.testimony);
+      return told.filter(({ run, visit }) => run.lastNight.truth[visit.testimony!.about] === visit.testimony!.room).length / told.length;
+    };
+    expect(honest('faithful')).toBeGreaterThan(0.85);
+    expect(honest('faithful')).toBeLessThan(1);
+    expect(honest('traitor')).toBeLessThan(0.65);
+  });
+
+  it('nenhum recado sai com buraco, denuncia o papel ou muda o caso', () => {
+    for (const kind of ['follow', 'ask', 'study'] as const) for (const role of ['faithful', 'traitor'] as const) {
+      for (const { run, visit, errand, ally } of sent(kind, role).slice(0, 120)) {
+        const before = JSON.stringify(run);
+        expect(`${visit.text} ${visit.again ?? ''}`).not.toMatch(/[{}]|undefined|Traidor|Fiel/);
+        expect(errandReport(run, errand)).toEqual(visit);
+        expect(JSON.stringify(run)).toBe(before);
+        hearNews(run, visit);
+        expect(errandDue(run, 99)).toBeUndefined();
+        expect(RunState.fromJSON(JSON.stringify(run)).errands[0].allyId).toBe(ally.id);
+      }
+    }
+  });
+
+  it('é uma tarefa por dia, só para aliados, e nunca com o jogador Traidor', () => {
+    const run = new RunState('investigator', { seed: 3 });
+    const [a, b] = run.aliveNPCs;
+    expect(canSend(run, a.id)).toBe(false);
+    run.allies.add(a.id).add(b.id);
+    expect(canSend(run, a.id)).toBe(true);
+    sendAlly(run, a.id, 'follow', b.id, 0);
+    expect(canSend(run, b.id)).toBe(false);
+    const traitor = new RunState('traitor', { seed: 3 });
+    traitor.allies.add(traitor.aliveNPCs[0].id);
+    expect(canSend(traitor, traitor.aliveNPCs[0].id)).toBe(false);
+  });
+
+  it('o recado pode ser conferido: giz e a própria pessoa desmentem, e cobrar desfaz a aliança', () => {
+    let caught = 0;
+    for (const { run, ally, visit, target } of sent('follow', 'traitor')) {
+      hearNews(run, visit);
+      if (!visit.testimony) continue;
+      const truth = run.lastNight.truth[target];
+      run.notebook.testimonies.push({ by: 'player', night: run.lastNight.night, about: target, room: truth, chalk: true });
+      expect(foundOut(run, ally.id) !== null).toBe(visit.testimony.room !== truth);
+      if (visit.testimony.room === truth) continue;
+      caught++;
+      callOut(run, ally.id);
+      expect(run.allies.has(ally.id)).toBe(false);
+      expect(visit.testimony.struck).toBe(true);
+      expect(foundOut(run, ally.id)).toBeNull();
+      expect(evidenceAgainst(run, ally.id).some((e) => e.text.includes('recado'))).toBe(true);
+    }
+    expect(caught).toBeGreaterThan(40);
+    for (const { run, ally, visit, target } of sent('ask', 'traitor')) {
+      hearNews(run, visit);
+      const answer = ask(run, run.npc(target)!, 'alibi');
+      const same = visit.relay!.room === run.lastNight.claims[target].room;
+      expect(answer.note).toContain(same ? 'É o que' : 'Não foi isso');
+      expect(foundOut(run, ally.id) === null).toBe(same);
+    }
+  });
+
+  it('quem morre com um recado o deixa por escrito', () => {
+    let notes = 0;
+    for (const seed of SEEDS) {
+      const run = new RunState('investigator', { seed });
+      const plan = planNight(run);
+      run.allies.add(plan.victimId);
+      const other = run.aliveNPCs.find((n) => n.id !== plan.victimId)!;
+      sendAlly(run, plan.victimId, 'follow', other.id, 0);
+      finishNight(run, plan, { foiled: false, caught: 'no', marks: 0, seen: [], noticedBy: [] });
+      run.day++;
+      expect(errandDue(run, 99)).toBeUndefined();
+      expect(searchLuggage(run, plan.victimId, false).text).toContain('papel dobrado com o seu nome');
+      expect(searchLuggage(run, plan.victimId, false).text).not.toContain('papel dobrado com o seu nome');
+      notes++;
+    }
+    expect(notes).toBe(SEEDS.length);
+  });
+
+  it('ajuda um bom detetive, sem resolver o caso por ele', () => {
+    const rate = (traps: boolean, allies: boolean) => SEEDS.filter((seed) => play(seed, 'detective', 'investigator', new RunState('investigator', { seed }), true, true, 'never', traps, allies).won).length / SEEDS.length;
+    const [without, using, both] = [rate(false, false), rate(false, true), rate(true, true)];
+    console.log('aliado', without, using, 'com armadilhas', both);
+    expect(using).toBeGreaterThanOrEqual(without - 0.03);
+    expect(both).toBeLessThan(0.95);
   });
 });

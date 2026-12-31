@@ -132,6 +132,7 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
     }
   }
   if (book.stumbles.some((s) => s.npcId === npcId)) out.push({ text: 'Um relato seu não resistiu à segunda pergunta', weight: 12, kind: 'stumble' });
+  if (book.betrayals.some((b) => b.npcId === npcId)) out.push({ text: 'Trouxe a você um recado que não era verdade', weight: 14, kind: 'stumble' });
   if (book.hushed.some((h) => h.npcId === npcId) && !book.isCleared(npcId)) out.push({ text: 'Pediu segredo sobre a própria noite', weight: 11, kind: 'hushed' });
   const hidden = book.hidden.find((h) => h.npcId === npcId);
   if (hidden && !book.isCleared(npcId)) out.push({ text: `Escondia na mala ${hidden.item}`, weight: 13, kind: 'hidden' });
@@ -143,7 +144,7 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
   let physical = 0;
   for (const clue of run.clueSystem.getCollected()) {
     if (clue.names?.includes(npcId)) out.push({ text: 'Nome citado no pacto da Cripta', weight: 10, kind: 'pact' });
-    for (const fact of clue.traits) {
+    for (const fact of clue.doubtedBy ? [] : clue.traits) {
       if (traits[fact.kind] !== fact.value || physical >= 3) continue;
       physical++;
       out.push({ text: `${TRAIT_LABEL[fact.kind][fact.value]}, como o rastro ${inRoom(clue.room)}`, weight: 5, kind: 'trait' });

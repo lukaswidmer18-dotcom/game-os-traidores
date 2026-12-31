@@ -21,6 +21,8 @@ export interface Sighting {
   trait: TraitFact;
   /** Conclusão do jogador diante de uma pista: pode estar errada. */
   deduced?: boolean;
+  /** Lido numa pista por quem ficou com ela uma noite. */
+  studied?: boolean;
 }
 
 /** O que de fato aconteceu numa noite, mais as versões que cada um contará. */
@@ -44,6 +46,8 @@ export interface Testimony {
   struck?: boolean;
   /** Não foi visto: o giz nos sapatos mostrou. */
   chalk?: boolean;
+  /** Recado de quem o jogador mandou seguir a pessoa. */
+  errand?: boolean;
 }
 
 /** Com `a === b`, a pessoa contradisse a si mesma. */

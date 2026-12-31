@@ -8,6 +8,10 @@ import { REPLIES, Reply } from '../data/confidences';
 import { greet, Answer, pendingConfidence, QuestionId } from '../systems/InterrogationSystem';
 import { AMENDS } from '../data/memories';
 import { Amends, makeAmends, memoryGreeting, owesTalk } from '../systems/Memory';
+import { ERRANDS, ErrandKind } from '../data/errands';
+import { portraitKey } from '../assets/portraits';
+import { clueOrigin } from '../data/clues';
+import { canSend, errandTargets, errandToday, foundOut } from '../systems/Errands';
 import { repliesTo, ReplyId, Visit } from '../systems/Visits';
 import { RunState } from '../systems/RunState';
 import { LivePortrait } from './LivePortrait';
@@ -23,6 +27,8 @@ export interface InterrogationCallbacks {
   replyToVisit(visit: Visit, reply: ReplyId): Answer;
   /** Resposta à pergunta do ex. */
   reply(npc: NPCData, reply: Reply): Answer;
+  /** Dá a tarefa do dia a um aliado. */
+  send(npc: NPCData, kind: ErrandKind, target: string): Answer;
   canAct(): boolean;
   isAsked(npcId: string, question: QuestionId): boolean;
   onClose(): void;
@@ -215,12 +221,57 @@ export class InterrogationPanel {
     this.offer((Object.keys(AMENDS) as Amends[]).map((how) => ({ label: AMENDS[how].label, pick: () => this.show({ ...makeAmends(this.run, npc.id, how), free: true }) })));
   }
 
+  /** O que pedir, e depois sobre quem. Sempre dá para voltar atrás. */
+  private offerErrands(): void {
+    const npc = this.npc!;
+    this.note.setText('');
+    const kinds = (Object.keys(ERRANDS) as ErrandKind[]).map((kind) => ({ kind, targets: errandTargets(this.run, npc.id, kind) }));
+    this.offer([
+      ...kinds.map(({ kind, targets }) => ({
+        label: targets.length > 0 ? ERRANDS[kind].offer : `${ERRANDS[kind].offer} (${ERRANDS[kind].none.replace(/\.$/, '').toLowerCase()})`,
+        pick: () => (targets.length > 0 ? this.offerTargets(kind, targets) : this.offerErrands()),
+      })),
+      { label: 'Nada, por enquanto.', pick: () => this.speak('"Está bem. Você sabe onde me achar."') },
+    ]);
+    this.speak('"O que você precisa que eu faça?"');
+  }
+
+  private offerTargets(kind: ErrandKind, targets: string[]): void {
+    const npc = this.npc!;
+    const send = (id: string) => () => this.show(this.callbacks.send(npc, kind, id));
+    this.speak(`"${ERRANDS[kind].who}"`);
+    if (kind === 'study') {
+      const clues = this.run.clueSystem.all();
+      this.offer([
+        ...targets.map((id) => {
+          const clue = clues.find((c) => c.id === id)!;
+          const from = clueOrigin(clue);
+          const text = `${from.charAt(0).toUpperCase()}${from.slice(1)}: ${clue.description}`;
+          return { label: text.length > 78 ? `${text.slice(0, 75).trimEnd()}...` : text, pick: send(id) };
+        }),
+        { label: 'Deixa para lá.', pick: () => this.offerErrands() },
+      ]);
+      return;
+    }
+    this.menu.forEach((b) => b.setVisible(false));
+    this.picks = [...targets.map(send), () => this.offerErrands()];
+    const { scene } = this;
+    const faces = targets.map((id, i) => {
+      const box = scene.add.rectangle(0, 0, 72, 74, 0x160e1c).setStrokeStyle(1, UI.brass).setInteractive({ useHandCursor: true });
+      box.on('pointerover', () => box.setStrokeStyle(2, 0xffdf9a)).on('pointerout', () => box.setStrokeStyle(1, UI.brass)).on('pointerdown', () => this.pick(i));
+      return scene.add.container(218 + i * 79, TOP + 172, [box, scene.add.image(0, -3, portraitKey(id)), label(scene, 0, 40, nameOf(id), { size: 14, fontStyle: 'bold' }).setOrigin(0.5, 0)]);
+    });
+    this.choices = [...faces, button(scene, 180 + 70, TOP + 250, 140, 26, 'Voltar', () => this.pick(targets.length), { size: 14 }).root];
+    this.root!.add(this.choices);
+    this.claimUI(this.choices);
+  }
+
   /** Troca o menu de perguntas por respostas, até uma ser escolhida. */
   private offer(options: Array<{ label: string; pick: () => void }>): void {
     this.menu.forEach((b) => b.setVisible(false));
     this.picks = options.map((o) => o.pick);
     this.choices = options.map((option, i) => {
-      const b = button(this.scene, 180 + 286, TOP + 176 + i * 34, 572, 30, `${i + 1}  ${option.label}`, () => this.pick(i), { size: 16, align: 'left' }).root;
+      const b = button(this.scene, 180 + 286, TOP + (options.length > 3 ? 144 : 176) + i * 34, 572, 30, `${i + 1}  ${option.label}`, () => this.pick(i), { size: 16, align: 'left' }).root;
       this.root!.add(b.setAlpha(0));
       this.scene.tweens.add({ targets: b, alpha: 1, x: { from: 446, to: 466 }, delay: 300 + i * 130, duration: 260, ease: 'Quad.easeOut' });
       return b;
@@ -241,6 +292,10 @@ export class InterrogationPanel {
 
   private ask(question: QuestionId): void {
     if (!this.npc || !this.available(question)) return;
+    if (question === 'alliance' && canSend(this.run, this.npc.id)) {
+      this.offerErrands();
+      return;
+    }
     if (question === 'us' && this.callbacks.canAct() && pendingConfidence(this.run, this.npc.id)) this.hearEx();
     else this.show(this.callbacks.ask(this.npc, question));
   }
@@ -273,6 +328,8 @@ export class InterrogationPanel {
 
   private refresh(): void {
     const npc = this.npc!;
+    const ally = this.run.allies.has(npc.id) && !this.run.isPlayerTraitor();
+    this.buttons.get('alliance')?.setText(`5  ${!ally ? 'Propor aliança' : foundOut(this.run, npc.id) ? 'Cobrar o recado errado' : errandToday(this.run) ? 'Tarefa de hoje já dada' : 'Dar uma tarefa'}`);
     for (const [id, b] of this.buttons) b.setEnabled(this.available(id));
     const trust = this.run.trustSystem.getTrust(npc.id);
     const suspicion = this.run.trustSystem.getSuspicion(npc.id);

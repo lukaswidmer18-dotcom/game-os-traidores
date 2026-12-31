@@ -48,6 +48,10 @@ export class Notebook {
   notes: Array<{ day: number; title: string; text: string }> = [];
   /** O contorno visto pelo vidro da porta, como o jogador o lembra. */
   shapes: Array<{ night: number; shape: Shape }> = [];
+  /** Álibis que chegaram pela boca de um aliado. */
+  relays: Array<Claim & { by: string; struck?: boolean }> = [];
+  /** Aliados cobrados por um recado que não batia. */
+  betrayals: Array<{ npcId: string; day: number; why: string }> = [];
   met: string[] = [];
   marks: Record<string, Mark> = {};
   /** Laços já percebidos, por um dos dois ids. */

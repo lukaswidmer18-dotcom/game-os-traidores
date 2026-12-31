@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { charKey, Facing } from '../assets/characterArt';
+import { charKey, Facing, FRAME, LAMP_AT, STRIDE } from '../assets/characterArt';
 import { SIZES } from '../design/constants';
 
 const SPEED = 125;
@@ -19,7 +19,10 @@ export class Player {
   private runKey: Phaser.Input.Keyboard.Key;
   /** Correndo: passos mais rápidos e poeira. */
   running = false;
-  private facing: Facing = 'down';
+  facing: Facing = 'down';
+  /** Para onde aponta a lanterna, ou null com ela guardada. */
+  torch: number | null = null;
+  private stillFor = 0;
   private walkFrame = 0;
   private walkElapsed = 0;
 
@@ -67,6 +70,12 @@ export class Player {
   get x(): number { return this.sprite.x; }
   get y(): number { return this.sprite.y; }
 
+  /** A lente da lanterna, no mundo. */
+  get lamp(): { x: number; y: number } {
+    const at = LAMP_AT[this.facing];
+    return { x: this.sprite.x + at.x, y: this.sprite.y + at.y };
+  }
+
   /** stick: direcional virtual do celular, de -1 a 1 em cada eixo. */
   update(delta: number, stick: { x: number; y: number } = { x: 0, y: 0 }): void {
     let vx =
@@ -112,10 +121,17 @@ export class Player {
     this.shadow.setPosition(this.sprite.x, this.sprite.y + 14);
     this.walkFrame = 0;
     this.walkElapsed = 0;
-    this.sprite.setTexture(charKey('player', this.facing, 0));
+    this.show(FRAME.stand);
+    this.sprite.setAngle(0);
+  }
+
+  private show(frame: number): void {
+    this.sprite.setTexture(charKey('player', this.facing, frame, this.torch !== null));
   }
 
   private updateFacing(vx: number, vy: number): void {
+    // Com a lanterna, o corpo acompanha o feixe, mesmo andando de lado
+    if (this.torch !== null) [vx, vy] = [Math.cos(this.torch), Math.sin(this.torch)];
     if (Math.abs(vx) > Math.abs(vy)) {
       if (vx < 0) this.facing = 'left';
       if (vx > 0) this.facing = 'right';
@@ -130,17 +146,22 @@ export class Player {
     if (!moving) {
       this.walkFrame = 0;
       this.walkElapsed = 0;
-      this.sprite.setTexture(charKey('player', this.facing, 0));
+      this.stillFor += delta;
+      // Parado, pisca; o corpo não vira estátua
+      this.show(this.stillFor % 3400 > 3270 ? FRAME.blink : FRAME.stand);
+      this.sprite.setAngle(0);
       return;
     }
 
+    this.stillFor = 0;
     this.walkElapsed += delta;
+    // Correndo, o corpo se inclina para a frente
+    this.sprite.setAngle(this.running && this.facing === 'right' ? 5 : this.running && this.facing === 'left' ? -5 : 0);
     if (this.walkElapsed >= (this.running ? 70 : 105)) {
       this.walkElapsed = 0;
       this.walkFrame = (this.walkFrame + 1) % 4;
     }
 
-    // Passo, passagem, outro passo, passagem
-    this.sprite.setTexture(charKey('player', this.facing, [1, 0, 2, 0][this.walkFrame]));
+    this.show(STRIDE[this.walkFrame]);
   }
 }

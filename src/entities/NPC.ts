@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { NPCData } from '../data/npcs';
-import { charKey, Facing } from '../assets/characterArt';
+import { charKey, Facing, FRAME, STRIDE } from '../assets/characterArt';
 import { FONT, SIZES } from '../design/constants';
 
 const WANDER_SPEED = 34; // px/s — passo calmo de quem conversa pela casa
@@ -33,6 +33,11 @@ export class NPC {
   private walkStep = 0;
   private facing: Facing = 'down';
   private breath = false;
+  private beat = 0;
+  /** Até quando fala, até quando se protege da luz, e até quando o próximo susto não pega. */
+  private talkUntil = 0;
+  private shieldUntil = 0;
+  private dazedAt = -Infinity;
 
   /** Sala onde o NPC está (atualizada ao viajar entre cômodos). */
   roomId = '';
@@ -83,6 +88,7 @@ export class NPC {
         if (this.walkEvent) return;
         this.breath = !this.breath;
         this.sprite.setOrigin(0.5, this.breath ? 0.5 : 0.483);
+        this.fidget();
       },
     });
 
@@ -219,6 +225,54 @@ export class NPC {
     if (!this.walkEvent) this.sprite.setTexture(charKey(this.data.id, this.facing, 0));
   }
 
+  private pose(frame: number, facing = this.facing): void {
+    this.sprite.setTexture(charKey(this.data.id, facing, frame));
+  }
+
+  /** Um gesto pequeno por batida: quem está parado nunca fica congelado. */
+  private fidget(): void {
+    const { now } = this.scene.time;
+    if (now < this.shieldUntil) return;
+    this.beat++;
+    if (now < this.talkUntil) {
+      this.pose([FRAME.talkA, FRAME.stand, FRAME.talkB][this.beat % 3]);
+      return;
+    }
+    // De frente para um móvel, as mãos trabalham
+    if (this.held && this.facing === 'up') {
+      this.pose(this.beat % 4 < 2 ? FRAME.work : FRAME.stand);
+      return;
+    }
+    const roll = Math.random();
+    if (roll < 0.14) {
+      this.pose(FRAME.blink);
+      this.scene.time.delayedCall(130, () => this.rest());
+    } else if (roll < 0.19 && !this.ringActive) {
+      // Uma olhada para o lado, sem virar o corpo de vez
+      const aside: Facing[] = this.facing === 'left' || this.facing === 'right' ? ['down'] : ['left', 'right'];
+      this.pose(FRAME.stand, Phaser.Utils.Array.GetRandom(aside));
+    } else this.rest();
+  }
+
+  private rest(): void {
+    if (this.sprite.active && !this.walkEvent && this.scene.time.now >= this.shieldUntil) this.pose(FRAME.stand);
+  }
+
+  /** Gesticula enquanto fala. */
+  speak(ms: number): void {
+    this.talkUntil = this.scene.time.now + ms;
+  }
+
+  /** Luz na cara: vira-se para ela e cobre os olhos. Logo se acostuma. */
+  dazzle(from: { x: number; y: number }): void {
+    const { now } = this.scene.time;
+    if (now - this.dazedAt < 9000 || this.walkEvent) return;
+    this.dazedAt = now;
+    this.shieldUntil = now + 1300;
+    this.face(from.x - this.sprite.x, from.y - this.sprite.y);
+    this.pose(FRAME.shield);
+  }
+
   /** Nome visível só para quem está na luz. */
   setLit(lit: boolean): void {
     this.label.setAlpha(lit ? 1 : 0);
@@ -231,7 +285,7 @@ export class NPC {
       loop: true,
       callback: () => {
         this.walkStep = (this.walkStep + 1) % 4;
-        this.sprite.setTexture(charKey(this.data.id, this.facing, [1, 0, 2, 0][this.walkStep]));
+        this.sprite.setTexture(charKey(this.data.id, this.facing, STRIDE[this.walkStep]));
       },
     });
     this.sprite.setTexture(charKey(this.data.id, this.facing, 1));
@@ -297,6 +351,12 @@ export class NPC {
     }
     if (!this.wanderBounds || this.held) return;
     this.scheduleNextWander();
+  }
+
+  /** Caiu: nem respira. */
+  fall(): void {
+    this.idleEvent.destroy();
+    this.pose(FRAME.blink);
   }
 
   destroy(): void {

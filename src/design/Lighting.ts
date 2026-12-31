@@ -1,6 +1,8 @@
 import { sideMargin } from './screen';
 import Phaser from 'phaser';
 import { ROOMS } from '../data/world';
+import type { Torch } from '../world/Torch';
+import { REACH } from '../world/beam';
 import { SIDE_MAX, VIEW, WIDE } from './constants';
 
 export interface LightSource {
@@ -47,6 +49,7 @@ export class Lighting {
   lantern = 1;
   /** Luar a mais, para a noite jogada continuar legível. */
   moonlight = 0;
+  torch: Torch | null = null;
 
   constructor(scene: Phaser.Scene, private readonly lights: LightSource[], private readonly beams: MoonBeam[] = [], private dark = false) {
     if (dark) this.moonlight = DARK_MOON;
@@ -87,6 +90,8 @@ export class Lighting {
 
   /** progress 0 = entardecer, 1 = noite fechada. */
   update(cam: Phaser.Cameras.Scene2D.Camera, player: { x: number; y: number }, progress: number, time: number): void {
+    // No primeiro quadro a câmera ainda não tem tamanho, e toda conta daria infinito
+    if (cam.worldView.width === 0) return;
     const ctx = this.texture.context;
     // O mapa de luz cobre a faixa toda; a câmera mostra só o miolo que couber na janela
     const unit = cam.worldView.width / (VIEW.w + sideMargin() * 2);
@@ -147,7 +152,32 @@ export class Lighting {
     const lantern = { ...player, radius: 150, color: 'lantern' as const, strength: 1, roomId: '' };
     if (here) draw({ ...lantern, radius: 60 + 90 * this.lantern }, 0.34 + (this.moonlight ? 0.66 : 0.28) * this.lantern, here);
     draw({ ...lantern, radius: 58 }, 0.3 + 0.2 * this.lantern);
+    if (this.torch && this.torch.power > 0) this.drawBeam(this.torch, (p) => [(p.x - view.x) * scale, (p.y - view.y) * scale], scale);
     this.texture.refresh();
+  }
+
+  /** O feixe clareia de verdade o que toca, e a borda se desfaz em três passadas. */
+  private drawBeam(torch: Torch, at: (p: { x: number; y: number }) => [number, number], scale: number): void {
+    const ctx = this.texture.context;
+    const [x, y] = at(torch.origin);
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, REACH * scale);
+    const [r, g, b] = TINT.lantern;
+    glow.addColorStop(0, `rgba(${r},${g},${b},1)`);
+    glow.addColorStop(0.5, `rgba(${r},${g},${b},0.8)`);
+    glow.addColorStop(0.85, `rgba(${r},${g},${b},0.32)`);
+    glow.addColorStop(1, `rgba(${r},${g},${b},0)`);
+    ctx.fillStyle = glow;
+    for (const [shape, alpha] of [[torch.outline, 0.42], [torch.core, 0.5]] as const) {
+      ctx.globalAlpha = alpha * torch.power;
+      ctx.beginPath();
+      shape.forEach((p, i) => (i ? ctx.lineTo(...at(p)) : ctx.moveTo(...at(p))));
+      ctx.fill();
+    }
+    // Quem segura a lanterna também recebe um pouco dela
+    ctx.globalAlpha = 0.55 * torch.power;
+    const near = 30 * scale;
+    ctx.drawImage(this.glows.lantern, x - near, y - near, near * 2, near * 2);
+    ctx.globalAlpha = 1;
   }
 }
 

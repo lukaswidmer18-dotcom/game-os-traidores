@@ -8,6 +8,7 @@ import { Difficulty } from '../src/systems/rules';
 import { MAX_DAYS, PlayerRole, RunState } from '../src/systems/RunState';
 import { Chat, drawChat, overhear } from '../src/systems/Household';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
+import { canSend, errandDue, errandReport, errandTargets, foundOut, sendAlly } from '../src/systems/Errands';
 import { readChalk, rememberShape, sameShape, setTrap, usedLastNight } from '../src/systems/Traps';
 import type { Clue } from '../src/data/clues';
 import { drawHappening, happeningDue, settleHappening } from '../src/systems/Happenings';
@@ -29,6 +30,7 @@ export function deduce(run: RunState, id: string): number {
   if (book.hidden.some((h) => h.npcId === id)) score += 1.3;
   if (book.hushed.some((h) => h.npcId === id)) score += 1.3;
   if (book.stumbles.some((s) => s.npcId === id)) score += 1.2;
+  if (book.betrayals.some((b) => b.npcId === id)) score += 2;
   for (const claim of book.claims.filter((c) => c.npcId === id && !c.revised)) {
     const seen = book.places.find((p) => p.night === claim.night && p.room === claim.room);
     if (seen?.count === 0) score += 2.2;
@@ -39,7 +41,7 @@ export function deduce(run: RunState, id: string): number {
   for (const s of book.shapes) if (s.shape !== 'veiled') score += sameShape(run, s.shape).includes(id) ? 0.8 : -0.6;
   const traits = run.traits[id];
   for (const clue of run.clueSystem.getCollected()) {
-    if (clue.planted) continue; // a descrição denuncia
+    if (clue.planted || clue.doubtedBy) continue; // a descrição denuncia
     if (clue.names) score += clue.names.includes(id) ? 1.4 : -0.3;
     for (const f of clue.not ?? []) if (traits[f.kind] === f.value) score -= 0.9;
     for (const f of clue.traits) score += traits[f.kind] === f.value ? 0.7 : -0.5;
@@ -61,6 +63,28 @@ export function receive(run: RunState, made: number, clue = false): Visit | null
     replyToVisit(run, visit, visit.flawed ? 'point' : 'accept');
   } else replyToVisit(run, visit, visit.kind === 'motive' ? 'thank' : 'blame');
   return visit;
+}
+
+/** Escolhe em quem confia, ouve o recado de ontem e dá a tarefa de hoje. */
+export function partner(run: RunState): void {
+  for (let e = errandDue(run, 99); e; e = errandDue(run, 99)) {
+    const visit = errandReport(run, e);
+    hearVisit(run, visit);
+    if (!visit.again) continue;
+    replyToVisit(run, visit, 'press');
+    replyToVisit(run, visit, visit.flawed ? 'point' : 'accept');
+  }
+  for (const id of [...run.allies]) if (foundOut(run, id)) ask(run, run.npc(id)!, 'alliance');
+  const doubt = [...run.aliveNPCs].sort((a, b) => deduce(run, b.id) - deduce(run, a.id));
+  if (![...run.allies].some((id) => canSend(run, id))) {
+    const friend = [...doubt].reverse().find((n) => run.trustSystem.getTrust(n.id) >= 60 && !run.notebook.betrayals.some((b) => b.npcId === n.id));
+    if (friend) ask(run, friend, 'alliance');
+  }
+  const ally = [...doubt].reverse().find((n) => canSend(run, n.id));
+  if (!ally) return;
+  const [clue] = errandTargets(run, ally.id, 'study');
+  if (clue && run.day % 2 === 0) sendAlly(run, ally.id, 'study', clue, 7);
+  else sendAlly(run, ally.id, 'follow', doubt.find((n) => n !== ally)!.id, 7);
 }
 
 /** Escuta uma conversa às escondidas, sem ser notado. */
@@ -144,7 +168,7 @@ function investigate(run: RunState, bot: Bot, rng: Rng, visits: boolean, listens
 /** Quando o robô prefere calar a acusar e votar. */
 export type Hush = 'never' | 'noProof' | 'always';
 
-export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed }), visits = true, listens = true, hush: Hush = 'never', traps = false): { won: boolean; day: number; run: RunState } {
+export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', run = new RunState(role, { seed }), visits = true, listens = true, hush: Hush = 'never', traps = false, allies = false): { won: boolean; day: number; run: RunState } {
   const rng = new Rng(seed ^ 0x5bd1e995);
   const end = (won: boolean) => ({ won, day: run.day, run });
 
@@ -165,6 +189,7 @@ export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', 
         : [...faithful].sort((a, b) => run.suspicionOf(b.id) - run.suspicionOf(a.id))[0].id;
     } else {
       investigate(run, bot, rng, visits, listens);
+      if (allies) partner(run);
       for (const speech of runDebate(run)) replica(run, speech);
       const score = (id: string) => (bot === 'detective' ? deduce(run, id) : run.suspicionOf(id));
       vote = bot === 'random' ? rng.pick(run.aliveNPCs).id

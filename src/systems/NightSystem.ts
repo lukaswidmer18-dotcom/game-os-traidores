@@ -1,6 +1,7 @@
 import { g, joinNames, nameOf, NPCData } from '../data/npcs';
 import { TRAIT_KINDS, TRAIT_LABEL, TraitKind } from '../data/traits';
 import { findConflicts, NightRecord } from './CaseFile';
+import { scapegoatOf, silencedOf } from './Plans';
 import { remember } from './Memory';
 import { RunState } from './RunState';
 
@@ -25,9 +26,13 @@ function chooseVictim(run: RunState): NPCData {
     if (traitorIds.has(c.a)) dangerous.add(c.b);
     if (traitorIds.has(c.b)) dangerous.add(c.a);
   }
+  // Quem foi ameaçado costuma ser o próximo
+  const silenced = silencedOf(run);
+  const goat = scapegoatOf(run);
   return run.rng.weighted(
-    run.getAliveFaithfulNPCs(),
-    (n) => 1 + (dangerous.has(n.id) ? 1.2 : 0) + (run.allies.has(n.id) ? 1.2 : 0) + (run.tie.npcId === n.id ? 0.6 : 0) + (100 - run.suspicionOf(n.id)) / 80,
+    // Ninguém mata quem quer ver condenado
+    run.getAliveFaithfulNPCs().filter((n, _, all) => n.id !== goat || all.length === 1),
+    (n) => (n.id === silenced ? 9 : 0) + 1 + (dangerous.has(n.id) ? 1.2 : 0) + (run.allies.has(n.id) ? 1.2 : 0) + (run.tie.npcId === n.id ? 0.6 : 0) + (100 - run.suspicionOf(n.id)) / 80,
   );
 }
 

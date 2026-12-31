@@ -10,6 +10,7 @@ import { inRoom } from '../data/rooms';
 import type { Mood } from '../assets/portraits';
 import { TraitFact } from '../data/traits';
 import { Claim, reviseStory, secretById } from './CaseFile';
+import { isSilenced, scapegoatOf, silencedAnswer } from './Plans';
 import { HOUSE } from './Notebook';
 import { RunState } from './RunState';
 
@@ -77,6 +78,7 @@ export function conflictNote(run: RunState, npc: NPCData, before: number): strin
 function askSighting(run: RunState, npc: NPCData): Answer {
   if (run.isTaken(npc.id)) return hollowAnswer(npc);
   if (isClosed(run, npc)) return closedAnswer(npc);
+  if (isSilenced(run, npc.id)) return { mood: 'nervous', ...silencedAnswer(run, npc.id), free: true };
   const sighting = run.lastNight.sightings[npc.id];
   run.trustSystem.changeTrust(npc.id, 1);
   if (!sighting) return { text: `"${fresh(`${npc.id}:nada`, [bare(NOTHING_SEEN[npc.id]), ...VOICES[npc.id].nothing])}"` };
@@ -120,6 +122,9 @@ export function suspectOf(run: RunState, npc: NPCData): string {
     ? run.notebook.conflictsOf(npc.id).map((c) => (c.a === npc.id ? c.b : c.a)).filter((id) => id !== npc.id && run.isAlive(id))
     : [];
   if (conflicts.length > 0) return conflicts[0];
+  // Os dois empurram o mesmo nome, dia após dia
+  const goat = npc.role === 'traitor' ? scapegoatOf(run) : null;
+  if (goat && run.isAlive(goat) && run.rng.chance(0.75)) return goat;
   const pool = run.aliveNPCs
     .filter((n) => n.id !== npc.id && !(npc.role === 'traitor' && n.role === 'traitor'))
     .map((n) => n.id);

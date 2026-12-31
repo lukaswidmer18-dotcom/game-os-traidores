@@ -22,6 +22,10 @@ export interface Clue {
   /** Objeto perdido. O dono é `ownerId`; o jogador dá um palpite. */
   lost?: boolean;
   guess?: string | null;
+  /** Um Traidor limpou esta pista antes de você. */
+  washed?: boolean;
+  /** Deixada por quem limpou: `ownerId` é quem limpou, não quem matou. */
+  wash?: boolean;
   /** Qual aviso de pista plantada foi usado. */
   tell?: string;
   /** Pacto da Cripta: exatamente um destes nomes é Traidor. */
@@ -214,4 +218,23 @@ export function generateHiddenClues(rng: Rng, npcs: NPCData[], traits: Record<st
 export function clueOrigin(clue: Clue): string {
   if (clue.night < 0) return inRoom(clue.room);
   return `${clue.night === 0 ? 'véspera' : `noite ${clue.night}`}, ${inRoom(clue.room)}`;
+}
+
+/** Com um bode expiatório escolhido, a pista falsa descreve essa pessoa, e às vezes sobra um objeto dela. */
+export function frame(clues: Clue[], record: NightRecord, traits: Record<string, Traits>, goat: string, rng: Rng): void {
+  const culprit = traits[record.culpritId];
+  const kinds = rng.shuffle(TRAIT_KINDS.filter((k) => traits[goat][k] !== culprit[k]));
+  const plant = clues.find((c) => c.planted);
+  if (plant && kinds.length > 0) {
+    plant.traits = [{ kind: kinds[0], value: traits[goat][kinds[0]] }];
+    plant.description = `${rng.pick(phrasings(plant))} ${plant.tell}`;
+  }
+  const used = new Set([record.crimeRoom, ...clues.map((c) => c.room), record.claims[goat]?.room]);
+  const empty = NIGHT_ROOMS.filter((r) => !used.has(r) && !Object.values(record.truth).includes(r));
+  if (record.night === 0 || empty.length === 0 || clues.some((c) => c.lost && c.ownerId === goat)) return;
+  const tell = PLANTED_TELLS[4];
+  clues.push({
+    id: `clue_frame_${record.night}`, room: rng.pick(empty), night: record.night, traits: [], planted: true, plain: true, lost: true, guess: null, ownerId: goat,
+    tell, dayAvailable: record.night + 1, collected: false, description: `${rng.pick(BELONGINGS[goat])} ${tell}`,
+  });
 }

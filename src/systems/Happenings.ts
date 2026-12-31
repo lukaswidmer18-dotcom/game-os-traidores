@@ -7,6 +7,7 @@ import { isHostile, partnerIn } from '../data/relations';
 import { inRoom } from '../data/rooms';
 import { ask, claimText, sightingText } from './InterrogationSystem';
 import { fill, fresh } from './Lines';
+import { isSilenced } from './Plans';
 import { remember } from './Memory';
 import { RunState } from './RunState';
 import { readPlace, searchLuggage } from './Search';
@@ -114,7 +115,7 @@ function tell(run: RunState, id: string): { text: string; note: string } {
   const book = run.notebook;
   book.meet(id);
   const seen = sightings[id];
-  if (seen && !book.sightings.some((s) => s.npcId === id && s.night === night)) {
+  if (seen && !isSilenced(run, id) && !book.sightings.some((s) => s.npcId === id && s.night === night)) {
     book.addSighting(seen);
     return { text: sightingText(seen.trait), note: `Relato de ${nameOf(id)} no Livro.` };
   }
@@ -266,4 +267,3 @@ export function settleHappening(run: RunState, happening: Happening, choice: str
     }
   }
 }
-

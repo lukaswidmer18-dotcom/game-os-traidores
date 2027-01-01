@@ -34,6 +34,8 @@ export class Notebook {
   overheard: Array<{ day: number; ids: [string, string]; text: string }> = [];
   /** Dias em que a cena do crime já foi examinada de perto. */
   examined: number[] = [];
+  /** O que já se olhou em cada cena, no formato "dia:momento". */
+  looked: string[] = [];
   /** Malas abertas, no formato "dia:npc". */
   searched: string[] = [];
   /** O que se achou escondido na mala de alguém. */

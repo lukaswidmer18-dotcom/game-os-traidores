@@ -37,6 +37,13 @@ export const OBSERVATIONS: Record<TraitKind, { title: string; teaches: string; s
   },
 };
 
+/** Ao ar livre não há parede, cortina nem tapete. */
+export const OPEN_SIGNS: Partial<Record<TraitKind, Record<string, string[]>>> = {
+  hair: { escuro: ['Um fio de cabelo escuro, preso no prego de um mourão. Está na altura da cabeça.'], castanho: ['Um fio de cabelo castanho, preso no prego de um mourão. Está na altura da cabeça.'], grisalho: ['Um fio de cabelo grisalho, preso no prego de um mourão. Está na altura da cabeça.'] },
+  shoes: { botas: ['Uma pegada inteira na lama, de solado grosso e sulcos fundos. É de bota.'], sapatos: ['Uma pegada inteira na lama, estreita e sem sulcos. É de sapato.'] },
+  hand: { destra: ['Alguém se apoiou no mourão com a mão suja. A palma marcada é a da mão direita.'], canhota: ['Alguém se apoiou no mourão com a mão suja. A palma marcada é a da mão esquerda.'] },
+};
+
 /** O que cada um traz na mala quando não há nada a esconder. */
 export const KEEPSAKES: Record<string, string> = {
   helena: 'Manuscritos com a mesma frase riscada em todas as páginas.', bento: 'Um baralho com cinco ases e um bilhete: "Desta vez, não."',

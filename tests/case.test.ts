@@ -27,8 +27,10 @@ import { confessionOf } from '../src/systems/confession';
 import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, WINGS } from '../src/data/world';
 import { NavGrid } from '../src/world/nav';
 import { TRAIT_KINDS, TRAIT_VALUES } from '../src/data/traits';
-import { OBSERVATIONS } from '../src/data/evidence';
-import { bedOf, alreadyKnown, canExamine, examineScene, sceneFinds, searchLuggage, whoFits } from '../src/systems/Search';
+import { OBSERVATIONS, OPEN_SIGNS } from '../src/data/evidence';
+import { bedOf, alreadyKnown, canExamine, examineScene, happened, isRebuilt, lookAt, sceneFinds, sceneMoments, sceneSummary, searchLuggage, whoFits } from '../src/systems/Search';
+import { NIGHT_ROOMS } from '../src/data/rooms';
+import { hasView } from '../src/assets/sceneArt';
 import { feels, makeAmends, memoryGreeting, memoryLine, owesTalk, remember, rememberCouncil } from '../src/systems/Memory';
 import { evidenceAgainst, interrupt, interruptions, lastWord, presentProof, PROOFS, replica, runDebate, takeSides } from '../src/systems/CouncilSystem';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
@@ -350,6 +352,34 @@ describe('investigação de perto', () => {
       expect(run.notebook.sightings.at(-1)).toMatchObject({ npcId: 'player', trait: { kind: find.kind, value: find.value } });
       expect(canExamine(RunState.fromJSON(JSON.stringify(run)))).toBe(false);
     }
+  });
+
+  it('olhar a cena é de graça, e os três momentos contam a noite uma vez só', () => {
+    for (const run of cases()) {
+      const spent = run.stats.actions;
+      const moments = sceneMoments(run);
+      expect(moments).toHaveLength(3);
+      for (const { title, text } of moments) expect(title + text).not.toMatch(/[{}]|undefined/);
+      expect(sceneSummary(run)).not.toMatch(/[{}]|undefined/);
+      expect(lookAt(run, 0)).toBe(false);
+      expect(lookAt(run, 0)).toBe(false);
+      expect(lookAt(run, 2)).toBe(false);
+      expect(isRebuilt(run)).toBe(false);
+      expect(lookAt(run, 1)).toBe(true);
+      expect(lookAt(run, 1)).toBe(false);
+      const again = RunState.fromJSON(JSON.stringify(run));
+      expect(isRebuilt(again)).toBe(true);
+      expect(again.notebook.notes.filter((n) => n.title === 'A noite, inteira')).toHaveLength(1);
+      expect(run.stats.actions).toBe(spent);
+      expect(canExamine(run)).toBe(true);
+    }
+    const run = new RunState('investigator', { seed: 5 });
+    expect(happened(run)).toBe(run.crime);
+  });
+
+  it('toda cena possível tem um cômodo pintado, e ao ar livre nada cita parede', () => {
+    for (const room of [...NIGHT_ROOMS, ...Object.values(CRIMES).map((c) => c.room)]) expect(hasView(room)).toBe(true);
+    for (const signs of Object.values(OPEN_SIGNS)) for (const line of Object.values(signs).flat()) expect(line).not.toMatch(/parede|cortina|tapete|rodapé|assoalho/);
   });
 
   it('só quem mentiu esconde algo na mala, e nem sempre é culpa', () => {

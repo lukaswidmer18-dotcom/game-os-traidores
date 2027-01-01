@@ -1,8 +1,11 @@
 import { Rng } from '../core/rng';
-import { DIARY, HIDDEN, KEEPSAKES, OBSERVATIONS } from '../data/evidence';
+import { DIARY, HIDDEN, KEEPSAKES, OBSERVATIONS, OPEN_SIGNS } from '../data/evidence';
 import { joinNames, nameOf } from '../data/npcs';
 import { inRoom } from '../data/rooms';
+import { OPEN_AIR } from '../data/traces';
 import { TRAIT_KINDS, TraitKind } from '../data/traits';
+import { Happened, Moment, MOMENTS, REBUILT, SUMMARY } from '../data/scenes';
+import { tracksTo } from './Lamp';
 import { partnerIn } from '../data/relations';
 import { RESEWN } from '../data/plans';
 import { scapegoatOf } from './Plans';
@@ -24,7 +27,9 @@ export interface Find {
 export function sceneFinds(run: RunState): Find[] {
   const rng = new Rng(run.seed ^ (run.day * 0x2f6e2b1) ^ 0x77);
   const culprit = run.traits[run.lastNight.culpritId];
-  return rng.shuffle(TRAIT_KINDS).slice(0, 3).map((kind) => ({ kind, value: culprit[kind], text: rng.pick(OBSERVATIONS[kind].signs[culprit[kind]]) }));
+  const open = OPEN_AIR.has(run.lastNight.crimeRoom) && run.lastNight.crimeRoom !== 'stable';
+  const signs = (kind: TraitKind) => ((open && OPEN_SIGNS[kind]) || OBSERVATIONS[kind].signs)[culprit[kind]];
+  return rng.shuffle(TRAIT_KINDS).slice(0, 3).map((kind) => ({ kind, value: culprit[kind], text: rng.pick(signs(kind)) }));
 }
 
 export function canExamine(run: RunState): boolean {
@@ -51,6 +56,40 @@ export function alreadyKnown(run: RunState, kind: TraitKind): boolean {
 /** Quem está na casa, conforme o que o jogador já observou: combina, não combina, ou falta conversar. */
 export function whoFits(run: RunState, { kind, value }: Find): Array<{ id: string; fits: boolean | null }> {
   return run.aliveNPCs.map((n) => ({ id: n.id, fits: run.notebook.hasMet(n.id) ? run.traits[n.id][kind] === value : null }));
+}
+
+/** O que aconteceu na cena de ontem, e em que três momentos. */
+export function happened(run: RunState): Happened {
+  const { victimId, night } = run.lastNight;
+  return victimId ? 'murder' : night === 0 ? run.crime : 'failed';
+}
+
+const named = (run: RunState, text: string) => text.replaceAll('{v}', nameOf(run.lastNight.victimId ?? ''));
+
+export function sceneMoments(run: RunState): Moment[] {
+  return MOMENTS[happened(run)].map((m) => ({ ...m, title: named(run, m.title), text: named(run, m.text) }));
+}
+
+export function hasLooked(run: RunState, i: number): boolean {
+  return run.notebook.looked.includes(`${run.day}:${i}`);
+}
+
+export function isRebuilt(run: RunState): boolean {
+  return [0, 1, 2].every((i) => hasLooked(run, i));
+}
+
+/** Como a noite foi, em duas frases, e se ainda há marcas a seguir. */
+export function sceneSummary(run: RunState): string {
+  return `${named(run, SUMMARY[happened(run)])} ${tracksTo(run) ? REBUILT.trail : REBUILT.none}`;
+}
+
+/** Olhar não gasta ação. Vistos os três momentos, a noite inteira vai para o Livro. */
+export function lookAt(run: RunState, i: number): boolean {
+  if (hasLooked(run, i)) return false;
+  run.notebook.looked.push(`${run.day}:${i}`);
+  if (!isRebuilt(run)) return false;
+  run.notebook.notes.push({ day: run.day, title: REBUILT.title, text: `${inRoom(run.lastNight.crimeRoom).replace(/^n/, 'N')}. ${sceneSummary(run)}` });
+  return true;
 }
 
 // --- Malas ---

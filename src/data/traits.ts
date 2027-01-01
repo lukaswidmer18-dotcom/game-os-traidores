@@ -1,4 +1,5 @@
 import { Rng } from '../core/rng';
+import { TRAIN_HAIR } from './train/cast';
 
 /**
  * Traços observáveis. As pistas físicas nunca dizem um nome: descrevem um
@@ -43,6 +44,7 @@ export const HAIR_BY_NPC: Record<string, string> = {
   vicente: 'castanho',
   zilda: 'escuro',
   player: 'castanho',
+  ...TRAIN_HAIR,
 };
 
 /** Distribui os traços em proporções equilibradas, para nenhum isolar uma pessoa sozinho. */

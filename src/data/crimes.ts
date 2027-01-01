@@ -4,7 +4,7 @@ import { Rng } from '../core/rng';
  * O crime que abre o caso. Todos têm o mesmo alvo por trás: o cofre de
  * Velhart e o que ele guarda. Muda a cena, a primeira pista e o que ela vale.
  */
-export type CrimeId = 'theft' | 'poison' | 'arson' | 'blackmail' | 'kidnap';
+export type CrimeId = 'theft' | 'poison' | 'arson' | 'blackmail' | 'kidnap' | 'mail';
 
 export interface Crime {
   title: string;
@@ -78,11 +78,22 @@ export const CRIMES: Record<CrimeId, Crime> = {
     deed: 'levou o caseiro',
     confession: 'Fui eu quem levou o caseiro. Era o único que sabia o segredo do cofre, além do dono.',
   },
+  mail: {
+    title: 'O Envelope de Velhart', room: 'mail',
+    film: 'Três lacres, um envelope. Alguém não quis esperar a chegada.',
+    morning: 'De manhã, o guarda do Vagão-Correio não acordava, e o cofre estava aberto.',
+    investigator:
+      'Um envelope de Velhart sumiu do cofre do Vagão-Correio. Dois dos oito passageiros são Traidores. Pergunte onde cada um estava. No trem, quem ficou no meio do caminho conta quantos viu passar: o número tem de bater com os álibis.',
+    traitor:
+      'Você abriu o cofre do Vagão-Correio e levou o envelope de Velhart. No Conselho vão perguntar onde você estava, e aqui as pessoas contam quem passa. Descubra que vagão ficou vazio e destrua os rastros que deixou.',
+    deed: 'roubou o envelope',
+    confession: 'Fui eu quem abriu o cofre do correio. Eu precisava saber se o meu nome estava lá dentro.',
+  },
 };
 
 export const CRIME_ORDER: CrimeId[] = ['theft', 'poison', 'arson', 'blackmail', 'kidnap'];
 
-/** O número do caso decide o crime: quem recebe um desafio joga o mesmo. */
+/** Na mansão, o número do caso decide o crime: quem recebe um desafio joga o mesmo. */
 export function crimeOf(seed: number): CrimeId {
   return new Rng(seed ^ 0x2545f491).pick(CRIME_ORDER);
 }

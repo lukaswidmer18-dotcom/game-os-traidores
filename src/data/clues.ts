@@ -1,7 +1,8 @@
 import { Rng } from '../core/rng';
 import { nameOf, NPCData } from './npcs';
 import { inRoom, NIGHT_ROOMS } from './rooms';
-import { BELONGINGS, CLOAKS, COMPANY, EXCLUSIONS, NOBODY, OPEN_AIR, PACTS, PLANTED_TELLS, TRAILS } from './traces';
+import { BELONGINGS, CLOAKS, COMPANY, EXCLUSIONS, NOBODY, OPEN_AIR, PACTS, TRAIN_PACTS, PLANTED_TELLS, TRAILS } from './traces';
+import { onTrain, venueNow } from './venue';
 import { TRAIT_KINDS, TRAIT_VALUES, TraitFact, TraitKind, Traits } from './traits';
 import { fresh } from '../systems/Lines';
 import type { Rules } from '../systems/rules';
@@ -82,7 +83,7 @@ export function generateNightClues(rng: Rng, record: NightRecord, traits: Record
   const { night, crimeRoom, culpritId } = record;
   const culprit = traits[culpritId];
   const kinds = rng.shuffle(TRAIT_KINDS);
-  const trailRooms = rng.shuffle([...NIGHT_ROOMS, 'foyer'].filter((r) => r !== crimeRoom));
+  const trailRooms = rng.shuffle([...NIGHT_ROOMS, ...(onTrain() ? [] : ['foyer'])].filter((r) => r !== crimeRoom));
   const make = (id: string, room: string, fact: TraitFact, planted: boolean): Clue => ({
     id: `clue_${id}_${night}`,
     room,
@@ -210,16 +211,16 @@ export function generateHiddenClues(rng: Rng, npcs: NPCData[], traits: Record<st
   const names = rng.shuffle([second, ...decoys]);
   return [
     {
-      id: 'clue_ritual', room: 'basement', night: -1, planted: false, ownerId: first,
+      id: 'clue_ritual', room: venueNow().vault, night: -1, planted: false, ownerId: first,
       traits: [ka, kb].map((kind) => ({ kind, value: traits[first][kind] })),
       dayAvailable: 2, collected: false,
       description: `${rng.pick(CLOAKS)} ${cloak}`,
     },
     {
-      id: 'clue_crypt', room: 'crypt', night: -1, planted: false, ownerId: second, traits: [], names,
+      id: 'clue_crypt', room: venueNow().crypt, night: -1, planted: false, ownerId: second, traits: [], names,
       dayAvailable: 3, collected: false,
       description:
-        rng.pick(PACTS)(names.map(nameOf).join(', ')),
+        rng.pick(onTrain() ? TRAIN_PACTS : PACTS)(names.map(nameOf).join(', ')),
     },
   ];
 }

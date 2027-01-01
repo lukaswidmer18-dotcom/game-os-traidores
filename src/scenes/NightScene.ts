@@ -1,3 +1,4 @@
+import { onTrain } from '../data/venue';
 import Phaser from 'phaser';
 import { ensurePortraits } from '../assets/portraits';
 import { nameOf, NPCData } from '../data/npcs';
@@ -73,14 +74,20 @@ export class NightScene extends Phaser.Scene {
     this.add.circle(707, 56, 6, 0xb9c2d6, 0.6).setDepth(-4);
     this.add.circle(724, 71, 4, 0xb9c2d6, 0.5).setDepth(-4);
 
-    // Silhueta da mansão: uma janela acesa por hóspede vivo
+    // Silhueta do lugar: uma janela acesa por hóspede vivo
     const m = this.add.graphics().setDepth(-3);
     m.fillStyle(0x0a0714, 1);
-    m.fillRect(130, 392, 540, 170).fillRect(180, 350, 110, 60).fillRect(510, 350, 110, 60).fillRect(350, 330, 100, 70);
-    m.fillTriangle(170, 352, 300, 352, 235, 300).fillTriangle(500, 352, 630, 352, 565, 300).fillTriangle(340, 332, 460, 332, 400, 268);
+    if (onTrain()) {
+      for (const x of [-214, 16, 246, 476, 706]) {
+        m.fillRect(x, 404, 218, 84).fillRect(x + 8, 394, 202, 10);
+        for (const dx of [34, 66, 152, 184]) m.fillCircle(x + dx, 496, 13);
+      }
+      m.fillRect(WIDE.x, 508, WIDE.w, 4);
+    } else m.fillRect(130, 392, 540, 170).fillRect(180, 350, 110, 60).fillRect(510, 350, 110, 60).fillRect(350, 330, 100, 70);
+    if (!onTrain()) m.fillTriangle(170, 352, 300, 352, 235, 300).fillTriangle(500, 352, 630, 352, 565, 300).fillTriangle(340, 332, 460, 332, 400, 268);
     const alive = this.run.aliveNPCs.length;
     for (let i = 0; i < 8; i++) {
-      const x = 168 + i * 60 + (i > 3 ? 24 : 0);
+      const x = 168 + i * 60 + (i > 3 ? 24 : onTrain() ? -14 : 0);
       const lit = i < alive;
       const pane = this.add.rectangle(x, 440, 16, 24, lit ? 0xffb560 : 0x17112a, lit ? 0.95 : 1).setDepth(-2);
       if (lit) this.tweens.add({ targets: pane, alpha: 0.65, duration: 700 + i * 130, yoyo: true, repeat: -1 });

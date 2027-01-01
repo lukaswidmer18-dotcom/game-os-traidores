@@ -1,4 +1,5 @@
 import type { TraitKind } from './traits';
+import { TRAIN_KEEPSAKES } from './train/cast';
 
 /**
  * O que há para examinar de perto na cena do crime. O texto diz o que é, sem
@@ -52,6 +53,7 @@ export const KEEPSAKES: Record<string, string> = {
   rosa: 'Sal grosso, arruda e a foto de uma cozinha cheia de gente.', tulio: 'O uniforme de reserva e uma carta de demissão sem data.',
   amalia: 'Partituras anotadas até o compasso doze. Depois, nada.', inacio: 'Um colarinho clerical e um livro de xadrez.',
   vicente: 'Negativos de rostos de costas.', zilda: 'Uma ficha médica com o próprio nome, preenchida à mão.',
+  ...TRAIN_KEEPSAKES,
 };
 
 /** Coisas que quem mentiu sobre a noite esconde no fundo da mala. Culpa e vergonha têm a mesma aparência. */

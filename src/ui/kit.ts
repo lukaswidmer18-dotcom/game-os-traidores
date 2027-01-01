@@ -1,3 +1,4 @@
+import { local } from '../data/local';
 import Phaser from 'phaser';
 import { FONT, UI, VIEW } from '../design/constants';
 import { onMargin } from '../design/screen';
@@ -121,7 +122,7 @@ export class Typewriter {
 
   play(content: string, voice?: number, onDone?: () => void): void {
     this.timer?.remove();
-    this.full = this.target.getWrappedText(content).join('\n');
+    this.full = this.target.getWrappedText(local(content)).join('\n');
     let shown = 0;
     this.target.setText('');
     this.timer = this.scene.time.addEvent({

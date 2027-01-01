@@ -31,12 +31,14 @@ const SPOTS: Record<Happened, [At, At, At]> = {
   arson: [[-112, 60], [92, 130], [0, 136]],
   blackmail: [[-92, 134], [0, 52], [88, 130]],
   kidnap: [[-98, 126], [0, 136], [92, 46]],
+  mail: [[-70, 106], [20, 62], [112, 46]],
 };
 const TRACES: Record<TraitKind, At> = { hand: [-62, 72], hair: [60, 72], shoes: [-46, 121], scent: [46, 121] };
 const MOVED: Partial<Record<Happened, Partial<Record<TraitKind, At>>>> = {
   theft: { hand: [84, 66], hair: [70, 88], shoes: [-76, 132], scent: [-22, 138] },
   poison: { shoes: [-70, 134], scent: [-34, 142] },
   kidnap: { hair: [52, 76] },
+  mail: { hand: [-22, 72], hair: [72, 76], shoes: [-30, 136], scent: [60, 130] },
 };
 
 interface Data {
@@ -146,7 +148,8 @@ export class CrimeViewScene extends Phaser.Scene {
     const what = happened(run);
     this.world = this.add.container(CX, CY, [this.add.image(0, 0, roomView(this, run.lastNight.crimeRoom)).setScale(PX)]);
     if (what === 'murder') this.world.add(this.add.ellipse(6, (152 - 94) * PX, 330, 46, 0x3a0d12, 0.55));
-    if (what === 'poison') this.world.add(this.add.image(50 * PX, (118 - 94) * PX, tableView(this)).setOrigin(0.5, 4 / 60).setScale(PX));
+    const table = { poison: 50, mail: -76 }[what as string];
+    if (table) this.world.add(this.add.image(table * PX, (118 - 94) * PX, tableView(this)).setOrigin(0.5, 4 / 60).setScale(PX));
     // As coisas pequenas entram depois, por cima das grandes: o clique cai nelas
     this.moments.forEach((moment, i) => {
       const [u, v] = SPOTS[what][i];

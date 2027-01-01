@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GUEST_POOL } from '../data/npcs';
+import { TRAIN_PORTRAITS } from '../data/train/cast';
 
 /**
  * Retratos 48x60 pintados por código: volumes com luz de vela vinda da
@@ -50,6 +51,7 @@ export const PORTRAIT_CONFIGS: Record<string, PortraitConfig> = {
   inacio: { skin: 0xd8a888, hair: 0xa8a4b0, cloth: 0x4a4660, hairStyle: 'bald', iris: 0x5a6a7a, lips: 0x9a6458, face: [11.5, 14.5, 0.22], eye: 1, brow: 2, outfit: 'cassock', wrinkles: true },
   vicente: { skin: 0xb8805a, hair: 0x6a3c22, cloth: 0x4a94a4, hairStyle: 'curls', iris: 0x6a4a2a, lips: 0x9a5648, face: [10, 14, 0.36], eye: 3, brow: 2, outfit: 'scarf' },
   zilda: { skin: 0x8a5638, hair: 0x231a22, cloth: 0xd8d0c4, hairStyle: 'afro', iris: 0x3a2418, lips: 0x8a3c3c, face: [10.5, 14, 0.34], eye: 2, brow: 1, outfit: 'coat', glasses: true, lashes: true, earrings: 0xd8b24c },
+  ...TRAIN_PORTRAITS,
 };
 
 export function portraitKey(npcId: string, mood: Mood = 'neutral', pose: Pose = 'open'): string {

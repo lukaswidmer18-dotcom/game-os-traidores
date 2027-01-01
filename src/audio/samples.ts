@@ -300,6 +300,17 @@ function clockLoop(rng: Rng): Wave {
   return finish(out, 0.8);
 }
 
+/** Roda sobre emenda de trilho: dois pares de baques por volta, com o ronco do vagão embaixo. */
+function railLoop(rng: Rng): Wave {
+  const s = 5.6;
+  const out = shape(filter(noise(s, rng), 'low', 190, 0.7), (t) => 0.5 + 0.1 * Math.sin(t * 2.24));
+  mixIn(out, shape(filter(noise(s, rng), 'band', 900, 0.8), () => 0.05));
+  for (let turn = 0; turn < 4; turn++) for (const [at, power] of [[0, 1], [0.17, 0.8], [0.62, 0.55], [0.79, 0.45]]) {
+    mixIn(out, modal(0.16, [[82, 0.9, 0.03], [164, 0.4, 0.02], [610, 0.14, 0.008], [1480, 0.06, 0.004]]), turn * 1.4 + at + 0.02 + rng.next() * 0.01, power);
+  }
+  return finish(loopable(out), 0.75);
+}
+
 const NOTE_STEP = 3;
 type Recipe = (rng: Rng) => Wave;
 
@@ -315,7 +326,7 @@ const RECIPES: Record<string, Recipe> = {
   hover: () => finish(modal(0.04, [[1480, 0.5, 0.004]]), 0.35),
   toll: () => bell(50, 7),
   strike12: () => bell(57, 4.2),
-  rain: rainLoop, wind: windLoop, fire: fireLoop, water: waterLoop, clock: clockLoop,
+  rain: rainLoop, wind: windLoop, fire: fireLoop, water: waterLoop, clock: clockLoop, rails: railLoop,
 };
 
 const PITCHED: Record<string, (note: number, rng: Rng) => Wave> = {

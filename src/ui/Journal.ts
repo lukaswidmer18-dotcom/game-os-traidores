@@ -10,6 +10,7 @@ import { UI, VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { memoryLine } from '../systems/Memory';
 import { RunState } from '../systems/RunState';
+import { passageTitle, tally, tallyText } from '../systems/Line';
 import { ownerCheck, placeCheck } from '../systems/Search';
 import { sameShape } from '../systems/Traps';
 import { button, heading, label, panel } from './kit';
@@ -224,6 +225,9 @@ export class Journal {
         title: `${s.studied ? `Estudo de ${nameOf(s.npcId)}` : s.deduced ? 'Sua conclusão' : s.scene ? 'Na cena do crime' : s.npcId === 'player' ? 'Você viu' : `Relato de ${nameOf(s.npcId)}`}, ${s.night === 0 ? 'véspera' : `noite ${s.night}`}`,
         text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.studied ? '. Lido na pista que você emprestou.' : s.deduced ? '. Foi o que você leu na cena do crime.' : s.scene ? '. Estava lá, e não mente.' : s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
         color: UI.text as string,
+      })),
+      ...run.notebook.passages.map((p) => ({
+        title: `${passageTitle(p)}, ${p.night === 0 ? 'véspera' : `noite ${p.night}`}`, text: `${nameOf(p.by)} contou. ${tallyText(run, p)}`, color: (['over', 'short'].includes(tally(run, p).state) ? UI.danger : UI.text) as string,
       })),
       ...run.notebook.relays.map((r) => ({
         title: `${r.struck ? 'Recado derrubado de' : 'Recado de'} ${nameOf(r.by)}, ${r.night === 0 ? 'véspera' : `noite ${r.night}`}`, color: (r.struck ? UI.dim : UI.text) as string,

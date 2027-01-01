@@ -14,7 +14,7 @@ const BASE = 112;
 const SIDE = 168;
 
 type Look = 'wood' | 'stone' | 'tile' | 'paper' | 'glass' | 'open';
-type Piece = 'shelf' | 'desk' | 'stove' | 'cupboard' | 'barrels' | 'plants' | 'altar' | 'bed' | 'frame' | 'telescope' | 'billiard' | 'curtain' | 'boat' | 'tub' | 'cabinet' | 'tomb' | 'statue' | 'stall' | 'hearth' | 'clock' | 'tree' | 'water' | 'window' | 'door';
+type Piece = 'shelf' | 'desk' | 'stove' | 'cupboard' | 'barrels' | 'plants' | 'altar' | 'bed' | 'frame' | 'telescope' | 'billiard' | 'curtain' | 'boat' | 'tub' | 'cabinet' | 'tomb' | 'statue' | 'stall' | 'hearth' | 'clock' | 'tree' | 'water' | 'window' | 'door' | 'pigeon' | 'crates' | 'bench' | 'coal';
 interface Place { look: Look; wall: [string, string, string]; floor: [string, string, string]; pieces: Array<[Piece, number]> }
 
 const WOOD_FLOOR: Place['floor'] = ['#4a2c20', '#5a3828', '#2e1a16'];
@@ -45,6 +45,20 @@ const PLACES: Record<string, Place> = {
   laundry: { look: 'tile', wall: ['#3e4650', '#56606a', '#262b34'], floor: TILE_FLOOR, pieces: [['tub', -112], ['window', 0], ['cupboard', 116]] },
   infirmary: { look: 'tile', wall: ['#48504e', '#62706a', '#2b3232'], floor: TILE_FLOOR, pieces: [['cabinet', -116], ['window', 0], ['bed', 116]] },
   servants: { look: 'wood', wall: ['#34281f', '#44362a', '#1e1611'], floor: WOOD_FLOOR, pieces: [['bed', -112], ['window', 92], ['cupboard', 148]] },
+  mirador: { look: 'wood', wall: ['#22304a', '#2e4060', '#141c2e'], floor: WOOD_FLOOR, pieces: [['window', -104], ['window', -34], ['window', 36], ['window', 106]] },
+  saloon: { look: 'wood', wall: ['#4a241a', '#5e3022', '#2a130e'], floor: WOOD_FLOOR, pieces: [['cupboard', -112], ['window', 0], ['cupboard', 112]] },
+  reading: { look: 'wood', wall: ['#1f3a30', '#2a4c3e', '#11221b'], floor: WOOD_FLOOR, pieces: [['shelf', -118], ['window', 0], ['shelf', 118]] },
+  sleeperA: { look: 'paper', wall: ['#40203a', '#50294a', '#251221'], floor: WOOD_FLOOR, pieces: [['bed', -110], ['window', 0], ['bed', 110]] },
+  sleeperB: { look: 'paper', wall: ['#242a50', '#2f3764', '#14182f'], floor: WOOD_FLOOR, pieces: [['bed', -110], ['door', 0], ['bed', 110]] },
+  linen: { look: 'tile', wall: ['#3e4650', '#56606a', '#262b34'], floor: TILE_FLOOR, pieces: [['tub', -106], ['window', 0], ['cupboard', 110]] },
+  galley: { look: 'tile', wall: ['#4c4a46', '#68645a', '#302e2e'], floor: TILE_FLOOR, pieces: [['cupboard', -112], ['window', 0], ['stove', 110]] },
+  clinic: { look: 'tile', wall: ['#48504e', '#62706a', '#2b3232'], floor: TILE_FLOOR, pieces: [['cabinet', -112], ['window', 0], ['bed', 112]] },
+  purser: { look: 'wood', wall: ['#22324c', '#2c4060', '#131d2e'], floor: WOOD_FLOOR, pieces: [['clock', -116], ['window', -40], ['desk', 24], ['clock', 120]] },
+  mail: { look: 'wood', wall: ['#3c2c1a', '#4c3a24', '#221810'], floor: WOOD_FLOOR, pieces: [['pigeon', -76], ['pigeon', 20], ['window', 112]] },
+  parcels: { look: 'wood', wall: ['#34281e', '#443428', '#1c1510'], floor: WOOD_FLOOR, pieces: [['crates', -108], ['window', 0], ['crates', 108]] },
+  freight: { look: 'wood', wall: ['#2e2c28', '#3c3a34', '#191815'], floor: WOOD_FLOOR, pieces: [['barrels', -108], ['crates', 0], ['barrels', 110]] },
+  third: { look: 'wood', wall: ['#42382a', '#544838', '#251f17'], floor: WOOD_FLOOR, pieces: [['window', -104], ['bench', -54], ['window', 0], ['bench', 54], ['window', 104]] },
+  tender: { look: 'open', wall: ['#1a2036', '#46506a', '#121018'], floor: STONE_FLOOR, pieces: [['coal', -106], ['coal', 0], ['coal', 108]] },
 };
 
 export function hasView(room: string): boolean {
@@ -358,6 +372,39 @@ const PIECES: Record<Piece, (ctx: Ctx, x: number) => void> = {
     rect(ctx, x - 20, 44, 40, 2, '#2a1a16');
     rect(ctx, x - 27, 76, 54, 4, '#5a3a28');
   },
+  pigeon(ctx, x) {
+    rect(ctx, x - 44, 14, 88, BASE - 8, '#1e130d');
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) {
+      rect(ctx, x - 42 + c * 14, 17 + r * 19, 12, 16, '#0f0a09');
+      rect(ctx, x - 42 + c * 14, 33 + r * 19, 13, 2, '#5a3c24');
+      if (noise(c + x, r) > 0.28) rect(ctx, x - 40 + c * 14, 23 + r * 19, 8, 10, ['#e6dcc8', '#c8b898', '#a89a88'][Math.floor(noise(c, r + x) * 3)]);
+      if (noise(c + x, r + 9) > 0.86) rect(ctx, x - 37 + c * 14, 27 + r * 19, 3, 3, '#a8283a');
+    }
+  },
+  crates(ctx, x) {
+    for (const [dx, y, w] of [[-34, 76, 34], [2, 76, 36], [-20, 42, 38]]) {
+      rect(ctx, x + dx, y, w, 34, '#24160e');
+      rect(ctx, x + dx + 1, y + 1, w - 2, 32, '#6a4a2e');
+      for (let i = 9; i < 32; i += 9) rect(ctx, x + dx + 1, y + i, w - 2, 1, '#3c2818');
+      rect(ctx, x + dx + 3, y + 1, 3, 32, '#8a6440');
+      rect(ctx, x + dx + w - 6, y + 1, 3, 32, '#8a6440');
+      rect(ctx, x + dx + 11, y + 13, 12, 6, '#2e1e14');
+    }
+  },
+  bench(ctx, x) {
+    rect(ctx, x - 24, 70, 48, 30, '#3a2418');
+    rect(ctx, x - 22, 72, 44, 22, '#3f6a4a');
+    for (let i = -15; i < 20; i += 11) rect(ctx, x + i, 72, 1, 22, '#2a4a34');
+    rect(ctx, x - 24, 96, 48, 7, '#5a8a62');
+    rect(ctx, x - 24, 103, 48, 12, '#2a1a12');
+  },
+  coal(ctx, x) {
+    for (let i = -46; i < 46; i++) {
+      const h = 34 * Math.sqrt(Math.max(0, 1 - (i / 46) ** 2)) + noise(i, x) * 6;
+      rect(ctx, x + i, 114 - h, 1, h + 3, noise(i, 3) > 0.5 ? '#1c1a24' : '#26242f');
+    }
+    for (let i = 0; i < 40; i++) rect(ctx, x - 36 + noise(i, 1) * 70, 90 + noise(i, x) * 22, 3, 2, i % 3 ? '#3a3844' : '#5c5868');
+  },
   door(ctx, x) {
     rect(ctx, x - 24, 18, 48, 98, '#22130f');
     rect(ctx, x - 20, 22, 40, 94, '#5a3420');
@@ -460,6 +507,15 @@ const PROPS: Record<Prop, (ctx: Ctx) => void> = {
     rect(ctx, -6, -11, 1, 7, '#ffffff');
     rect(ctx, -1, 0, 3, 9, '#b8b0c0');
     rect(ctx, -8, 9, 16, 3, '#d8d0dc');
+  },
+  tea(ctx) {
+    rect(ctx, -15, 9, 30, 3, '#d8d0dc');
+    rect(ctx, -11, 12, 22, 1, '#8a8290');
+    for (let i = 0; i < 13; i++) rect(ctx, -10 + i * 0.35, -4 + i, 20 - i * 0.7, 1, i > 9 ? '#b8b0c0' : '#efe6dc');
+    rect(ctx, -9, -4, 18, 2, '#8a5a2c');
+    rect(ctx, -5, -4, 6, 1, '#efe6dc');
+    for (const [x, y, w, h] of [[10, -1, 4, 2], [13, 0, 2, 5], [9, 5, 5, 2]]) rect(ctx, x, y, w, h, '#d8d0dc');
+    rect(ctx, -10, 2, 20, 1, '#a8283a');
   },
   vial(ctx) {
     rect(ctx, -3, -14, 6, 5, '#8a5a3a');

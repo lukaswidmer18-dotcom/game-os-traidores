@@ -8,7 +8,9 @@ import { ensureRuntimeTextures, surfaceOf } from '../assets/runtimeTextures';
 import { LAYOUT } from '../data/layout';
 import { nameOf } from '../data/npcs';
 import { TRAIT_LABEL } from '../data/traits';
-import { ROOMS, WORLD_HEIGHT, WORLD_WIDTH } from '../data/world';
+import { onTrain, venueNow } from '../data/venue';
+import { TrainSide } from '../world/TrainSide';
+import { ROOMS, SECRET_ROOMS, WORLD_HEIGHT, WORLD_WIDTH } from '../data/world';
 import { UI, VIEW, WIDE } from '../design/constants';
 import { fadeOutTo } from '../design/effects';
 import { Lighting, roomAt } from '../design/Lighting';
@@ -39,6 +41,8 @@ const NIGHT_MS = 95_000;
 /** Quando o vulto chega à vítima, se ninguém o atrasar. */
 const STRIKE_MS = 62_000;
 const STALK = 48;
+/** Num lugar comprido, quem sai da outra ponta não chega antes do galo. */
+const FARTHEST = 1900;
 /** Quanto dura uma espera atrás do móvel, e quanto de escuro basta para ele sair. */
 const LURK_MS = 8000;
 const CALM_MS = 1800;
@@ -70,6 +74,7 @@ export class NightWalkScene extends Phaser.Scene {
   private player!: Player;
   private doors!: DoorLeaves;
   private weather!: Weather;
+  private side: TrainSide | null = null;
   private touch!: TouchControls;
   private guests: NPC[] = [];
   private ui!: Phaser.Cameras.Scene2D.Camera;
@@ -145,6 +150,7 @@ export class NightWalkScene extends Phaser.Scene {
     this.map.buildMap();
     this.doors = new DoorLeaves(this, this.run);
     this.weather = new Weather(this);
+    this.side = onTrain() ? new TrainSide(this) : null;
     this.placeGuests();
     const start = this.startPoint();
     this.player = new Player(this, start.x, start.y);
@@ -223,14 +229,14 @@ export class NightWalkScene extends Phaser.Scene {
       const ward = this.guests.find((n) => n.data.id === (this.errand as { targetId: string }).targetId);
       if (ward) return this.nav.nearestFree({ x: ward.x + 44, y: ward.y + 26 });
     }
-    return this.nav.nearestFree({ x: 368, y: 470 });
+    return this.nav.nearestFree(venueNow().watch);
   }
 
   private raiseHood(): void {
     const target = this.guests.find((n) => n.data.id === this.plan.victimId)!;
     // Sai de longe, para dar tempo de ser ouvido
-    const from = [...ROOMS].filter((r) => r.id !== 'basement' && r.id !== 'crypt').map((r) => ({ x: r.x + r.w / 2, y: r.y + r.h * 0.6 }))
-      .map((p) => this.nav.nearestFree(p)).filter((p) => near(p, this.player) > 420).sort((a, b) => near(b, target) - near(a, target))[Math.floor(Math.random() * 3)]!;
+    const from = [...ROOMS].filter((r) => !SECRET_ROOMS.has(r.id)).map((r) => ({ x: r.x + r.w / 2, y: r.y + r.h * 0.6 }))
+      .map((p) => this.nav.nearestFree(p)).filter((p) => near(p, this.player) > 420 && near(p, target) < FARTHEST).sort((a, b) => near(b, target) - near(a, target))[Math.floor(Math.random() * 3)]!;
     const cloak = this.add.graphics();
     cloak.fillStyle(0x000000, 0.4).fillEllipse(0, 15, 22, 7);
     cloak.fillStyle(0x07040d, 1).fillTriangle(-11, 15, 11, 15, 0, -13).fillEllipse(0, -8, 14, 15);
@@ -353,6 +359,7 @@ export class NightWalkScene extends Phaser.Scene {
     if (this.hood) standing.push({ x: this.hood.x, y: this.hood.y, sprite: { visible: this.hood.visible, alpha: this.hood.alpha, texture: { key: this.cloak } } });
     this.relief.update(this.lighting, this.player, standing);
     this.weather.update(this.cameras.main.worldView);
+    this.side?.update(delta);
     this.doors.update(this.player, this.hood ? [...this.guests, this.hood] : this.guests);
     this.drawCandle();
     this.arrow.setVisible(false);
@@ -500,7 +507,7 @@ export class NightWalkScene extends Phaser.Scene {
     if (this.gait.shy && !this.fled) {
       this.fled = true;
       this.mode = 'flee';
-      const away = ROOMS.filter((r) => r.id !== 'basement' && r.id !== 'crypt').map((r) => this.nav.nearestFree({ x: r.x + r.w / 2, y: r.y + r.h * 0.6 }))
+      const away = ROOMS.filter((r) => !SECRET_ROOMS.has(r.id)).map((r) => this.nav.nearestFree({ x: r.x + r.w / 2, y: r.y + r.h * 0.6 }))
         .filter((p) => near(p, this.player) > 260).sort((a, b) => near(a, hood) - near(b, hood)).slice(0, 4)
         // Não foge passando por cima do jogador
         .sort((a, b) => near(b, this.player) - near(a, this.player))[0];

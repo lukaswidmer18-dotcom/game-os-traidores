@@ -1,3 +1,5 @@
+import { TRAIN_CAST } from './train/cast';
+
 export type Role = 'faithful' | 'traitor';
 
 export interface NPCData {
@@ -81,8 +83,10 @@ const NEWCOMERS: NPCData[] = [
   },
 ];
 
-/** Todos que podem ser convidados. Cada caso avulso senta oito à mesa. */
-export const GUEST_POOL: NPCData[] = [...NPC_DATA, ...NEWCOMERS];
+/** Todos que podem ser convidados à mansão. Cada caso avulso senta oito à mesa. */
+export const HOUSE_POOL: NPCData[] = [...NPC_DATA, ...NEWCOMERS];
+/** Todo mundo, da mansão e do trem. A ordem decide motivos: gente nova entra no fim. */
+export const GUEST_POOL: NPCData[] = [...HOUSE_POOL, ...TRAIN_CAST];
 export const TABLE_SIZE = NPC_DATA.length;
 
 export function guest(id: string): NPCData | undefined {

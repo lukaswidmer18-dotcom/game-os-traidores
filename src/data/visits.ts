@@ -1,4 +1,5 @@
 import type { TraitKind } from './traits';
+import { TRAIN_HAIL } from './train/cast';
 
 /**
  * Falas de quem procura o jogador. Todas servem à verdade e à mentira: o texto
@@ -11,6 +12,7 @@ export const HAIL: Record<string, string> = {
   helena: 'Espere.', bento: 'Ei, você!', marina: 'Ai, achei você!', davi: 'Um momento.',
   cassia: 'Você. Aqui.', otto: 'Preciso falar!', rosa: 'Psiu, vem cá.', tulio: 'Com licença.',
   amalia: 'Chegue perto.', inacio: 'Tem um minuto?', vicente: 'Não se mexa.', zilda: 'Uma palavra.',
+  ...TRAIN_HAIL,
 };
 
 export const OPENERS: Record<VisitCause, string[]> = {

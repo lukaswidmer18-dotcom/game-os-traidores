@@ -1,4 +1,5 @@
 import type { TraitKind } from './traits';
+import { TRAIN_BELONGINGS } from './train/cast';
 
 /**
  * O texto das pistas. Cada família pede um raciocínio diferente:
@@ -9,7 +10,7 @@ import type { TraitKind } from './traits';
  * Nada aqui cita cômodo ou móvel que o lugar possa não ter: o que é só de
  * dentro de casa fica em `inside`, e o que é só da chuva, em `outside`.
  */
-export const OPEN_AIR = new Set(['garden', 'lake', 'cemetery', 'stable']);
+export const OPEN_AIR = new Set(['garden', 'lake', 'cemetery', 'stable', 'tender']);
 
 type Lines = Record<TraitKind, Record<string, string[]>>;
 
@@ -111,6 +112,7 @@ export const BELONGINGS: Record<string, string[]> = {
   inacio: ['Um rosário com uma conta a menos.', 'Uma estola roxa de confissão, dobrada bem pequena.', 'Um colarinho clerical, guardado no bolso por anos.', 'Um papel com um pecado escrito e nenhum nome.', 'Uma página de breviário, usada para marcar um livro de aventuras.'],
   vicente: ['Um pedaço de negativo. Contra a luz, uma nuca.', 'Uma lâmpada de flash, queimada.', 'A tampa de uma lente.', 'Um rolo de filme, com a data escrita e a hora em branco.', 'Um recorte de jornal com a legenda corrigida à mão.'],
   zilda: ['Uma ampola vazia, enrolada em algodão.', 'Uma ficha com quatro nomes e a palavra "insônia" ao lado de três.', 'Um termômetro no estojo.', 'Uma receita médica que ninguém consegue ler.', 'Uma tesoura curva, muito limpa.'],
+  ...TRAIN_BELONGINGS,
 };
 
 /** O defeito das pistas plantadas. Cada um é um modo de estar bem demais no lugar. */
@@ -124,6 +126,12 @@ export const PLANTED_TELLS = [
 export const CLOAKS = [
   'Um manto negro dobrado atrás dos caixotes, de quem jurou lealdade e mentiu. Junto dele:', 'Uma máscara de pano, ainda morna de respiração. Com ela, dois descuidos:',
   'Um baú com fundo falso. Quem o usa guardou ali a roupa da noite. Nela:', 'Atrás de um tijolo solto, um embrulho com o que se veste para não ser visto. Nele:',
+];
+
+export const TRAIN_PACTS: Array<(names: string) => string> = [
+  (names) => `Uma lista de passageiros que não é a do chefe do trem. Três nomes sublinhados: ${names}. Ao lado de um só, a lápis: "este aceitou". A umidade apagou qual.`,
+  (names) => `Três bilhetes com a mesma data e destinos em branco: ${names}. Um deles foi pago duas vezes. O canhoto não diz qual.`,
+  (names) => `Uma folha com o lacre de Velhart: ${names}. Embaixo: "um dos três sabe o que há no envelope". Ele não diz quem.`,
 ];
 
 export const PACTS: Array<(names: string) => string> = [

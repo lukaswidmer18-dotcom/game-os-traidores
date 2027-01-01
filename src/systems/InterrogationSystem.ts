@@ -7,6 +7,7 @@ import { sagaBy } from '../data/sagas';
 import { Confidence, Reply } from '../data/confidences';
 import { HOSTILE_OPINION, isHostile, TIE_TALK } from '../data/relations';
 import { inRoom } from '../data/rooms';
+import { askPassage } from './Line';
 import type { Mood } from '../assets/portraits';
 import { TraitFact } from '../data/traits';
 import { Claim, reviseStory, secretById } from './CaseFile';
@@ -64,7 +65,8 @@ function askAlibi(run: RunState, npc: NPCData): Answer {
   const text = `"${fill(line, { onde: inRoom(claim.room), com: joinNames(claim.with) })}"`;
   const relay = run.notebook.relays.find((r) => r.npcId === npc.id && r.night === claim.night && !r.struck);
   const told = relay && (relay.room === claim.room ? `É o que ${nameOf(relay.by)} contou.` : `Não foi isso que ${nameOf(relay.by)} contou a você.`);
-  return { text, note: [conflictNote(run, npc, before), told].filter(Boolean).join(' ') || undefined };
+  const passed = askPassage(run, npc.id);
+  return { text: passed ? `${text.slice(0, -1)} ${passed.text}"` : text, note: [conflictNote(run, npc, before) ?? passed?.note, told].filter(Boolean).join(' ') || undefined };
 }
 
 /** Avisa quando a nova informação colide com algo já anotado. */
@@ -74,6 +76,7 @@ export function conflictNote(run: RunState, npc: NPCData, before: number): strin
   run.stats.contradictions += conflicts.length - before;
   const other = conflicts[conflicts.length - 1];
   if (other.b === 'player') return other.chalk ? 'Contradição: o giz levou a outro cômodo.' : 'Contradição: você viu essa pessoa em outro lugar.';
+  if (other.line) return `Contradição: ninguém passou por ${nameOf(other.b)} naquela noite. Essa história não cabe no trem.`;
   if (other.a === other.b) return 'Contradição: esta versão não bate com a anterior.';
   return `Contradição: esta versão não bate com a de ${nameOf(other.a === npc.id ? other.b : other.a)}.`;
 }

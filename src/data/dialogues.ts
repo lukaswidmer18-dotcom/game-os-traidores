@@ -1,4 +1,5 @@
 import { TraitKind } from './traits';
+import { TRAIN_NOTHING, TRAIN_ALIBIS, TRAIN_GREETINGS } from './train/cast';
 
 /** Saudações por dia, iguais para qualquer papel: cor, não informação. */
 export const GREETINGS: Record<string, string[]> = {
@@ -86,6 +87,7 @@ export const GREETINGS: Record<string, string[]> = {
     'Estou contando quem come e quem finge que come.',
     'Não há mais tempo para observar. É hora de cortar.',
   ],
+  ...TRAIN_GREETINGS,
 };
 
 /** [sem companhia, com companhia]. A mesma frase serve à verdade e à mentira. */
@@ -102,6 +104,7 @@ export const ALIBI_LINES: Record<string, [string, string]> = {
   vicente: ['"{onde}, esperando uma foto que não aconteceu. Só eu e o tripé."', '"{onde}, com {com}. Pena que não bati a foto, resolvia tudo."'],
   zilda: ['"{onde}. Sozinha. Próxima pergunta."', '"{onde}. Presentes: {com}. É só isso."'],
   tulio: ['"Encontrava-me {onde}, desacompanhado. Lamento não poder ajudar mais."', '"Encontrava-me {onde}, na presença de {com}."'],
+  ...TRAIN_ALIBIS,
 };
 
 export const NOTHING_SEEN: Record<string, string> = {
@@ -117,6 +120,7 @@ export const NOTHING_SEEN: Record<string, string> = {
   vicente: '"Estava escuro demais. Para mim e para a câmera."',
   zilda: '"Nada observado. Isso também é um dado."',
   tulio: '"Lamento. Nada digno de registro."',
+  ...TRAIN_NOTHING,
 };
 
 export const SIGHTING_LINES: Record<TraitKind, Record<string, string>> = {

@@ -1,8 +1,12 @@
 import { PALETTE } from '../design/constants';
 import { NPCData } from './npcs';
 
-export const WORLD_WIDTH = 1792;
-export const WORLD_HEIGHT = 1120;
+/** Tamanho do lugar atual. Muda com `useVenue`: leia na hora de usar, nunca guarde num módulo. */
+export let WORLD_WIDTH = 1792;
+export let WORLD_HEIGHT = 1120;
+export function setWorldSize(w: number, h: number): void {
+  [WORLD_WIDTH, WORLD_HEIGHT] = [w, h];
+}
 export const WALL_THICKNESS = 10;
 // Folga generosa: corpo do jogador tem ~26px; porta estreita trava passagem
 export const DOOR_SIZE = 48;
@@ -321,7 +325,9 @@ export const WINGS: Array<{ name: string; where: string; rooms: string[] }> = [
   { name: 'Serviço', where: 'na área de serviço', rooms: ['laundry', 'infirmary', 'servants'] },
 ];
 
-export const OUTDOORS = new Set(['garden', 'lake', 'cemetery']);
+export const OUTDOORS = new Set(['garden', 'lake', 'cemetery', 'tender']);
+/** Só entram no mapa depois que alguém abre um caminho. */
+export const SECRET_ROOMS = new Set(['basement', 'crypt', 'engine', 'sealed']);
 
 /**
  * Portas com acesso condicionado. O vão existe na parede (declarado nos
@@ -463,9 +469,6 @@ const NPC_SPAWNS: Record<string, { x: number; y: number }> = {
   zilda: { x: 150, y: 960 },
 };
 
-const ROOM_CENTERS = new Map(
-  ROOMS.map((room) => [room.id, { x: room.x + room.w / 2, y: room.y + room.h / 2 }]),
-);
 
 export const CLUE_POSITIONS: Record<string, { x: number; y: number }> = {
   clue_glove: { x: 300, y: 180 }, // Biblioteca
@@ -489,7 +492,8 @@ export function getNPCSpawnPosition(npc: Pick<NPCData, 'id' | 'startRoom'>): {
     return explicit;
   }
 
-  return ROOM_CENTERS.get(npc.startRoom) ?? { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
+  const room = ROOMS.find((r) => r.id === npc.startRoom);
+  return room ? { x: room.x + room.w / 2, y: room.y + room.h / 2 } : { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
 }
 
 /** Posição inicial do jogador: entrada da mansão, no Foyer. */

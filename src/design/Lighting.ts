@@ -24,7 +24,7 @@ export interface MoonBeam {
 }
 
 /** Sem velas, só lareira e fogão ainda dão luz. */
-const HEARTHS = new Set(['hall', 'kitchen']);
+const HEARTHS = new Set(['hall', 'kitchen', 'galley', 'engine']);
 
 /** Um ponto de luz a cada 4 unidades, na maior largura possível. */
 const W = 328;

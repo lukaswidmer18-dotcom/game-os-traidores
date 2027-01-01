@@ -1,7 +1,7 @@
 import type { CrimeId } from './crimes';
 
 /** O que se pode olhar de graça na cena: cada coisa conta um momento da noite. */
-export type Prop = 'body' | 'lantern' | 'trail' | 'rag' | 'safe' | 'papers' | 'window' | 'cup' | 'vial' | 'shelf' | 'ash' | 'oil' | 'halter' | 'letter' | 'scraps' | 'stool' | 'bed' | 'gap';
+export type Prop = 'body' | 'lantern' | 'trail' | 'rag' | 'safe' | 'papers' | 'window' | 'cup' | 'vial' | 'shelf' | 'ash' | 'oil' | 'halter' | 'letter' | 'scraps' | 'stool' | 'bed' | 'gap' | 'tea';
 /** O que as sombras encenam quando se olha: chegar, agir, sair. */
 export type Act = 'arrive' | 'strike' | 'work' | 'flee' | 'escape' | 'carry' | 'wait';
 
@@ -47,6 +47,11 @@ export const MOMENTS: Record<Happened, [Moment, Moment, Moment]> = {
     { prop: 'letter', title: 'A carta', text: '"SEI O QUE VOCÊ FEZ." A faca entrou fundo na moldura. Uma pancada só.', act: 'work' },
     { prop: 'stool', title: 'Um banco tombado', text: 'O banco serviu para alcançar o retrato. Caiu na saída, e ninguém voltou para levantá-lo.', act: 'flee' },
   ],
+  mail: [
+    { prop: 'tea', title: 'O chá do guarda', text: 'Chá frio, com um pó branco no fundo. O guarda bebeu antes da meia-noite. Foi alguém de quem ele aceitaria uma xícara.', act: 'arrive' },
+    { prop: 'safe', title: 'O cofre do correio', text: 'Três lacres no chão, inteiros, cortados com lâmina quente. Quem fez isto queria ler o envelope, e não só levá-lo.', act: 'work' },
+    { prop: 'window', title: 'A janela', text: 'Fechada por dentro, e o trem não parou a noite toda. Quem esteve aqui continua a bordo.', act: 'flee' },
+  ],
   kidnap: [
     { prop: 'bed', title: 'A cama do caseiro', text: 'O lençol está no chão, e o travesseiro, ainda fundo. Ele dormia quando alguém chegou.', act: 'arrive' },
     { prop: 'lantern', title: 'A lanterna do caseiro', text: 'Caída de lado, com o vidro partido. Ele ainda tentou acendê-la.', act: 'strike' },
@@ -62,6 +67,7 @@ export const SUMMARY: Record<Happened, string> = {
   poison: 'Alguém abriu o armário sabendo o que queria, despejou o frasco na taça e saiu antes do brinde.',
   arson: 'Alguém soltou os cavalos, espalhou o óleo num canto só e saiu andando. O fogo era para tirar todos da casa.',
   blackmail: 'Alguém recortou as letras no chão da Galeria, subiu no banco, cravou a carta e saiu às pressas.',
+  mail: 'Alguém levou chá ao guarda, esperou, abriu o cofre sem pressa e cortou os lacres do envelope. O trem não parou. Essa pessoa ainda está a bordo.',
   kidnap: 'O caseiro dormia. Acordou, tentou acender a lanterna e não conseguiu. Saiu pela janela, levado.',
 };
 

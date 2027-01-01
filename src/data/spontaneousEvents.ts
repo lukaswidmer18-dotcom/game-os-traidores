@@ -1,6 +1,7 @@
 import { Rng } from '../core/rng';
 import { inRoom, NIGHT_ROOMS } from './rooms';
 import { NPCData } from './npcs';
+import { onTrain } from './venue';
 
 export interface SpontaneousEvent {
   text: string;
@@ -43,7 +44,7 @@ export function generateSpontaneousEvent(alive: NPCData[], rng: Rng): Spontaneou
     };
   }
   return {
-    text: rng.pick([
+    text: rng.pick(onTrain() ? TRAIN_OMENS : [
       'As velas do corredor tremulam, embora não haja vento.',
       'Um retrato antigo caiu da parede do Salão Principal.',
       'O relógio de pé parou exatamente à meia-noite. De novo.',
@@ -59,3 +60,10 @@ export function generateSpontaneousEvent(alive: NPCData[], rng: Rng): Spontaneou
     suspicion: [],
   };
 }
+
+const TRAIN_OMENS = [
+  'O trem entra num túnel. Quando sai, uma janela que estava aberta está fechada.', 'O apito soa duas vezes. O chefe do trem diz que não foi ele.',
+  'Uma xícara anda devagar pela mesa, ao sabor da curva, e para na sua frente.', 'Alguém passou pelo teto. Ou foi um galho. Os galhos não param para escutar.',
+  'O relógio do chefe está certo. O do restaurante, também. Eles não marcam a mesma hora.', 'Do lado de fora, por um segundo, outro trem corre ao lado. As janelas dele estão acesas e vazias.',
+  'A lâmpada do corredor pisca três vezes, no ritmo de alguém que bate à porta.', 'Passa uma estação sem nome. Há uma pessoa na plataforma, de costas.', 'Você sente um olhar nas costas. Ao virar, só a porta do vagão, balançando.',
+];

@@ -18,8 +18,8 @@ export class Weather {
   constructor(scene: Phaser.Scene) {
     this.rain = scene.add.graphics().setDepth(6);
     this.drops = Array.from({ length: 70 * this.yards.length }, (_, i) => this.spawn(i % this.yards.length, true));
-    const house = ROOMS.find((r) => r.id === 'greenhouse')!;
-    for (let i = 0; i < 12; i++) {
+    const house = ROOMS.find((r) => r.id === 'greenhouse');
+    for (let i = 0; house && i < 12; i++) {
       const fly = scene.add.circle(house.x + 24 + Math.random() * (house.w - 48), house.y + 24 + Math.random() * (house.h - 48), 1, 0xe6ff9a).setDepth(6).setAlpha(0);
       scene.tweens.add({ targets: fly, alpha: 1, duration: 700 + Math.random() * 900, delay: Math.random() * 2000, yoyo: true, repeat: -1, repeatDelay: Math.random() * 1400 });
       scene.tweens.add({ targets: fly, x: `+=${Math.random() * 50 - 25}`, y: `+=${Math.random() * 40 - 20}`, duration: 3200 + Math.random() * 2600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });

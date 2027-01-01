@@ -70,7 +70,7 @@ export function whereLeft(run: RunState): string {
 
 export function titleOf(run: RunState): string {
   const chapter = chapterOf(run);
-  return chapter ? `${sagaBy(run.story?.saga).title}: ${chapter.title}` : `Caso avulso, ${run.isPlayerTraitor() ? 'Traidor' : 'Investigador'}`;
+  return chapter ? `${sagaBy(run.story?.saga).title}: ${chapter.title}` : `${run.venue === 'train' ? 'Noturno de Velhart' : 'Caso avulso'}, ${run.isPlayerTraitor() ? 'Traidor' : 'Investigador'}`;
 }
 
 /** Quem volta dias depois não lembra em que pé estava. */

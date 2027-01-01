@@ -215,7 +215,10 @@ export function play(seed: number, bot: Bot, role: PlayerRole = 'investigator', 
         if (proofs.length > 1) takeMemory(run, vote);
       }
     }
-    const result = computeVotes(run, silent ? null : vote, table);
+    const first = computeVotes(run, silent ? null : vote, table);
+    const pick = (id: string) => (bot === 'random' ? 0 : id === 'player' ? -1 : role === 'traitor' ? (run.npc(id)?.role === 'traitor' ? -1 : run.suspicionOf(id)) : bot === 'detective' ? deduce(run, id) : run.suspicionOf(id));
+    const final = first.tied.length > 0 ? table.runoff(first.tied, silent || first.tied.includes('player') ? null : [...first.tied].sort((a, b) => pick(b) - pick(a))[0]) : first;
+    const result = { ...first, eliminatedId: final.eliminatedId };
     settleVote(run, silent ? null : vote, result.eliminatedId);
     run.notebook.councils.push({ day: run.day, eliminatedId: result.eliminatedId, ballots: result.ballots, ...(silent ? { silent } : {}) });
     if (result.eliminatedId === 'player') return end(false);

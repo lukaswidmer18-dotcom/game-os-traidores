@@ -9,6 +9,9 @@ import { halo } from '../cinematics/shots';
 import { dailySeed } from '../core/rng';
 import { SagaId, SAGAS } from '../data/sagas';
 import { ARCHIVE } from '../data/archive';
+import { EPILOGUE, epilogue } from '../data/epilogue';
+import { narration } from '../cinematics/narration';
+import { titleCard } from '../cinematics/shots';
 import { useVenue, VenueId } from '../data/venue';
 import { UI, VIEW, WIDE } from '../design/constants';
 import { fadeOutTo } from '../design/effects';
@@ -16,7 +19,7 @@ import { audio } from '../systems/AudioSystem';
 import { DIFFICULTIES, Difficulty, LEVELS } from '../systems/rules';
 import { ago, sceneOf, titleOf, whereLeft } from '../systems/Bookmark';
 import { getRun, PlayerRole, resumeRun, RunOptions, RunState, startNewRun } from '../systems/RunState';
-import { freshCase, loadArchive, hasFinished, loadCampaign, loadCareer, lastRun, loadDifficulty, nextDocument, saveDifficulty } from '../systems/SaveSystem';
+import { epilogueOpen, freshCase, loadArchive, loadPast, hasFinished, loadCampaign, loadCareer, lastRun, loadDifficulty, nextDocument, saveDifficulty } from '../systems/SaveSystem';
 import { button, heading, label, useLogicalView } from '../ui/kit';
 import { SoundPanel } from '../ui/SoundPanel';
 import { playFilm } from './CinematicScene';
@@ -212,14 +215,23 @@ export class BootScene extends Phaser.Scene {
     if (this.leaving) return;
     this.turn();
     this.put(label(this, LEFT, 206, 'Campanha', { size: 15, color: UI.dim }));
-    this.list(252, Object.values(SAGAS).map((saga) => {
+    const open = epilogueOpen();
+    this.list(252, [...Object.values(SAGAS).map((saga) => {
       const story = loadCampaign(saga.id);
       const where = !story?.exId ? saga.tagline : story.ending ? 'História concluída.' : `Capítulo ${story.chapter + 1} de ${saga.chapters.length}: ${saga.chapters[story.chapter].title}.`;
       const early = saga.id === 'journey' && !story?.exId && !hasFinished('midnights');
-      const note = story?.exId ? '' : early ? '\nMelhor depois das Meias-Noites: conta um segredo.' : saga.id === 'theater' ? '\nPode ser jogada antes ou depois das Meias-Noites.' : '';
+      const note = story?.exId ? '' : early ? '\nMelhor depois das Meias-Noites: conta um segredo.' : saga.id === 'theater' ? '\nAconteceu depois das Meias-Noites.' : '';
       return { text: saga.title.replace(' de Velhart', ''), hint: `${where}${note}`, act: () => (early ? this.warnEarly() : this.openCampaign(saga.id)) };
-    }));
-    this.back(500);
+    }), ...(open ? [{ text: 'Epílogo', hint: 'Quem escreveu a primeira carta.', act: () => this.playEpilogue() }] : [])]);
+    this.back(open ? 522 : 500);
+  }
+
+  private playEpilogue(): void {
+    const past = loadPast();
+    if (this.leaving || !epilogueOpen(past)) return;
+    this.leaving = true;
+    const film = epilogue(past).map(({ ex, pages }) => narration(pages, { ex, taken: [] }));
+    playFilm(this, [titleCard('', EPILOGUE.title, EPILOGUE.epigraph), ...film, titleCard('', 'Fim', 'Entre Fiéis e Traidores')], () => fadeOutTo(this, 'BootScene'));
   }
 
   /** O Noturno conta o que as Meias-Noites escondem. Quem quiser, embarca assim mesmo. */

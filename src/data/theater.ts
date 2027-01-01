@@ -1,5 +1,6 @@
 import type { Ending, Page, Story, Chapter } from './campaign';
 import type { Confidence, Reply } from './confidences';
+import { beforeTheWill, fromTheTrain } from './epilogue';
 import { guest, joinNames, nameOf, NPCData } from './npcs';
 
 /**
@@ -33,9 +34,11 @@ export const THEATER_CHAPTERS: Chapter[] = [
     second: 'Quem saiu de cena ontem espera na coxia. O combinado é voltar no próximo ato. O combinado.',
     greeting: 'Você é o ponto, não é? A voz sem rosto. Prazer em conhecer o rosto.',
     intro: (s) => [
+      ...beforeTheWill(s.past),
       note('A carta, desta vez, tinha assinatura: a de um tabelião. "O testamento de Velhart exige que a peça seja representada. Cinco atos, oito convidados, e alguém para soprar o texto."'),
       { scene: 'theater.empty', text: 'Você aceitou ser o ponto: a voz na caixa, embaixo do palco, que ninguém vê e todos escutam.' },
       { scene: 'theater.curtain', text: 'As regras cabiam numa página. A cada noite, envelopes dizem quem faz os Traidores. Quem morre em cena espera na coxia e volta no ato seguinte. Um ator contratado faz o anfitrião.' },
+      ...fromTheTrain(0, s.past),
       { scene: 'parlor.cold', text: `Você trazia no bolso metade de uma fotografia. No jantar, ${s.ex.name} inclinou a cabeça para ouvir. Você conhecia aquele gesto de algum lugar.` },
     ],
     won: (s) => [
@@ -63,6 +66,7 @@ export const THEATER_CHAPTERS: Chapter[] = [
     greeting: 'Hoje eu entro pela esquerda. Se eu travar, você me sopra.',
     intro: (s) => [
       note('O segundo ato era um incêndio. Uma fábrica, uma noite de inverno, os portões fechados "por segurança". O cenário foi montado no Estábulo.'),
+      ...fromTheTrain(1, s.past),
       { scene: 'dark.match', text: `Quando riscaram o fogo de cena, ${s.ex.name} deu um passo para trás. Não estava no texto.` },
       { scene: 'clock.tick', text: 'Você conhecia aquela história. O seu pai trabalhava lá. Tinha saído, e voltou para abrir o portão por dentro.' },
     ],
@@ -142,9 +146,10 @@ export const THEATER_CHAPTERS: Chapter[] = [
       'Falta a última página, e dois Traidores vão fazer de tudo para que ninguém a encontre. São {acoes} ações por dia. Você já sabe o que Velhart tirou de cada um: o texto inteiro estava falando disso.',
     second: 'Restam poucas falas. O elenco começou a dizer "eu" em vez do nome do personagem.',
     greeting: 'É hoje, não é? Dá para sentir quando uma peça vai acabar.',
-    intro: () => [
+    intro: (s) => [
       { scene: 'theater.empty', text: 'Quinto ato, e faltava a última página. No lugar dela, uma indicação: "O fim está onde ele guardava o que não queria ler."' },
       { scene: 'safe.open', text: 'Quatro à direita, dois à esquerda, cinco à direita. Um cofre com fundo falso, que o serralheiro não quis pôr na nota.' },
+      ...fromTheTrain(4, s.past),
       { scene: 'clock.weary', text: 'Naquela noite, alguém ia abrir um cofre em cena. E alguém ia abrir o outro.' },
     ],
     won: (s) => [

@@ -188,6 +188,8 @@ Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por
 - **O Teatro de Velhart.** Cinco atos, um crime diferente em cada um, com Amália, Inácio, Vicente e Zilda no elenco. Você é o ponto, a voz embaixo do palco, e uma das oito pessoas é da sua família sem saber.
 - **O Noturno de Velhart.** Quatro paradas, no trem: a viagem que levou você à mansão pela primeira vez, antes da primeira meia-noite. O envelope roubado era seu. Ela revela o que as Meias-Noites escondem até o quarto capítulo, e por isso o menu avisa quem ainda não as terminou.
 
+A ordem dos fatos é Noturno, Meias-Noites, Teatro. O primeiro ato do Teatro começa onde as Meias-Noites deixaram você, e três atos lembram a viagem de trem de quem já a fez. Com as três terminadas, abre-se o **Epílogo**, que revela quem escreveu a primeira carta e muda conforme os seus finais. Tudo isso está em `src/data/epilogue.ts`. Quem foi casado com você não pode ser também da sua família.
+
 Cada uma guarda o próprio progresso. Uma campanha é só dados: `src/data/sagas.ts` junta elenco, lugar, capítulos, conversas e desfechos; o Teatro está em `src/data/theater.ts`, e o Noturno, em `src/data/train/saga.ts`.
 
 ### Campanha

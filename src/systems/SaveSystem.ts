@@ -1,6 +1,8 @@
 import type Phaser from 'phaser';
 import type { Bookmark } from './Bookmark';
-import type { SagaId } from '../data/sagas';
+import { closeness } from '../data/confidences';
+import type { Done, Past } from '../data/epilogue';
+import { SagaId, SAGAS } from '../data/sagas';
 import type { CampaignState } from './Campaign';
 import { Difficulty, LEVELS } from './rules';
 import { randomSeed } from '../core/rng';
@@ -172,14 +174,43 @@ const campaignKey = (saga: SagaId): string => (saga === 'midnights' ? CAMPAIGN_K
 
 export function saveCampaign(state: CampaignState): void {
   const saga = state.saga ?? 'midnights';
+  // Recomeçar apaga o progresso, não o que já se viveu
+  for (const each of [loadCampaign(saga), state]) if (each?.ending) write(`${campaignKey(saga)}.fim`, JSON.stringify(doneOf(each)));
   campaigns.set(saga, state);
   write(campaignKey(saga), JSON.stringify(state));
-  if (state.ending) write(`${campaignKey(saga)}.fim`, 'sim');
+}
+
+function doneOf(state: CampaignState): Done {
+  return { ending: state.ending!, bond: closeness(state.replies ?? []), ex: state.exId };
+}
+
+/** Como terminaram as campanhas já vistas até o fim, pela última vez. */
+export function loadPast(): Past {
+  const past: Past = {};
+  for (const saga of Object.keys(SAGAS) as SagaId[]) {
+    const state = loadCampaign(saga);
+    const raw = read(`${campaignKey(saga)}.fim`);
+    if (state?.ending) past[saga] = doneOf(state);
+    else if (raw) {
+      try {
+        past[saga] = JSON.parse(raw);
+      } catch {
+        // A 0.33 só guardava que houve um fim
+        past[saga] = { ending: 'truth', bond: 'apart', ex: null };
+      }
+    }
+  }
+  return past;
+}
+
+/** O epílogo espera pelas três. */
+export function epilogueOpen(past: Past = loadPast()): past is Required<Past> {
+  return (Object.keys(SAGAS) as SagaId[]).every((saga) => past[saga]);
 }
 
 /** Já se viu um desfecho desta campanha, mesmo que ela tenha recomeçado. */
 export function hasFinished(saga: SagaId): boolean {
-  return read(`${campaignKey(saga)}.fim`) !== null || !!loadCampaign(saga)?.ending;
+  return !!loadPast()[saga];
 }
 
 /** Sem armazenamento, a campanha ainda vale enquanto a página estiver aberta. */

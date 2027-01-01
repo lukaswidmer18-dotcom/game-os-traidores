@@ -4,7 +4,7 @@ import { VIEW } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
 import { label } from '../ui/kit';
 import { BLEED, from, Ctx, disc, dither, gable, glow, hill, layer, PIXEL, rect } from './paint';
-import { mailCrime } from './train';
+import { brakeCrime, mailCrime, stokerCrime } from './train';
 import { after, halo, lightning, rain, safe, Shot } from './shots';
 
 const W = VIEW.w;
@@ -266,5 +266,5 @@ const kidnap: Build = (scene) => {
 /** O filme que abre o caso, conforme o crime. */
 export function crimeFilm(crime: CrimeId): Shot {
   if (crime === 'theft') return safe;
-  return { caption: CRIMES[crime].film, duration: 5800, build: { poison, arson, blackmail, kidnap, mail: mailCrime }[crime] };
+  return { caption: CRIMES[crime].film, duration: 5800, build: { poison, arson, blackmail, kidnap, mail: mailCrime, stoker: stokerCrime, brake: brakeCrime }[crime] };
 }

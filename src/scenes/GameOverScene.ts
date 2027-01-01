@@ -56,7 +56,7 @@ export class GameOverScene extends Phaser.Scene {
     clearSavedRun(slotOf(run));
     // A campanha tem o próprio placar
     const career = run.chapter === null ? recordResult(run.playerRole, this.won) : loadCareer(run.playerRole);
-    if (run.chapter === 0 && run.story?.saga !== 'theater') saveNotes(false);
+    if (run.chapter === 0 && (run.story?.saga ?? 'midnights') === 'midnights') saveNotes(false);
     if (run.chapter !== null) saveCampaign(finishChapter(loadCampaign(run.story?.saga) ?? newCampaign(), run, this.won));
     audio.startAmbient(this.won ? 'dawn' : 'ruin');
     audio.stinger(this.won ? 'victory' : 'defeat');

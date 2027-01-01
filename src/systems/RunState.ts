@@ -11,7 +11,7 @@ import { hideMarks } from './Lamp';
 import type { Trap } from './Traps';
 import type { Memory } from './Memory';
 import type { Reply } from '../data/confidences';
-import { CrimeId, crimeOf, CRIMES } from '../data/crimes';
+import { CrimeId, crimeOf, CRIMES, trainCrimeOf } from '../data/crimes';
 import { NIGHT_ROOMS } from '../data/rooms';
 import { TRAIN_CAST } from '../data/train/cast';
 import { useVenue, VenueId, venueNow } from '../data/venue';
@@ -121,7 +121,7 @@ export class RunState {
     this.rng = new Rng(this.seed);
 
     this.story = options.story;
-    this.crime = options.crime ?? (this.venue === 'train' ? 'mail' : this.story ? 'theft' : crimeOf(this.seed));
+    this.crime = options.crime ?? (this.venue === 'train' ? trainCrimeOf(this.seed) : this.story ? 'theft' : crimeOf(this.seed));
     this.visited = new Set([...venueNow().known, CRIMES[this.crime].room]);
     this.document = options.document === undefined ? null : {
       page: options.document, room: new Rng(this.seed ^ 0x6c62272e).pick(NIGHT_ROOMS.filter((r) => !this.visited.has(r))),

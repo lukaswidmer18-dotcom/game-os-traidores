@@ -61,7 +61,7 @@ São 25 cômodos em quatro alas: casa principal, ala leste, terrenos e área de 
 
 ### O Noturno de Velhart
 
-Em **Caso avulso**, dá para escolher o lugar. O trem tem dezessete vagões em linha, oito passageiros próprios e um crime próprio: o envelope de Velhart sumiu do Vagão-Correio.
+Em **Caso avulso**, dá para escolher o lugar. O trem tem dezessete vagões em linha, oito passageiros próprios e três crimes próprios: o envelope que sumiu do Vagão-Correio, o foguista trancado para fora e o freio serrado.
 
 - **A linha.** Depois do jantar, todos saem do restaurante, e só há um caminho. Quem parou no meio do trem conta, junto do álibi, quantas pessoas passaram dali para a frente ou para a cauda. Um Fiel que diz a verdade sobre onde estava conta certo; quem mente repete a conta que os álibis dariam. Se o número não bate, alguém mentiu sobre o lado para onde foi. Se ninguém passou, todo mundo que diz ter ido mais longe mente, e dá para confrontar. O mapa (**Q**) mostra a linha: rostos onde cada um diz ter ficado, e setas com a contagem.
 - **As paradas.** Uma por dia. Uma prova que você ainda não achou pode sair pela porta da frente ou pela da cauda, e só dá para vigiar uma. O telégrafo responde sobre o passado de alguém, mas a prova vai embora.
@@ -182,12 +182,13 @@ Regras em `src/systems/Search.ts`, textos em `src/data/evidence.ts`, desenhos em
 
 Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por dia, peso das provas no Conselho, risco à noite e firmeza de quem mente. No Difícil, o Livro não pinta as contradições. O Caso do Dia é sempre Normal.
 
-### Duas campanhas
+### Três campanhas
 
 - **As Meias-Noites.** Seis noites, os oito primeiros hóspedes, e alguém com quem você já foi casado.
 - **O Teatro de Velhart.** Cinco atos, um crime diferente em cada um, com Amália, Inácio, Vicente e Zilda no elenco. Você é o ponto, a voz embaixo do palco, e uma das oito pessoas é da sua família sem saber.
+- **O Noturno de Velhart.** Quatro paradas, no trem: a viagem que levou você à mansão pela primeira vez, antes da primeira meia-noite. O envelope roubado era seu. Ela revela o que as Meias-Noites escondem até o quarto capítulo, e por isso o menu avisa quem ainda não as terminou.
 
-Cada uma guarda o próprio progresso, e a ordem é livre. Uma campanha é só dados: `src/data/sagas.ts` junta elenco, capítulos, conversas e desfechos; o Teatro está em `src/data/theater.ts`.
+Cada uma guarda o próprio progresso. Uma campanha é só dados: `src/data/sagas.ts` junta elenco, lugar, capítulos, conversas e desfechos; o Teatro está em `src/data/theater.ts`, e o Noturno, em `src/data/train/saga.ts`.
 
 ### Campanha
 

@@ -16,7 +16,7 @@ import { audio } from '../systems/AudioSystem';
 import { DIFFICULTIES, Difficulty, LEVELS } from '../systems/rules';
 import { ago, sceneOf, titleOf, whereLeft } from '../systems/Bookmark';
 import { getRun, PlayerRole, resumeRun, RunOptions, RunState, startNewRun } from '../systems/RunState';
-import { freshCase, loadArchive, loadCampaign, loadCareer, lastRun, loadDifficulty, nextDocument, saveDifficulty } from '../systems/SaveSystem';
+import { freshCase, loadArchive, hasFinished, loadCampaign, loadCareer, lastRun, loadDifficulty, nextDocument, saveDifficulty } from '../systems/SaveSystem';
 import { button, heading, label, useLogicalView } from '../ui/kit';
 import { SoundPanel } from '../ui/SoundPanel';
 import { playFilm } from './CinematicScene';
@@ -200,7 +200,7 @@ export class BootScene extends Phaser.Scene {
     useVenue('mansion');
     this.list(saved && loadArchive() > 0 ? 222 : 238, [
       ...(saved ? [{ text: 'Continuar', hint: `${titleOf(saved.run)}\n${whereLeft(saved.run)}. Salvo ${saved.savedAt ? ago(Date.now() - saved.savedAt) : 'antes'}.`, act: () => this.resume(saved.run) }] : []),
-      { text: 'Campanha', hint: 'Duas histórias da mesma casa.', act: () => this.showCampaigns() },
+      { text: 'Campanha', hint: 'Três histórias de uma casa só.', act: () => this.showCampaigns() },
       { text: 'Caso avulso', hint: 'Na mansão ou no trem. Um mistério novo a cada partida.', act: () => this.showPlaces() },
       ...(loadArchive() > 0 ? [{ text: 'Arquivo', hint: `${loadArchive()} de ${ARCHIVE.length} documentos sobre os Velhart.`, act: () => this.showArchive(loadArchive() - 1) }] : []),
       { text: 'Opções', hint: 'Som e controles.', act: () => this.showOptions() },
@@ -215,9 +215,22 @@ export class BootScene extends Phaser.Scene {
     this.list(252, Object.values(SAGAS).map((saga) => {
       const story = loadCampaign(saga.id);
       const where = !story?.exId ? saga.tagline : story.ending ? 'História concluída.' : `Capítulo ${story.chapter + 1} de ${saga.chapters.length}: ${saga.chapters[story.chapter].title}.`;
-      return { text: saga.title.replace(' de Velhart', ''), hint: `${where}${saga.id === 'theater' && !story?.exId ? '\nPode ser jogada antes ou depois das Meias-Noites.' : ''}`, act: () => this.openCampaign(saga.id) };
+      const early = saga.id === 'journey' && !story?.exId && !hasFinished('midnights');
+      const note = story?.exId ? '' : early ? '\nMelhor depois das Meias-Noites: conta um segredo.' : saga.id === 'theater' ? '\nPode ser jogada antes ou depois das Meias-Noites.' : '';
+      return { text: saga.title.replace(' de Velhart', ''), hint: `${where}${note}`, act: () => (early ? this.warnEarly() : this.openCampaign(saga.id)) };
     }));
     this.back(500);
+  }
+
+  /** O Noturno conta o que as Meias-Noites escondem. Quem quiser, embarca assim mesmo. */
+  private warnEarly(): void {
+    if (this.leaving) return;
+    this.turn();
+    this.put(label(this, LEFT, 206, 'O Noturno revela o que as Meias-Noites escondem até o quarto capítulo.', { size: 17, color: UI.text, wrap: 300 }));
+    this.list(312, [
+      { text: 'Esperar', hint: 'Terminar as Meias-Noites primeiro.', act: () => this.showCampaigns() },
+      { text: 'Embarcar', hint: 'Jogar agora, sabendo disso.', act: () => this.openCampaign('journey') },
+    ]);
   }
 
   /** Menu em texto: a marca dourada segue o foco, e uma linha explica só o item em foco. */

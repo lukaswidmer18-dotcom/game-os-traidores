@@ -15,7 +15,7 @@ const SWAPS: Array<[RegExp, string]> = [
   [/no pacto da Cripta/g, 'no papel do Vagão Lacrado'], [/o patamar/g, 'o corredor'],
   [/desta casa\b/g, 'deste trem'], [/nesta casa\b/g, 'neste trem'], [/esta casa\b/g, 'este trem'], [/numa casa destas/g, 'num trem destes'], [/uma casa como esta/g, 'um trem como este'],
   [/a casa inteira/g, 'o trem inteiro'], [/A casa inteira/g, 'O trem inteiro'], [/da casa inteira/g, 'do trem inteiro'],
-  [/Tomado pela casa/g, 'Tomado pelo trem'], [/Tomada pela casa/g, 'Tomada pelo trem'],
+  [/Tomad[oa] pela casa/g, 'Um rosto que se apaga'],
   [/\b(d|n|pel)a (mansão|propriedade|casa)\b/g, '$1o trem'], [/\b(D|N|Pel)a (mansão|propriedade|casa)\b/g, '$1o trem'],
   [/\bà (mansão|casa)\b/g, 'ao trem'], [/\ba (mansão|casa)\b/g, 'o trem'], [/\bA (mansão|casa)\b/g, 'O trem'],
   [/\b(a|A) lareira\b/g, '$1 fornalha'], [/\bna lareira\b/g, 'na fornalha'],

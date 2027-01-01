@@ -25,6 +25,9 @@ export type SceneId =
   | 'envelopes.drop' | 'envelopes.single' | 'envelopes.hollow' | 'envelopes.spare' | 'envelopes.give' | 'envelopes.lie'
   | 'study.order' | 'study.death' | 'study.empty' | 'study.minute' | 'study.sit'
   | 'theater.curtain' | 'theater.empty' | 'theater.spot' | 'theater.bow'
+  | 'cabin.window' | 'cabin.tie' | 'cabin.gone' | 'cabin.faded' | 'cabin.row' | 'cabin.tunnel' | 'cabin.dark'
+  | 'seal.whole' | 'seal.cut' | 'seal.open' | 'seal.burn'
+  | 'stop.leave' | 'stop.arrive' | 'stop.pass' | 'stop.eight' | 'stop.last' | 'stop.walk'
   | 'dawn.culprit' | 'dawn.leave' | 'dawn.gate' | 'dawn.wait';
 
 /** Uma página: o texto e a direção de cena (cenário e ato, em `cinematics/stages`). */

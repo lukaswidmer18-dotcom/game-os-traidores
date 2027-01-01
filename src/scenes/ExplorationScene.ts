@@ -866,6 +866,14 @@ export class ExplorationScene extends Phaser.Scene {
         mark.lineStyle(3, 0x1a1014, 0.55).lineBetween(-30, -4, 34, 6).lineBetween(-28, 4, 36, 14);
         mark.fillStyle(0x8a6428, 1).fillRect(-6, -8, 14, 3).fillRect(-6, 3, 14, 3).fillStyle(0x3a2a20, 1).fillRect(-4, -5, 10, 8);
         break;
+      case 'stoker':
+        for (let i = 0; i < 16; i++) mark.fillStyle(i % 3 ? 0x17151c : 0x3c3a46, 0.95).fillRect(-30 + ((i * 23) % 60), -8 + ((i * 11) % 20), 4 + (i % 3), 3);
+        mark.fillStyle(0x9a6a3e, 1).fillRect(-16, 0, 30, 2).fillStyle(0x8a929e, 1).fillRect(14, -3, 10, 8);
+        break;
+      case 'brake':
+        mark.fillStyle(0x54654c, 0.9).fillEllipse(-16, 2, 34, 15).fillStyle(0x8a929e, 1).fillRect(4, -1, 24, 2).fillStyle(0x7a4028, 1).fillRect(28, -3, 7, 6);
+        for (let i = 0; i < 12; i++) mark.fillStyle(0xffe8a8, 0.9).fillRect(2 + ((i * 17) % 30), 4 + ((i * 7) % 9), 1, 1);
+        break;
       default:
         break;
     }

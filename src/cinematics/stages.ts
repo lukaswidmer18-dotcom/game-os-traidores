@@ -7,6 +7,7 @@ import { LivePortrait } from '../ui/LivePortrait';
 import { ART, BACK_H, SCRIPT_ENDS } from './backdrops';
 import { PIXEL, PW } from './paint';
 import { calm, Stage } from './stagecraft';
+import { cabin, seal, stop } from './trainStages';
 
 /** Quem a cena precisa conhecer. */
 export interface Cast {
@@ -17,13 +18,13 @@ export interface Cast {
 }
 
 /** Uma cena montada: recebe o ato de cada página e o encena. */
-type Play = (act: string, who: string[], mood?: Mood) => void;
-type Setup = (st: Stage, cast: Cast) => Play;
+export type Play = (act: string, who: string[], mood?: Mood) => void;
+export type Setup = (st: Stage, cast: Cast) => Play;
 
 const { X, Y } = Stage;
-const GRAY = 0x6a7088;
-const LAMP: [number, number, number, number] = [0xfff0dc, 0xb8a4d0, 0xffd8b0, 0x7a6090];
-const eightOf = (cast: Cast): NPCData[] => cast.eight ?? NPC_DATA;
+export const GRAY = 0x6a7088;
+export const LAMP: [number, number, number, number] = [0xfff0dc, 0xb8a4d0, 0xffd8b0, 0x7a6090];
+export const eightOf = (cast: Cast): NPCData[] => cast.eight ?? NPC_DATA;
 const indexOf = (cast: Cast, id: string): number => eightOf(cast).findIndex((n) => n.id === id);
 
 // --- Carta: a pena escreve sozinha ---
@@ -976,4 +977,4 @@ const theater: Setup = (st, cast) => {
   };
 };
 
-export const STAGES = { theater, letter, clock, mirror, parlor, dark, safe, table, stairs, frame: inFrame, envelopes, study, dawn } satisfies Record<string, Setup>;
+export const STAGES = { cabin, seal, stop, theater, letter, clock, mirror, parlor, dark, safe, table, stairs, frame: inFrame, envelopes, study, dawn } satisfies Record<string, Setup>;

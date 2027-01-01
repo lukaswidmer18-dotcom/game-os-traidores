@@ -1,3 +1,4 @@
+import type { CrimeId } from '../data/crimes';
 import { NPCData } from '../data/npcs';
 import { confessionOf } from '../systems/confession';
 import { RunState } from '../systems/RunState';
@@ -27,6 +28,12 @@ export function exileFilm(run: RunState, npc: NPCData): Shot[] {
     : run.venue === 'train' ? `${npc.name} jurou inocência até o trem partir.` : `${npc.name} jurou inocência até a porta se fechar.`)];
 }
 
+const ARRIVED: Partial<Record<CrimeId, string>> = {
+  mail: 'O trem chegou. No envelope, oito nomes e um endereço: Mansão Velhart.',
+  stoker: 'O trem chegou. Na estação, um telegrama: o foguista está vivo, com frio, e quer falar com alguém.',
+  brake: 'O trem gemeu, soltou faísca e parou onde devia: na estação de Velhart.',
+};
+
 /** Quando os Traidores vencem o investigador, um deles conta por quê. */
 export function endingFilm(run: RunState, playerWon: boolean): Shot[] {
   const playerTraitor = run.isPlayerTraitor();
@@ -36,8 +43,8 @@ export function endingFilm(run: RunState, playerWon: boolean): Shot[] {
   const faithfulWon = playerWon !== playerTraitor;
   if (run.venue === 'train') {
     const shot = faithfulWon
-      ? trainDawn(playerTraitor ? 'O trem chegou no horário. O seu lugar ficou vazio.' : 'O trem chegou. No envelope, oito nomes e um endereço: Mansão Velhart.')
-      : trainFall('Vagão por vagão, as luzes se apagaram. O trem passou pela estação sem parar.');
+      ? trainDawn(run.chapter !== null ? 'Clareou do lado de fora. Por um instante, a noite pareceu ter acabado.' : playerTraitor ? 'O trem chegou no horário. O seu lugar ficou vazio.' : ARRIVED[run.crime] ?? 'O trem chegou no horário.')
+      : trainFall(run.chapter !== null ? 'Vagão por vagão, as luzes se apagaram.' : 'Vagão por vagão, as luzes se apagaram. O trem passou pela estação sem parar.');
     return [...(faithfulWon ? [] : speech), shot, ...solutionFilm(run, playerWon)];
   }
   if (faithfulWon) {

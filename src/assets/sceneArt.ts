@@ -517,6 +517,52 @@ const PROPS: Record<Prop, (ctx: Ctx) => void> = {
     for (const [x, y, w, h] of [[10, -1, 4, 2], [13, 0, 2, 5], [9, 5, 5, 2]]) rect(ctx, x, y, w, h, '#d8d0dc');
     rect(ctx, -10, 2, 20, 1, '#a8283a');
   },
+  bolt(ctx) {
+    rect(ctx, -28, -42, 56, 76, '#1c140f');
+    for (let x = -24; x < 24; x += 12) rect(ctx, x, -39, 11, 73, '#4a3626');
+    rect(ctx, -24, -32, 48, 5, '#2c2a32');
+    rect(ctx, -24, 16, 48, 5, '#2c2a32');
+    rect(ctx, -18, -5, 42, 8, '#16141a');
+    rect(ctx, -14, -3, 36, 4, '#aab2bc');
+    rect(ctx, -14, -3, 36, 1, '#e8eef4');
+    rect(ctx, -4, -8, 5, 6, '#d0a048');
+  },
+  shovel(ctx) {
+    for (let i = 0; i < 54; i++) rect(ctx, 14 - i * 0.32, -40 + i, 3, 1, i % 9 ? '#9a6a3e' : '#b88650');
+    rect(ctx, 9, -43, 13, 4, '#7a4e2e');
+    for (let i = 0; i < 20; i++) rect(ctx, -12 - Math.min(i, 5) * 0.8, 8 + i, 15 + Math.min(i, 5) * 1.2 - Math.max(0, i - 14), 1, i < 3 ? '#9aa2ae' : '#5c636e');
+    for (let i = 0; i < 12; i++) rect(ctx, -12 + noise(i, 5) * 12, 9 + noise(i, 6) * 8, 4, 3, i % 3 ? '#17151c' : '#3c3a46');
+  },
+  tarp(ctx) {
+    for (let x = -38; x < 38; x++) {
+      const h = 9 + Math.sin(x / 7) * 4 + Math.sin(x / 2.6) * 1.5 - Math.abs(x) * 0.13;
+      rect(ctx, x, 12 - h, 1, h + 2, x % 9 === 0 ? '#3c4a3a' : x % 9 < 4 ? '#66785c' : '#54654c');
+      rect(ctx, x, 12 - h, 1, 1, '#8a9c78');
+    }
+    for (const x of [-30, 28]) disc(ctx, x, 10, 1, '#d0a048');
+  },
+  lever(ctx) {
+    rect(ctx, -16, 24, 32, 10, '#2c2a32');
+    rect(ctx, -14, 24, 28, 2, '#5c636e');
+    for (let i = 0; i < 62; i++) rect(ctx, -3 + (62 - i) * 0.24, -36 + i, 5, 1, '#8a929e');
+    for (let i = 0; i < 62; i++) rect(ctx, -3 + (62 - i) * 0.24, -36 + i, 1, 1, '#d4dce4');
+    rect(ctx, 10, -42, 7, 11, '#8a2434');
+    rect(ctx, 11, -41, 2, 9, '#c8505a');
+    // O corte: um risco claro que não atravessa
+    rect(ctx, 2, 2, 5, 2, '#0c0a10');
+    rect(ctx, 2, 1, 5, 1, '#fff4d0');
+    for (let i = 0; i < 14; i++) rect(ctx, -8 + noise(i, 8) * 24, 20 + noise(i, 9) * 4, 1, 1, '#ffe8a8');
+  },
+  saw(ctx) {
+    rect(ctx, -26, -6, 50, 2, '#8a929e');
+    rect(ctx, -26, -6, 2, 14, '#8a929e');
+    rect(ctx, 22, -6, 2, 14, '#8a929e');
+    rect(ctx, -26, 7, 50, 2, '#dfe6ee');
+    for (let x = -24; x < 22; x += 3) rect(ctx, x, 9, 1, 1, '#8a929e');
+    rect(ctx, 24, -3, 12, 7, '#7a4028');
+    rect(ctx, 24, -3, 12, 2, '#a86038');
+    for (let i = 0; i < 24; i++) rect(ctx, -24 + noise(i, 1) * 46, 12 + noise(i, 2) * 4, 1, 1, i % 2 ? '#ffe8a8' : '#b8c0ca');
+  },
   vial(ctx) {
     rect(ctx, -3, -14, 6, 5, '#8a5a3a');
     rect(ctx, -2, -9, 4, 4, '#4a7a68');

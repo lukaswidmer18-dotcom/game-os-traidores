@@ -1,7 +1,7 @@
 import type { CrimeId } from './crimes';
 
 /** O que se pode olhar de graça na cena: cada coisa conta um momento da noite. */
-export type Prop = 'body' | 'lantern' | 'trail' | 'rag' | 'safe' | 'papers' | 'window' | 'cup' | 'vial' | 'shelf' | 'ash' | 'oil' | 'halter' | 'letter' | 'scraps' | 'stool' | 'bed' | 'gap' | 'tea';
+export type Prop = 'body' | 'lantern' | 'trail' | 'rag' | 'safe' | 'papers' | 'window' | 'cup' | 'vial' | 'shelf' | 'ash' | 'oil' | 'halter' | 'letter' | 'scraps' | 'stool' | 'bed' | 'gap' | 'tea' | 'bolt' | 'shovel' | 'tarp' | 'lever' | 'saw';
 /** O que as sombras encenam quando se olha: chegar, agir, sair. */
 export type Act = 'arrive' | 'strike' | 'work' | 'flee' | 'escape' | 'carry' | 'wait';
 
@@ -52,6 +52,16 @@ export const MOMENTS: Record<Happened, [Moment, Moment, Moment]> = {
     { prop: 'safe', title: 'O cofre do correio', text: 'Três lacres no chão, inteiros, cortados com lâmina quente. Quem fez isto queria ler o envelope, e não só levá-lo.', act: 'work' },
     { prop: 'window', title: 'A janela', text: 'Fechada por dentro, e o trem não parou a noite toda. Quem esteve aqui continua a bordo.', act: 'flee' },
   ],
+  stoker: [
+    { prop: 'lantern', title: 'O lampião do foguista', text: 'Ficou pendurado aqui, com o pavio baixo. Ele desceu na parada para pôr água, e pretendia voltar logo.', act: 'arrive' },
+    { prop: 'bolt', title: 'O trinco da escadinha', text: 'Passado pelo lado de dentro. Quem fez isto ouviu o foguista bater, e esperou o trem andar.', act: 'work' },
+    { prop: 'shovel', title: 'A pá', text: 'Há carvão fresco nela. Alguém encheu a fornalha para o trem não perder força, e só depois foi embora.', act: 'flee' },
+  ],
+  brake: [
+    { prop: 'tarp', title: 'Uma lona puxada', text: 'A alavanca do freio fica debaixo dela. Não é segredo: há uma placa na parede dizendo isso.', act: 'arrive' },
+    { prop: 'lever', title: 'A alavanca do freio', text: 'Serrada até a metade. De longe parece inteira. Ia partir na mão de quem puxasse.', act: 'work' },
+    { prop: 'saw', title: 'Uma serra', text: 'Serra de ferro, ainda com limalha nos dentes. Foi largada no chão, sem cuidado. O trabalho já estava feito.', act: 'flee' },
+  ],
   kidnap: [
     { prop: 'bed', title: 'A cama do caseiro', text: 'O lençol está no chão, e o travesseiro, ainda fundo. Ele dormia quando alguém chegou.', act: 'arrive' },
     { prop: 'lantern', title: 'A lanterna do caseiro', text: 'Caída de lado, com o vidro partido. Ele ainda tentou acendê-la.', act: 'strike' },
@@ -68,6 +78,8 @@ export const SUMMARY: Record<Happened, string> = {
   arson: 'Alguém soltou os cavalos, espalhou o óleo num canto só e saiu andando. O fogo era para tirar todos da casa.',
   blackmail: 'Alguém recortou as letras no chão da Galeria, subiu no banco, cravou a carta e saiu às pressas.',
   mail: 'Alguém levou chá ao guarda, esperou, abriu o cofre sem pressa e cortou os lacres do envelope. O trem não parou. Essa pessoa ainda está a bordo.',
+  stoker: 'O foguista desceu para pôr água. Alguém passou o trinco por dentro, encheu a fornalha e voltou para o seu lugar. O trem corre sozinho desde então.',
+  brake: 'Alguém puxou a lona, serrou a alavanca só até a metade, para ninguém notar, e largou a serra no chão.',
   kidnap: 'O caseiro dormia. Acordou, tentou acender a lanterna e não conseguiu. Saiu pela janela, levado.',
 };
 

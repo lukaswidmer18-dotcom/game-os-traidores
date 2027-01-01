@@ -32,12 +32,16 @@ const SPOTS: Record<Happened, [At, At, At]> = {
   blackmail: [[-92, 134], [0, 52], [88, 130]],
   kidnap: [[-98, 126], [0, 136], [92, 46]],
   mail: [[-70, 106], [20, 62], [112, 46]],
+  stoker: [[-100, 132], [34, 82], [104, 124]],
+  brake: [[-100, 132], [4, 82], [88, 138]],
 };
 const TRACES: Record<TraitKind, At> = { hand: [-62, 72], hair: [60, 72], shoes: [-46, 121], scent: [46, 121] };
 const MOVED: Partial<Record<Happened, Partial<Record<TraitKind, At>>>> = {
   theft: { hand: [84, 66], hair: [70, 88], shoes: [-76, 132], scent: [-22, 138] },
   poison: { shoes: [-70, 134], scent: [-34, 142] },
   kidnap: { hair: [52, 76] },
+  stoker: { hair: [84, 62], shoes: [-46, 136], scent: [34, 136] },
+  brake: { hand: [-46, 70], hair: [64, 72], shoes: [-42, 138], scent: [34, 140] },
   mail: { hand: [-22, 72], hair: [72, 76], shoes: [-30, 136], scent: [60, 130] },
 };
 

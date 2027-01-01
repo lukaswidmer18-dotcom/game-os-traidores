@@ -162,10 +162,10 @@ Quando duas pessoas se afastam para conversar, dá para ouvir as vozes do lado d
 
 ### Investigação de perto
 
-- **A cena do crime.** Uma vez por dia, uma ação: três coisas para olhar, tempo para uma. Cada cartão diz que traço ensina. O achado é dito com todas as letras, sem charada, e a tela mostra quem da casa combina. De quem você ainda não conheceu, aparece uma interrogação.
+- **A cena do crime, em primeira pessoa.** A lanterna segue o mouse (ou setas / `A` `D`). Três coisas contam a noite: cada uma traz de volta um momento, encenado em sombras, e olhar é de graça. Vistos os três, a noite passa inteira e vai para o Livro. Os rastros em laranja pedem a lupa: gasta uma ação, serve uma vez por dia, dá um traço de quem agiu e mostra quem da casa combina.
 - **Malas.** Cada hóspede tem uma cama e uma mala, no Corredor ou na Ala dos Criados. Abrir gasta uma ação e magoa o dono se houver alguém olhando. Quem mentiu às vezes esconde algo, por culpa ou por vergonha. A mala da última vítima guarda o que ela não teve tempo de contar. Como Traidor, você planta uma prova na mala de outra pessoa.
 
-Regras em `src/systems/Search.ts`, textos em `src/data/evidence.ts`, desenhos em `src/assets/findArt.ts`.
+Regras em `src/systems/Search.ts`, textos em `src/data/evidence.ts`, desenhos em `src/assets/findArt.ts`. A cena: `src/scenes/CrimeViewScene.ts`, com cômodos pintados em `src/assets/sceneArt.ts` e momentos em `src/data/scenes.ts`.
 
 ### Dificuldade
 

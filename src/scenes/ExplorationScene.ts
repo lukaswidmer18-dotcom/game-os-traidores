@@ -30,7 +30,8 @@ import { audio } from '../systems/AudioSystem';
 import { CutscenePlayer, CutsceneStep } from '../systems/CutscenePlayer';
 import { Answer, ask, pendingConfidence, QuestionId, replyTo, verifyStory } from '../systems/InterrogationSystem';
 import { DaySoFar, drawVisit, hearVisit, replyToVisit, Visit, visitDue } from '../systems/Visits';
-import { bedOf, canExamine, canPlant, plantIn, searched, searchLuggage } from '../systems/Search';
+import { enterCrime } from './CrimeViewScene';
+import { bedOf, canPlant, plantIn, searched, searchLuggage } from '../systems/Search';
 import { drawHappening, Happening, happeningDue, settleHappening } from '../systems/Happenings';
 import { HappeningPanel } from '../ui/HappeningPanel';
 import { canSend, errandDue, errandReport, foundOut, sendAlly, unspoken } from '../systems/Errands';
@@ -211,7 +212,7 @@ export class ExplorationScene extends Phaser.Scene {
     for (const v of this.run.notebook.verifications) if (!v.done) this.spawnVerification(v.id);
     this.drawCrimeScene();
     this.placeLuggage();
-    if (canExamine(this.run)) this.markScene();
+    if (!this.run.isPlayerTraitor()) this.markScene();
     this.relief = new Relief(this, this.map, this.npcs.length + 1);
     this.torch = new Torch(this, this.map, this.doors, this.player);
     const world = [...this.children.list];
@@ -259,17 +260,7 @@ export class ExplorationScene extends Phaser.Scene {
         this.refreshDay();
       },
     }, claimUI);
-    this.examine = new ExaminePanel(this, this.run, () => {
-      const spent = this.spendAction();
-      // Fechar sem concluir também gastou: o Conselho precisa abrir do mesmo jeito
-      if (spent) this.refreshDay();
-      return spent;
-    }, (note) => {
-      this.removeSpot('cena', 0xd8683c);
-      this.today.clue = true;
-      this.toast(note);
-      this.refreshDay();
-    }, claimUI);
+    this.examine = new ExaminePanel(this, this.run, claimUI);
     this.happening = new HappeningPanel(this, (choice) => {
       if (choice.cost) this.spendAction();
       const outcome = settleHappening(this.run, this.current!, choice.id);
@@ -869,12 +860,19 @@ export class ExplorationScene extends Phaser.Scene {
     }
   }
 
-  /** A lupa sobre a cena do crime: uma vez por dia. */
+  /** A cena do crime, em primeira pessoa. Dá para voltar o dia todo; a lupa é que só serve uma vez. */
   private markScene(): void {
     const at = this.crimeSpot();
-    const place = inRoom(this.run.lastNight.crimeRoom);
     const spot = this.nav.nearestFree({ x: at.x + 30, y: at.y + 8 });
-    this.addSpot('cena', spot.x, spot.y, TEXTURE_KEYS.lens, 0xd8683c, '[E] examinar a cena de perto', () => this.examine.open(place.charAt(0).toUpperCase() + place.slice(1)));
+    this.addSpot('cena', spot.x, spot.y, TEXTURE_KEYS.lens, 0xd8683c, '[E] olhar a cena de perto', () => {
+      enterCrime(this, this.run, () => this.spendAction(), (note) => {
+        if (note) {
+          this.today.clue = true;
+          this.toast(note);
+        }
+        this.refreshDay();
+      });
+    });
   }
 
   // --- Malas ---

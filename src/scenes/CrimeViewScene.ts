@@ -123,6 +123,7 @@ export class CrimeViewScene extends Phaser.Scene {
     keys.on('keydown', (e: KeyboardEvent) => !e.repeat && this.key(e.key));
     this.cameras.main.fadeIn(420, 3, 1, 8);
     this.tweens.add({ targets: this.eye, zoom: 1, duration: 1100, ease: 'Sine.easeOut' });
+    audio.startAmbient('scene');
     audio.creak();
   }
 
@@ -467,6 +468,7 @@ export class CrimeViewScene extends Phaser.Scene {
     this.gone = true;
     const { done } = this.data_;
     const { note } = this;
+    audio.startAmbient('day');
     this.scene.stop();
     done(note);
   }

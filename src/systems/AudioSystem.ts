@@ -1,7 +1,8 @@
-import { hallImpulse, record, sampleFor, Surface } from '../audio/samples';
-import { arrange, BEATS, Mood, STINGERS, TEMPO } from '../audio/score';
+import { hallImpulse, isPitched, record, sampleFor, Surface } from '../audio/samples';
+import { Mood, Piece, PIECES, programme, REST } from '../audio/pieces';
+import { STINGERS } from '../audio/score';
 import { RATE, Wave } from '../audio/dsp';
-import { DUCK, SCORE_TRIM, spaceOf, trimOf } from '../audio/mix';
+import { DUCK, PIECE_TRIM, spaceOf, trimOf } from '../audio/mix';
 import { toGain } from '../audio/loudness';
 import { onTrain } from '../data/venue';
 import { OUTDOORS } from '../data/world';
@@ -9,7 +10,7 @@ import { OUTDOORS } from '../data/world';
 /**
  * Mesa de som do jogo. Quatro volumes para o jogador (música, vozes, efeitos e
  * ambiente), cinco canais por dentro, uma sala e um limitador comuns. As
- * gravações vêm de audio/samples.ts, a partitura de audio/score.ts e os
+ * gravações vêm de audio/samples.ts, o repertório de audio/pieces.ts e os
  * volumes de audio/mix.ts; aqui só se toca, posiciona e mistura.
  *
  * O contexto nasce no primeiro gesto do jogador (regra dos navegadores).
@@ -37,6 +38,8 @@ interface PlayOptions {
   delay?: number;
   /** Quanto vai para a reverberação. */
   wet?: number;
+  /** Segundos até soltar a nota. */
+  hold?: number;
   /** Corte de agudos, para o que vem do outro lado da parede. */
   cutoff?: number;
 }
@@ -70,6 +73,25 @@ const BEDS: Record<Mood, Partial<Record<Loop, [number, number]>>> = {
   clock: { clock: [0.9, 9000], wind: [0.25, 1200] },
   dawn: { wind: [0.2, 3000] },
   ruin: { rain: [0.4, 3500], wind: [0.55, 4000] },
+  scene: { rain: [0.26, 700], wind: [0.2, 900] },
+  memory: { rain: [0.18, 900], clock: [0.3, 3000] },
+};
+
+/** Efeitos com mais de uma gravação. O mesmo som nunca sai duas vezes seguidas. */
+const VARIANTS: Record<string, number> = { creak: 6, creakLong: 4, latch: 5, page: 5, paper: 4, tick: 4, slam: 3, whoosh: 4, snuff: 4, thunderNear: 3, thunderFar: 5, gavel: 3, keys: 3, clash: 2 };
+const SYLLABLES = 14;
+const DRUMS = new Set(['drum', 'brush', 'hat']);
+
+/** Três ou quatro notas para cada achado, em ré: graves para uma pista, com a terça maior para algo precioso. */
+const CHIMES = {
+  low: [[69, 74, 77], [65, 69, 74], [69, 72, 77], [74, 69, 77], [65, 72, 69]],
+  high: [[74, 78, 81], [69, 74, 78, 81], [74, 81, 86], [78, 74, 81]],
+};
+
+/** O que se ouve de longe enquanto se anda. Nada aqui imita passo, porta ou voz: esses querem dizer alguma coisa. */
+const AFAR = {
+  mansion: { day: ['rattle', 'drip', 'chimney'], night: ['owl', 'chimney', 'rattle', 'drip', 'owl'], open: ['owl', 'drip'] },
+  train: { day: ['coupling', 'crossing', 'whistle'], night: ['whistle', 'coupling', 'chimney', 'crossing'], open: ['whistle', 'crossing'] },
 };
 
 const SETTINGS_KEY = 'traidores.som';
@@ -96,7 +118,15 @@ class AudioSystem {
   private muted = false;
 
   private mood: Mood | null = null;
-  private part: { dry: GainNode; wet: GainNode } | null = null;
+  private part: { dry: GainNode; wet: GainNode; piece: Piece } | null = null;
+  private hint: string | undefined;
+  /** Peças que ainda não tocaram nesta rodada, por cena. */
+  private readonly bags = new Map<string, string[]>();
+  private lastPiece = '';
+  /** A peça que a lupa interrompeu. */
+  private paused: { mood: Mood; id: string; bar: number; tension: number } | null = null;
+  private readonly turns = new Map<string, number>();
+  private nextAfar = 0;
   private musicTimer = 0;
   private bar = 0;
   private nextBar = 0;
@@ -132,6 +162,20 @@ class AudioSystem {
     void this.ctx?.resume().then(() => {
       if (this.mood && !this.part) this.enter(this.mood);
     });
+  }
+
+  /** O nome da trilha, para o painel de som. */
+  nowPlaying(): string | null {
+    return this.part?.piece.title ?? null;
+  }
+
+  /** Há outra trilha para esta cena? */
+  canSkip(): boolean {
+    return this.mood !== null && programme(this.mood, { train: onTrain(), hint: this.hint }).length > 1;
+  }
+
+  skip(): void {
+    if (this.mood && this.ready) this.perform(this.mood, this.draw(this.mood));
   }
 
   private build(): void {
@@ -261,8 +305,9 @@ class AudioSystem {
 
   /** Grava aos poucos, entre quadros, o que a cena vai precisar. */
   private prepare(keys: string[], first = false): void {
-    const fresh = keys.filter((k) => !this.buffers.has(k) && !this.queue.includes(k));
-    this.queue = first ? [...fresh, ...this.queue] : [...this.queue, ...fresh];
+    const fresh = keys.filter((k) => !this.buffers.has(k) && (first || !this.queue.includes(k)));
+    // Quem tem pressa passa à frente, mesmo que já estivesse na fila
+    this.queue = first ? [...fresh, ...this.queue.filter((k) => !fresh.includes(k))] : [...this.queue, ...fresh];
     if (this.baking) return;
     const next = () => {
       const key = this.queue.shift();
@@ -279,7 +324,7 @@ class AudioSystem {
   private play(key: string, options: PlayOptions = {}, out: Send = this.bus.sfx): void {
     if (!this.ready) return;
     const ctx = this.ctx!;
-    const { gain = 1, rate = 1, pan = 0, delay = 0, wet = 0.25, cutoff } = options;
+    const { gain = 1, rate = 1, pan = 0, delay = 0, wet = 0.25, cutoff, hold } = options;
     const source = ctx.createBufferSource();
     source.buffer = this.buffer(key);
     source.playbackRate.value = rate;
@@ -301,6 +346,12 @@ class AudioSystem {
     }
     source.onended = () => panner.disconnect();
     source.start(ctx.currentTime + delay);
+    if (hold) {
+      const off = ctx.currentTime + delay + hold;
+      level.gain.setValueAtTime(level.gain.value, off);
+      level.gain.setTargetAtTime(0, off, 0.07);
+      source.stop(off + 0.5);
+    }
   }
 
   /** Efeito que não se empilha: a mesma gravação duas vezes no mesmo instante só soa mais alta. */
@@ -308,20 +359,44 @@ class AudioSystem {
     const now = performance.now();
     if (now - (this.lastPlayed.get(key) ?? -1000) < gap) return;
     this.lastPlayed.set(key, now);
-    this.play(key, options, out);
+    this.play(this.vary(key), options, out);
   }
 
-  private note(at: number, instrument: string, note: number, gain: number, pan: number, wet: number, out: Send): void {
-    const { key, rate } = instrument === 'drum' ? { key: 'drum', rate: 1 } : sampleFor(instrument, note);
-    this.play(key, { gain, rate, pan, wet, delay: Math.max(0, at - this.ctx!.currentTime) }, out);
+  /** Sorteia entre `count` sem repetir o último. */
+  private turn(name: string, count: number): number {
+    const last = this.turns.get(name) ?? -1;
+    let pick = Math.floor(Math.random() * count);
+    if (count > 1 && pick === last) pick = (pick + 1 + Math.floor(Math.random() * (count - 1))) % count;
+    this.turns.set(name, pick);
+    return pick;
+  }
+
+  /** Uma das gravações do efeito. A primeira não tem número. */
+  private vary(key: string): string {
+    const pick = VARIANTS[key] ? this.turn(key, VARIANTS[key]) : 0;
+    return pick ? `${key}:${pick}` : key;
+  }
+
+  /** Quantos semitons levam uma frase escrita em ré ao tom da trilha. */
+  private lift(tonic = this.part?.piece.tonic ?? 2): number {
+    return ((tonic - 2 + 18) % 12) - 6;
+  }
+
+  private note(at: number, instrument: string, note: number, gain: number, pan: number, wet: number, out: Send, hold?: number): void {
+    const { key, rate } = DRUMS.has(instrument) ? { key: instrument, rate: 1 } : sampleFor(instrument, note);
+    this.play(key, { gain, rate, pan, wet, hold, delay: Math.max(0, at - this.ctx!.currentTime) }, out);
   }
 
   // --- Ambiente e trilha ---
 
-  /** Troca de cena sonora, com fusão. Repetir a mesma não faz nada. */
-  startAmbient(mood: Mood): void {
-    if (this.mood === mood && (this.part || !this.ready)) return;
+  /** Troca de cena sonora, com fusão. Repetir a mesma não faz nada. `hint` diz qual campanha pede. */
+  startAmbient(mood: Mood, hint?: string): void {
+    if (this.mood === mood && this.hint === hint && (this.part || !this.ready)) return;
+    // Olhar a cena de perto interrompe a trilha do dia; sair dela a retoma
+    if (mood === 'scene' && this.mood && this.part) this.paused = { mood: this.mood, id: this.part.piece.id, bar: this.bar, tension: this.tension };
+    else if (this.mood !== 'scene') this.paused = null;
     this.mood = mood;
+    this.hint = hint;
     if (this.ready) this.enter(mood);
   }
 
@@ -343,46 +418,97 @@ class AudioSystem {
   }
 
   private enter(mood: Mood): void {
+    this.tension = 0;
+    if (!WALKING.has(mood) && mood !== 'scene') this.emitters = [];
+    this.setSpace(WALKING.has(mood) ? 0.7 : 1);
+    this.layBed(mood, null);
+    this.nextAfar = performance.now() + 9000 + Math.random() * 9000;
+    const back = this.paused?.mood === mood ? this.paused : null;
+    if (back) {
+      this.paused = null;
+      this.tension = back.tension;
+      this.perform(mood, back.id, back.bar - (back.bar % 4));
+    } else this.perform(mood, this.draw(mood));
+  }
+
+  /** A próxima peça da cena: todas passam antes de alguma voltar. */
+  private draw(mood: Mood): string {
+    const list = programme(mood, { train: onTrain(), hint: this.hint });
+    const name = list.join();
+    let bag = this.bags.get(name);
+    if (!bag) {
+      // Na abertura do jogo, a valsa vem primeiro. Nas outras cenas, qualquer uma
+      bag = mood === 'title' ? [...list] : [...list].sort(() => Math.random() - 0.5);
+    } else if (bag.length === 0) bag = [...list].sort(() => Math.random() - 0.5);
+    if (bag.length > 1 && bag[0] === this.lastPiece) bag.push(bag.shift()!);
+    this.lastPiece = bag.shift()!;
+    this.bags.set(name, bag);
+    return this.lastPiece;
+  }
+
+  private samplesOf(piece: Piece): Set<string> {
+    const keys = new Set<string>();
+    const add = (instrument: string, note: number) => keys.add(DRUMS.has(instrument) ? instrument : sampleFor(instrument, note).key);
+    for (let bar = 0; bar < piece.bars * piece.verses; bar++) for (const e of piece.play(bar, 1, () => 0.5)) add(e.instrument, e.note);
+    return keys;
+  }
+
+  /** Toca uma peça do compasso `from` ao fim, faz silêncio e chama a próxima. */
+  private perform(mood: Mood, id: string, from = 0): void {
     const ctx = this.ctx!;
+    const piece = PIECES[id];
     this.leave(0.6);
-    const part = { dry: ctx.createGain(), wet: ctx.createGain() };
+    const part = { dry: ctx.createGain(), wet: ctx.createGain(), piece };
     for (const side of ['dry', 'wet'] as const) {
-      part[side].gain.value = toGain(SCORE_TRIM[mood]);
+      part[side].gain.value = toGain(PIECE_TRIM[id] ?? 0);
       part[side].connect(this.bus.music[side]);
     }
     this.part = part;
-    this.bar = 0;
-    this.tension = 0;
-    if (!WALKING.has(mood)) this.emitters = [];
-    this.setSpace(WALKING.has(mood) ? 0.7 : 1);
-    this.layBed(mood, null);
-
-    const needed = new Set<string>();
-    for (let bar = 0; bar < 48; bar++) {
-      for (const e of arrange(mood, bar, 1, () => 0.5)) needed.add(e.instrument === 'drum' ? 'drum' : sampleFor(e.instrument, e.note).key);
+    this.bar = from;
+    const needed = this.samplesOf(piece);
+    const stings = new Set<string>();
+    for (const list of Object.values(STINGERS)) for (const sting of list) for (const [, instrument, note] of sting) {
+      stings.add(DRUMS.has(instrument) ? instrument : sampleFor(instrument, note + this.lift(piece.tonic)).key);
     }
+    this.forget(new Set([...needed, ...stings]));
     this.prepare([...needed], true);
+    this.prepare([...stings]);
 
     this.nextBar = 0;
+    const beat = 60 / piece.tempo;
+    const end = piece.bars * piece.verses;
     const run = () => {
       if (this.part !== part) return;
-      const barTime = (60 / TEMPO[mood]) * BEATS;
       const ready = [...needed].every((key) => this.buffers.has(key));
       if (ready && ctx.state === 'running') {
         if (this.nextBar < ctx.currentTime) this.nextBar = ctx.currentTime + 0.25;
         // Folga maior que 1 s: abas em segundo plano só acordam uma vez por segundo
-        while (this.nextBar < ctx.currentTime + 1.3) {
-          for (const e of arrange(mood, this.bar, this.tension, Math.random)) {
+        while (this.bar < end && this.nextBar < ctx.currentTime + 1.3) {
+          for (const e of piece.play(this.bar, this.tension, Math.random)) {
             const human = Math.random() * 0.012;
-            this.note(this.nextBar + e.beat * (60 / TEMPO[mood]) + human, e.instrument, e.note, e.gain * (0.88 + Math.random() * 0.2), e.pan, 0.4, part);
+            this.note(this.nextBar + e.beat * beat + human, e.instrument, e.note, e.gain * (0.88 + Math.random() * 0.2), e.pan, 0.4, part, e.length && e.length * beat);
           }
-          this.nextBar += barTime;
+          this.nextBar += beat * piece.beats;
           this.bar++;
+        }
+        if (this.bar >= end) {
+          const [low, high] = REST[mood];
+          const wait = this.nextBar - ctx.currentTime + low + Math.random() * (high - low);
+          this.musicTimer = window.setTimeout(() => this.part === part && this.perform(mood, this.draw(mood)), wait * 1000);
+          return;
         }
       }
       this.musicTimer = window.setTimeout(run, 300);
     };
     run();
+  }
+
+  /** Solta as notas gravadas de peças que já saíram: o repertório inteiro não cabe na memória. */
+  private forget(keep: Set<string>): void {
+    this.queue = this.queue.filter((key) => !isPitched(key) || keep.has(key));
+    const notes = [...this.buffers.keys()].filter((key) => isPitched(key));
+    if (notes.length < 90) return;
+    for (const key of notes) if (!keep.has(key)) this.buffers.delete(key);
   }
 
   /** 0 = calma, 1 = no limite. A trilha adensa no compasso seguinte. */
@@ -446,7 +572,7 @@ class AudioSystem {
   private layBed(mood: Mood, at: { x: number; y: number; roomId: string } | null): void {
     // No trem, os trilhos soam em todo lugar, e mais alto perto de uma porta aberta
     const rails: [number, number] = [at && OUTDOORS.has(at.roomId) ? 0.9 : 0.55, at && OUTDOORS.has(at.roomId) ? 5200 : 1100];
-    const bed = { ...BEDS[mood], ...(onTrain() && ['day', 'night', 'council'].includes(mood) ? { rails } : {}) };
+    const bed = { ...BEDS[mood], ...(onTrain() && ['day', 'night', 'council', 'scene'].includes(mood) ? { rails } : {}) };
     const time = at ? 0.18 : 0.9;
     for (const name of ['rain', 'wind', 'fire', 'water', 'clock', 'rails'] as Loop[]) {
       let [gain, cutoff] = bed[name] ?? [0, 2000];
@@ -480,6 +606,17 @@ class AudioSystem {
     this.lastSpace = performance.now();
     this.layBed(this.mood, { x, y, roomId });
     this.setSpace(spaceOf(roomId));
+    this.hearAfar(OUTDOORS.has(roomId));
+  }
+
+  /** De vez em quando, alguma coisa ao longe. Sem hora certa, e nunca a mesma duas vezes. */
+  private hearAfar(outside: boolean): void {
+    if (performance.now() < this.nextAfar) return;
+    this.nextAfar = performance.now() + 16_000 + Math.random() * 22_000;
+    const list = AFAR[onTrain() ? 'train' : 'mansion'][outside ? 'open' : this.mood === 'night' ? 'night' : 'day'];
+    const name = list[this.turn(`longe:${list.join()}`, list.length)];
+    const key = `${name}:${this.turn(name, 3)}`;
+    this.play(key, { rate: 0.94 + Math.random() * 0.12, pan: Math.random() * 1.4 - 0.7, wet: 0.5, cutoff: outside ? 5200 : name === 'drip' || name === 'rattle' ? 3200 : 1300 }, this.bus.ambience);
   }
 
   // --- Efeitos ---
@@ -494,7 +631,7 @@ class AudioSystem {
 
   /** Um passo qualquer, com volume e lado: serve para os hóspedes. 0.42 é o passo do jogador. */
   step(surface: Surface, gain: number, pan: number): void {
-    const variant = Math.floor(Math.random() * 4);
+    const variant = this.turn(`step:${surface}`, 7);
     this.play(`step:${surface}:${variant}`, { gain: (gain / 0.42) * (0.85 + Math.random() * 0.3), rate: 0.94 + Math.random() * 0.12, pan, wet: surface === 'carpet' || surface === 'grass' ? 0.06 : 0.22 }, this.bus.world);
   }
 
@@ -503,8 +640,9 @@ class AudioSystem {
     if (high) this.once('keys');
     else this.once('paper', { wet: 0.1 });
     if (high) this.duck('voice', 0.7);
-    const notes = high ? [74, 78, 81] : [69, 74, 77];
-    notes.forEach((note, i) => this.ready && this.note(this.ctx!.currentTime + 0.08 + i * 0.085, 'celesta', note + 12, 0.2, 0, 0.6, this.bus.sfx));
+    const list = high ? CHIMES.high : CHIMES.low;
+    const notes = list[this.turn(`achado:${high}`, list.length)];
+    notes.forEach((note, i) => this.ready && this.note(this.ctx!.currentTime + 0.08 + i * 0.085, 'celesta', note + 12 + this.lift(), 0.2, 0, 0.6, this.bus.sfx));
   }
 
   page(): void {
@@ -540,7 +678,13 @@ class AudioSystem {
     if (kind === 'discovery') this.duck('moment');
     else this.duck('shock', 2.6);
     if (kind === 'death') this.play('toll', { gain: 0.8, wet: 0.7 });
-    for (const [at, instrument, note, gain] of STINGERS[kind]) this.note(this.ctx!.currentTime + 0.02 + at, instrument, note, gain, 0, 0.55, this.bus.sfx);
+    const sting = STINGERS[kind][this.turn(`vinheta:${kind}`, STINGERS[kind].length)];
+    for (const [at, instrument, note, gain] of sting) this.note(this.ctx!.currentTime + 0.02 + at, instrument, note + this.lift(), gain, 0, 0.55, this.bus.sfx);
+  }
+
+  /** Cada pessoa tem altura e garganta próprias, e não gagueja. */
+  private syllable(freq: number): string {
+    return `voice:${freq >= 200 ? 'f' : 'm'}:${this.turn('silaba', SYLLABLES)}:${Math.round(freq) % 3}`;
   }
 
   /** Uma sílaba na altura de voz de quem fala. */
@@ -551,7 +695,7 @@ class AudioSystem {
     const female = freq >= 200;
     const rate = Math.max(0.72, Math.min(1.6, freq / (female ? 270 : 140))) * (0.94 + Math.random() * 0.13);
     this.duck('voice');
-    this.play(`voice:${female ? 'f' : 'm'}:${Math.floor(Math.random() * 10)}`, { gain: 0.9 + Math.random() * 0.2, rate, wet: 0.12 }, this.bus.voice);
+    this.play(this.syllable(freq), { gain: 0.9 + Math.random() * 0.2, rate, wet: 0.12 }, this.bus.voice);
   }
 
   /** Sílaba de uma conversa alheia: tem lado, distância e parede. Não faz a música recuar tanto quanto a fala. */
@@ -559,7 +703,7 @@ class AudioSystem {
     const female = freq >= 200;
     const rate = Math.max(0.72, Math.min(1.6, freq / (female ? 270 : 140))) * (0.94 + Math.random() * 0.13);
     if (!cutoff) this.duck('voice');
-    this.play(`voice:${female ? 'f' : 'm'}:${Math.floor(Math.random() * 10)}`, { gain, rate, pan, cutoff, wet: cutoff ? 0.4 : 0.15 }, this.bus.voice);
+    this.play(this.syllable(freq), { gain, rate, pan, cutoff, wet: cutoff ? 0.4 : 0.15 }, this.bus.voice);
   }
 
   latch(pan = 0): void {
@@ -588,11 +732,11 @@ class AudioSystem {
   contradiction(): void {
     this.duck('shock', 1.8);
     this.once('whoosh', { gain: 1.2, rate: 1.2 });
-    this.play('clash', { delay: 0.24, wet: 0.5 });
+    this.play(this.vary('clash'), { delay: 0.24, wet: 0.5 });
   }
 
   thunder(): void {
-    this.play(Math.random() < 0.4 ? 'thunderNear' : 'thunderFar', { rate: 0.88 + Math.random() * 0.22, pan: Math.random() * 1.2 - 0.6, wet: 0.2 }, this.bus.world);
+    this.play(this.vary(Math.random() < 0.4 ? 'thunderNear' : 'thunderFar'), { rate: 0.88 + Math.random() * 0.22, pan: Math.random() * 1.2 - 0.6, wet: 0.2 }, this.bus.world);
   }
 
   /** O sino que o jogador amarrou: pequeno, aflito, com lado. */

@@ -182,11 +182,15 @@ Regras em `src/systems/Search.ts`, textos em `src/data/evidence.ts`, desenhos em
 
 Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por dia, peso das provas no Conselho, risco à noite e firmeza de quem mente. No Difícil, o Livro não pinta as contradições. O Caso do Dia é sempre Normal.
 
+### A trilha
+
+São 25 peças em `src/audio/pieces.ts`: melodia e cifra em texto, com compasso, tom e andamento próprios. Cada cena tem a sua lista, a mansão e o trem têm listas diferentes, e cada campanha tem um tema. Uma peça toca inteira, a casa fica em silêncio por alguns segundos, e entra outra que ainda não tocou. O painel de som mostra o nome da trilha e deixa trocar. Efeitos têm de três a sete gravações cada, nunca a mesma em seguida, e as vinhetas entram no tom da música.
+
 ### Três campanhas
 
 - **As Meias-Noites.** Seis noites, os oito primeiros hóspedes, e alguém com quem você já foi casado.
-- **O Teatro de Velhart.** Cinco atos, um crime diferente em cada um, com Amália, Inácio, Vicente e Zilda no elenco. Você é o ponto, a voz embaixo do palco, e uma das oito pessoas é da sua família sem saber.
 - **O Noturno de Velhart.** Quatro paradas, no trem: a viagem que levou você à mansão pela primeira vez, antes da primeira meia-noite. O envelope roubado era seu. Ela revela o que as Meias-Noites escondem até o quarto capítulo, e por isso o menu avisa quem ainda não as terminou.
+- **O Teatro de Velhart.** Cinco atos, um crime diferente em cada um, com Amália, Inácio, Vicente e Zilda no elenco. Você é o ponto, a voz embaixo do palco, e uma das oito pessoas é da sua família sem saber.
 
 A ordem dos fatos é Noturno, Meias-Noites, Teatro. O primeiro ato do Teatro começa onde as Meias-Noites deixaram você, e três atos lembram a viagem de trem de quem já a fez. Com as três terminadas, abre-se o **Epílogo**, que revela quem escreveu a primeira carta e muda conforme os seus finais. Tudo isso está em `src/data/epilogue.ts`. Quem foi casado com você não pode ser também da sua família.
 

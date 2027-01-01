@@ -34,7 +34,7 @@ export class SoundPanel {
 
   private open(): void {
     const { scene } = this;
-    const [x, y, w, h] = [VIEW.w / 2 - 210, 120, 420, 306];
+    const [x, y, w, h] = [VIEW.w / 2 - 210, 104, 420, 348];
     const shade = scene.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x05020a, 0.6).setOrigin(0).setInteractive();
     shade.on('pointerdown', () => this.close());
     const frame = scene.add.rectangle(x, y, w, h, 0, 0).setOrigin(0).setInteractive();
@@ -63,6 +63,16 @@ export class SoundPanel {
       );
       show();
     });
+
+    // O nome da trilha, e uma saída para quem cansou dela
+    const song = label(scene, x + 24, y + 250, '', { size: 16, color: '#e0d2cc' }).setOrigin(0, 0.5);
+    const naming = () => song.active && song.setText(audio.nowPlaying() ?? 'Silêncio');
+    naming();
+    parts.push(label(scene, x + 24, y + 228, 'Trilha', { size: 13, color: UI.dim }).setOrigin(0, 0.5), song);
+    if (audio.canSkip()) parts.push(button(scene, x + w - 76, y + 242, 104, 30, 'Trocar', () => {
+      audio.skip();
+      naming();
+    }, { size: 15 }).root);
 
     const mute = button(scene, x + 110, y + h - 34, 170, 34, audio.isMuted() ? 'Ligar som [M]' : 'Silenciar [M]', () => {
       audio.toggleMuted();

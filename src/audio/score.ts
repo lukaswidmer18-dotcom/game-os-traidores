@@ -27,6 +27,8 @@ export interface NoteEvent {
   gain: number;
   /** -1 esquerda, 1 direita. */
   pan: number;
+  /** Duração em tempos, para quem sustenta. Sem ela, a nota morre sozinha. */
+  length?: number;
 }
 
 export const TEMPO: Record<Mood, number> = { title: 84, day: 92, night: 62, council: 104, clock: 60, dawn: 72, ruin: 54 };
@@ -103,16 +105,28 @@ export function arrange(mood: Mood, bar: number, tension: number, dice: () => nu
   return out;
 }
 
-/** Vinhetas curtas fora do compasso: [segundos, instrumento, nota, ganho]. */
-export const STINGERS: Record<'discovery' | 'death' | 'victory' | 'defeat', Array<[number, string, number, number]>> = {
+type Sting = Array<[second: number, instrument: string, note: number, gain: number]>;
+
+/** Vinhetas curtas fora do compasso, escritas em ré: a mesa as leva para o tom da trilha. Várias por momento. */
+export const STINGERS: Record<'discovery' | 'death' | 'victory' | 'defeat', Sting[]> = {
   discovery: [
-    [0, 'pizz', 38, 0.5], [0, 'harpsi', 62, 0.2], [0.07, 'harpsi', 65, 0.2], [0.14, 'harpsi', 68, 0.2], [0.21, 'harpsi', 71, 0.2],
-    [0.28, 'harpsi', 74, 0.22], [0.35, 'celesta', 80, 0.22], [0.1, 'cello', 44, 0.35],
+    [[0, 'pizz', 38, 0.5], [0, 'harpsi', 62, 0.2], [0.07, 'harpsi', 65, 0.2], [0.14, 'harpsi', 68, 0.2], [0.21, 'harpsi', 71, 0.2], [0.28, 'harpsi', 74, 0.22], [0.35, 'celesta', 80, 0.22], [0.1, 'cello', 44, 0.35]],
+    [[0, 'pizz', 38, 0.5], [0, 'vibes', 69, 0.24], [0.16, 'vibes', 73, 0.24], [0.32, 'vibes', 76, 0.26], [0.1, 'cello', 45, 0.34], [0.5, 'celesta', 86, 0.16]],
+    [[0, 'harp', 50, 0.34], [0.05, 'harp', 57, 0.3], [0.1, 'harp', 62, 0.3], [0.15, 'harp', 65, 0.3], [0.2, 'harp', 69, 0.3], [0.25, 'harp', 73, 0.32], [0.08, 'cello', 43, 0.34], [0.45, 'clarinet', 73, 0.16]],
+    [[0, 'pizz', 38, 0.5], [0.12, 'pizz', 44, 0.4], [0.24, 'pizz', 50, 0.4], [0.36, 'piano', 68, 0.26], [0.36, 'piano', 74, 0.24], [0.1, 'cello', 41, 0.34]],
   ],
-  death: [[0, 'cello', 38, 0.55], [0, 'cello', 39, 0.4], [0.02, 'cello', 45, 0.3], [0, 'drum', 0, 0.8], [0.5, 'drum', 0, 0.5], [0.1, 'choir', 50, 0.3]],
+  death: [
+    [[0, 'cello', 38, 0.55], [0, 'cello', 39, 0.4], [0.02, 'cello', 45, 0.3], [0, 'drum', 0, 0.8], [0.5, 'drum', 0, 0.5], [0.1, 'choir', 50, 0.3]],
+    [[0, 'organ', 38, 0.5], [0, 'organ', 44, 0.3], [0, 'organ', 50, 0.24], [0, 'drum', 0, 0.8], [0.7, 'drum', 0, 0.45], [0.05, 'cello', 39, 0.4]],
+    [[0, 'piano', 38, 0.6], [0, 'piano', 39, 0.4], [0.02, 'tremolo', 62, 0.3], [0.02, 'tremolo', 63, 0.24], [0, 'drum', 0, 0.8], [0.34, 'drum', 0, 0.4]],
+  ],
   victory: [
-    [0, 'pizz', 38, 0.5], [0, 'cello', 50, 0.35], [0, 'celesta', 74, 0.3], [0.16, 'celesta', 78, 0.3], [0.32, 'celesta', 81, 0.3],
-    [0.5, 'celesta', 86, 0.35], [0.5, 'cello', 54, 0.35], [0.5, 'cello', 57, 0.35], [0.5, 'pizz', 38, 0.5], [0.4, 'choir', 62, 0.22],
+    [[0, 'pizz', 38, 0.5], [0, 'cello', 50, 0.35], [0, 'celesta', 74, 0.3], [0.16, 'celesta', 78, 0.3], [0.32, 'celesta', 81, 0.3], [0.5, 'celesta', 86, 0.35], [0.5, 'cello', 54, 0.35], [0.5, 'cello', 57, 0.35], [0.5, 'pizz', 38, 0.5], [0.4, 'choir', 62, 0.22]],
+    [[0, 'piano', 50, 0.4], [0.14, 'piano', 57, 0.34], [0.28, 'piano', 62, 0.34], [0.42, 'piano', 66, 0.34], [0.56, 'piano', 69, 0.36], [0.56, 'cello', 50, 0.34], [0.56, 'flute', 78, 0.22], [0.9, 'flute', 81, 0.24]],
+    [[0, 'harp', 50, 0.34], [0.07, 'harp', 54, 0.3], [0.14, 'harp', 57, 0.3], [0.21, 'harp', 62, 0.3], [0.28, 'harp', 66, 0.3], [0.35, 'harp', 69, 0.32], [0.42, 'harp', 74, 0.34], [0.42, 'cello', 50, 0.36], [0.42, 'cello', 57, 0.3], [0.6, 'celesta', 86, 0.24]],
   ],
-  defeat: [[0, 'cello', 50, 0.45], [0.55, 'cello', 49, 0.45], [1.1, 'cello', 48, 0.45], [1.7, 'cello', 46, 0.5], [1.7, 'cello', 38, 0.5], [1.7, 'drum', 0, 0.7]],
+  defeat: [
+    [[0, 'cello', 50, 0.45], [0.55, 'cello', 49, 0.45], [1.1, 'cello', 48, 0.45], [1.7, 'cello', 46, 0.5], [1.7, 'cello', 38, 0.5], [1.7, 'drum', 0, 0.7]],
+    [[0, 'clarinet', 62, 0.3], [0.6, 'clarinet', 61, 0.3], [1.2, 'clarinet', 57, 0.32], [1.9, 'organ', 38, 0.44], [1.9, 'organ', 53, 0.26], [1.9, 'drum', 0, 0.6]],
+  ],
 };

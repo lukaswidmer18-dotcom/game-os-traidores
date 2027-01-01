@@ -59,7 +59,7 @@ export class CampaignScene extends Phaser.Scene {
     ensurePortraits(this);
     ensureCharacterArt(this);
     useLogicalView(this.cameras.main);
-    audio.startAmbient('clock');
+    audio.startAmbient('clock', this.sagaId);
     this.drawRoom();
     this.page = this.add.container(0, 0);
     this.input.keyboard!.on('keydown-ESC', () => (this.details ? this.toggleDetails() : this.leave('BootScene')));
@@ -376,7 +376,7 @@ export class CampaignScene extends Phaser.Scene {
 
   private finish(ending: 'truth' | 'host' | 'ninth'): void {
     playFilm(this, [narration(this.saga.endings[ending].pages(storyOf(this.state)), storyOf(this.state))], () => {
-      audio.startAmbient(ending === 'truth' ? 'dawn' : ending === 'host' ? 'clock' : 'ruin');
+      audio.startAmbient(ending === 'truth' ? 'dawn' : ending === 'host' ? 'clock' : 'ruin', this.sagaId);
       audio.stinger(ending === 'truth' ? 'victory' : ending === 'host' ? 'discovery' : 'defeat');
       this.commit(ending === 'ninth' ? { ...this.state, ending } : chooseEnding(this.state, ending));
     });

@@ -112,6 +112,8 @@ Rotinas e falas em `src/data/routines.ts`, regras em `src/systems/Household.ts`,
 
 Regras em `src/systems/VoteSystem.ts` (`Table`) e `src/systems/CouncilSystem.ts`, falas em `src/data/council.ts`.
 
+**Empate.** Se o primeiro lugar empatar, a mesa vota de novo, só entre os empatados, que não votam. Você também escolhe, e o Livro continua aberto para consulta. Se empatar outra vez, sai quem levanta mais suspeita. As duas votações ficam no Diário. Regra em `Table.runoff` (`systems/VoteSystem.ts`).
+
 ### A noite
 
 Trancar a porta, sair pela casa ou começar a noite ao lado de alguém. Quem sai anda no escuro até o galo cantar: ouve de que lado vêm os passos, acende a lanterna (`L`) e aponta o feixe andando ou com o mouse (vê mais e é visto), se esconde atrás dos móveis (`E`) e observa o vulto para guardar um ou dois traços. Quem for reconhecido fora da cama vai para o Livro com o cômodo verdadeiro, e no dia seguinte a versão da pessoa pode não bater. O feixe no vulto, ao lado da vítima, impede o ataque, e atrasar o vulto até o galo também. Ser alcançado pode matar, menos na primeira noite. Com você de Traidor, é preciso chegar à vítima sem que ninguém o reconheça. Tudo pode ser resolvido sem jogar.

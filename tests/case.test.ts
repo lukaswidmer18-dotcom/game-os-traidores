@@ -1109,6 +1109,50 @@ describe('ficar em silêncio no Conselho', () => {
     }
   });
 
+  it('empate leva a uma segunda votação só entre os empatados, e ela sempre decide', () => {
+    let ties = 0;
+    let again = 0;
+    for (let seed = 1; seed <= 700; seed++) for (const role of ['investigator', 'traitor'] as const) {
+      const run = new RunState(role, { seed });
+      for (const n of run.aliveNPCs) run.addSuspicion(n.id, (seed * 7 + n.id.length * 13) % 30);
+      if (role === 'traitor') run.changeThreat(40);
+      const table = new Table(run);
+      const first = table.vote(run.aliveNPCs[0].id);
+      const most = Math.max(...Object.values(first.counts));
+      const leaders = Object.keys(first.counts).filter((id) => first.counts[id] === most);
+      expect(first.tied).toEqual(leaders.length > 1 ? leaders : []);
+      if (first.tied.length === 0) continue;
+      ties++;
+      const choice = first.tied.includes('player') ? null : first.tied[0];
+      const second = table.runoff(first.tied, choice);
+      expect(first.tied).toContain(second.eliminatedId);
+      for (const b of second.ballots) {
+        expect(first.tied).toContain(b.targetId);
+        expect(first.tied).not.toContain(b.voterId);
+        expect(b.said).toBeUndefined();
+      }
+      expect(second.ballots.some((b) => b.voterId === 'player')).toBe(choice !== null);
+      if (second.tied.length > 0) {
+        again++;
+        for (const id of second.tied) expect(run.suspicionOf(second.eliminatedId)).toBeGreaterThanOrEqual(run.suspicionOf(id));
+      }
+      // Retomada no meio do desempate, a mesa vota igual
+      expect(new Table(run, JSON.parse(JSON.stringify(table.state()))).runoff(first.tied, choice)).toEqual(second);
+    }
+    expect(ties).toBeGreaterThan(60);
+    expect(again).toBeGreaterThan(0);
+  });
+
+  it('sem ninguém livre para votar, a suspeita decide', () => {
+    const run = new RunState('investigator', { seed: 3 });
+    const [a, b] = run.aliveNPCs;
+    run.aliveNPCs = [a, b];
+    run.addSuspicion(b.id, 60);
+    const end = new Table(run).runoff([a.id, b.id], null);
+    expect(end.ballots).toEqual([]);
+    expect(end.eliminatedId).toBe(b.id);
+  });
+
   it('calar sem provas quase não custa; calar com provas, ou de novo, custa mais', () => {
     const drop = (setup: (run: RunState) => void) => {
       const run = new RunState('investigator', { seed: 21 });

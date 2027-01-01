@@ -39,6 +39,8 @@ export interface CouncilMark {
   words?: number;
   /** Voto já dado: os papéis se abrem de novo, com o mesmo resultado. */
   vote?: { id: string | null };
+  /** Voto do desempate, se já foi dado. */
+  runoff?: { id: string | null };
   /** O Conselho decidiu a partida: falta só o desfecho. */
   over?: boolean;
 }

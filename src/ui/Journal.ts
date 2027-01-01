@@ -256,8 +256,9 @@ export class Journal {
     const { run } = this;
     const votes = run.notebook.councils.map((c) => ({
       day: c.day,
-      title: `Dia ${c.day}, Conselho: saiu ${nameOf(c.eliminatedId)}`,
-      text: (c.silent ? 'Você ficou em silêncio.   ' : c.ballots.some((b) => b.voterId === 'player') ? '' : 'Você não votou.   ') + c.ballots.map((b) => `${nameOf(b.voterId)} → ${nameOf(b.targetId)}${b.said ? ` (dizia ${b.said === 'player' ? 'você' : nameOf(b.said)})` : ''}`).join('   '),
+      title: `Dia ${c.day}, Conselho: saiu ${nameOf(c.eliminatedId)}${c.tied ? ', no desempate' : ''}`,
+      text: (c.silent ? 'Você ficou em silêncio.   ' : c.ballots.some((b) => b.voterId === 'player') ? '' : 'Você não votou.   ') + c.ballots.map((b) => `${nameOf(b.voterId)} → ${nameOf(b.targetId)}${b.said ? ` (dizia ${b.said === 'player' ? 'você' : nameOf(b.said)})` : ''}`).join('   ')
+        + (c.tied ? `\nEmpate entre ${joinNames(c.tied)}. Desempate: ${c.runoff!.length > 0 ? c.runoff!.map((b) => `${nameOf(b.voterId)} → ${nameOf(b.targetId)}`).join('   ') : 'ninguém podia votar'}` : ''),
       color: UI.gold as string,
     }));
     const events = run.eventLog.map((e) => ({ day: e.day, title: `Dia ${e.day}`, text: e.text, color: UI.dim as string }));

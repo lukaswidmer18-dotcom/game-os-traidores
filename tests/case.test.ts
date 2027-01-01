@@ -28,7 +28,7 @@ import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEV
 import { NavGrid } from '../src/world/nav';
 import { TRAIT_KINDS, TRAIT_VALUES } from '../src/data/traits';
 import { OBSERVATIONS } from '../src/data/evidence';
-import { bedOf, canExamine, conclude, sceneFinds, searchLuggage } from '../src/systems/Search';
+import { bedOf, alreadyKnown, canExamine, examineScene, sceneFinds, searchLuggage, whoFits } from '../src/systems/Search';
 import { feels, makeAmends, memoryGreeting, memoryLine, owesTalk, remember, rememberCouncil } from '../src/systems/Memory';
 import { evidenceAgainst, interrupt, interruptions, lastWord, presentProof, PROOFS, replica, runDebate, takeSides } from '../src/systems/CouncilSystem';
 import { drawVisit, hearVisit, replyToVisit, Visit } from '../src/systems/Visits';
@@ -330,20 +330,26 @@ describe('elenco', () => {
 });
 
 describe('investigação de perto', () => {
-  it('cada observação tem uma leitura só, e o erro do jogador fica no Livro', () => {
+  it('a cena diz com todas as letras o que se achou, e é sempre verdade', () => {
+    const plain: Record<string, RegExp> = {
+      escuro: /escuro/, castanho: /castanho/, grisalho: /grisalho/, botas: /bota/, sapatos: /sapato/, destra: /direita/, canhota: /esquerda/, tabaco: /tabaco/, lavanda: /lavanda/, canela: /canela/,
+    };
     for (const kind of TRAIT_KINDS) {
       expect(Object.keys(OBSERVATIONS[kind].signs).sort()).toEqual([...TRAIT_VALUES[kind]].sort());
-      const all = Object.values(OBSERVATIONS[kind].signs).flat();
-      expect(new Set(all).size).toBe(all.length);
+      for (const [value, lines] of Object.entries(OBSERVATIONS[kind].signs)) for (const line of lines) expect(line).toMatch(plain[value]);
     }
-    const run = new RunState('investigator', { seed: 8 });
-    const [find] = sceneFinds(run);
-    const real = run.traits[run.lastNight.culpritId][find.kind];
-    expect(OBSERVATIONS[find.kind].signs[real]).toContain(find.text);
-    const wrong = TRAIT_VALUES[find.kind].find((v) => v !== real)!;
-    conclude(run, find.kind, wrong);
-    expect(run.notebook.sightings[0]).toMatchObject({ npcId: 'player', deduced: true, trait: { value: wrong } });
-    expect(canExamine(RunState.fromJSON(JSON.stringify(run)))).toBe(false);
+    for (const run of cases()) {
+      for (const npc of run.roster.slice(0, 5)) run.notebook.meet(npc.id);
+      const [find] = sceneFinds(run);
+      expect(find.value).toBe(run.traits[run.lastNight.culpritId][find.kind]);
+      const people = whoFits(run, find);
+      for (const { id, fits } of people) expect(fits).toBe(run.notebook.hasMet(id) ? run.traits[id][find.kind] === find.value : null);
+      expect(alreadyKnown(run, find.kind)).toBe(false);
+      examineScene(run, find);
+      expect(alreadyKnown(run, find.kind)).toBe(true);
+      expect(run.notebook.sightings.at(-1)).toMatchObject({ npcId: 'player', trait: { kind: find.kind, value: find.value } });
+      expect(canExamine(RunState.fromJSON(JSON.stringify(run)))).toBe(false);
+    }
   });
 
   it('só quem mentiu esconde algo na mala, e nem sempre é culpa', () => {

@@ -1,35 +1,38 @@
 import type { TraitKind } from './traits';
 
-/** O que há para examinar de perto na cena do crime. O texto descreve; quem conclui é o jogador. */
-export const OBSERVATIONS: Record<TraitKind, { title: string; question: string; signs: Record<string, string[]> }> = {
+/**
+ * O que há para examinar de perto na cena do crime. O texto diz o que é, sem
+ * charada: a escolha é o que olhar, e o raciocínio, quem combina.
+ */
+export const OBSERVATIONS: Record<TraitKind, { title: string; teaches: string; signs: Record<string, string[]> }> = {
   hair: {
-    title: 'Um fio preso num prego', question: 'De que cor é este cabelo?',
+    title: 'Um fio preso num prego', teaches: 'Mostra a cor do cabelo',
     signs: {
-      escuro: ['O fio some contra o veludo preto e só aparece quando você põe o papel por trás.', 'Contra o vidro da janela, o fio se confunde com a noite lá fora.', 'Sobre a página de um livro, o fio parece um risco de tinta.', 'Você precisou do dedo para achá-lo na sombra. Contra a pele, ele salta.', 'Na lente, o fio não deixa passar luz nenhuma.'],
-      castanho: ['Contra a chama da vela, o fio fica da cor de chá forte.', 'Você quase o deixa passar por uma farpa da madeira.', 'Na lente, o fio tem a cor da casca de uma noz.', 'Sobre a mesa de carvalho, ele quase desaparece.', 'Ao lado de uma folha seca do jardim, a cor é a mesma.'],
-      grisalho: ['Você achou que fosse teia de aranha. Era cabelo.', 'O fio brilha contra a vela como linha de pesca.', 'Na lente, o fio é quase transparente na raiz.', 'Parece um fiapo da toalha de linho. Não é da toalha.', 'Sobre o veludo preto, ele reluz sem ajuda.'],
+      escuro: ['Um fio de cabelo escuro, enrolado na cabeça do prego. Arrancado há pouco: ainda tem a raiz.', 'Alguém passou rente à parede e deixou um fio escuro. Está na altura da cabeça.', 'Um fio comprido, escuro, esticado entre o prego e a madeira.'],
+      castanho: ['Um fio de cabelo castanho, enrolado na cabeça do prego. Arrancado há pouco: ainda tem a raiz.', 'Alguém passou rente à parede e deixou um fio castanho. Está na altura da cabeça.', 'Um fio castanho, esticado entre o prego e a madeira.'],
+      grisalho: ['Um fio de cabelo grisalho, enrolado na cabeça do prego. Arrancado há pouco: ainda tem a raiz.', 'Alguém passou rente à parede e deixou um fio grisalho. Está na altura da cabeça.', 'Um fio grisalho, esticado entre o prego e a madeira.'],
     },
   },
   shoes: {
-    title: 'Marcas no chão', question: 'O que esta pessoa calçava?',
+    title: 'Marcas no chão', teaches: 'Mostra o que a pessoa calçava',
     signs: {
-      botas: ['A lama secou em quadrados fundos, com o desenho de um solado grosso.', 'O tapete afundou sob um calcanhar largo e não voltou ao lugar.', 'Há um prego torto no assoalho. Foi preciso muito peso, e uma sola dura, para entortá-lo.', 'As marcas têm riscos cruzados, como pneu de carroça.', 'Uma pedrinha ficou presa e saiu aqui: só um solado fundo carrega isso.'],
-      sapatos: ['Só há meia marca: uma sola lisa e fina, quase sem peso.', 'O salto deixou um ponto pequeno na cera do assoalho.', 'A cera está riscada em linhas finas, como se alguém tivesse patinado.', 'Não há lama nenhuma, só o brilho de graxa preta num canto.', 'A ponta que tocou o rodapé é fina, quase em bico.'],
+      botas: ['Uma pegada inteira, de solado grosso e sulcos fundos. É de bota.', 'Lama seca em quadradinhos, caída dos sulcos de uma bota.', 'No meio do tapete, o salto largo de uma bota afundou o pelo.'],
+      sapatos: ['Uma pegada inteira, estreita e sem sulcos. É de sapato.', 'Um risco de graxa preta no rodapé: a ponta de um sapato bateu ali.', 'Uma sola lisa, de sapato, escorregou na cera e deixou o risco.'],
     },
   },
   hand: {
-    title: 'Um bilhete e uma xícara', question: 'Com que mão esta pessoa escreve?',
+    title: 'A marca de uma mão', teaches: 'Mostra qual mão a pessoa usa',
     signs: {
-      destra: ['A xícara foi largada com a asa para a direita. No bilhete, a tinta está limpa.', 'As linhas do bilhete não têm um borrão: a mão nunca passou por cima do que tinha escrito.', 'O tinteiro ficou à direita da folha, com a pena apoiada para fora.', 'O abridor de cartas cortou o envelope da esquerda para a direita.', 'A cera do lacre escorreu para a esquerda, para longe da mão que segurava a vela.'],
-      canhota: ['A tinta está borrada em todas as linhas: a mão passou por cima do que acabava de escrever.', 'A xícara foi largada com a asa para a esquerda. No bilhete, a tinta fresca foi arrastada.', 'O tinteiro ficou à esquerda da folha, com a pena apoiada para fora.', 'O abridor de cartas cortou o envelope da direita para a esquerda.', 'A cera do lacre escorreu para a direita, para longe da mão que segurava a vela.'],
+      destra: ['Alguém se apoiou na parede para se levantar. A palma marcada é a da mão direita.', 'O castiçal foi agarrado com força. Os dedos na cera são os de uma mão direita.', 'Uma mão suja limpou-se na cortina, com o polegar para a esquerda. É a direita.'],
+      canhota: ['Alguém se apoiou na parede para se levantar. A palma marcada é a da mão esquerda.', 'O castiçal foi agarrado com força. Os dedos na cera são os de uma mão esquerda.', 'Uma mão suja limpou-se na cortina, com o polegar para a direita. É a esquerda.'],
     },
   },
   scent: {
-    title: 'Algo no ar', question: 'Que cheiro ficou aqui?',
+    title: 'Um pano caído', teaches: 'Mostra o cheiro que a pessoa carrega',
     signs: {
-      tabaco: ['Há cinza fina no parapeito, e ninguém acendeu a lareira.', 'O ar arranha a garganta, como numa sala de jogos depois da meia-noite.', 'Há um furo redondo na toalha, de borda queimada.', 'Um fiapo marrom, enrolado, ficou entre as tábuas.', 'O teto tem uma mancha amarelada bem em cima da cadeira.'],
-      lavanda: ['O lugar cheira a gaveta de lençóis bem passados.', 'Há um raminho roxo, seco, esmagado junto ao rodapé.', 'Cheira ao armário de uma avó cuidadosa.', 'Um saquinho de pano, costurado à mão, com flores secas dentro.', 'O ar está limpo demais, como depois de um banho.'],
-      canela: ['Por um segundo, você pensou em torta saindo do forno.', 'Há um pó avermelhado no tapete. Não é ferrugem: é doce.', 'O cheiro é de vinho quente em noite de festa.', 'Uma lasca enrolada, da cor de tijolo, quebrou sob a sua unha.', 'A língua lembra antes do nariz: arroz-doce.'],
+      tabaco: ['Um pano usado para limpar as mãos. Cheira forte a tabaco.', 'Um lenço sem iniciais, com fiapos de fumo na dobra. Cheira a tabaco.', 'O pano que abafou o barulho. Quem o trazia no bolso cheirava a tabaco.'],
+      lavanda: ['Um pano usado para limpar as mãos. Cheira a lavanda.', 'Um lenço sem iniciais, com um raminho roxo na dobra. Cheira a lavanda.', 'O pano que abafou o barulho. Quem o trazia no bolso cheirava a lavanda.'],
+      canela: ['Um pano usado para limpar as mãos. Cheira a canela.', 'Um lenço sem iniciais, com pó avermelhado na dobra. Cheira a canela.', 'O pano que abafou o barulho. Quem o trazia no bolso cheirava a canela.'],
     },
   },
 };

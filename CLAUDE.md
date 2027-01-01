@@ -32,6 +32,7 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Visitas (`systems/Visits.ts`): Fiéis só contam o que é verdade, as falas são as mesmas para os dois papéis, e o jogo nunca avisa que a segunda versão mudou. Elas têm sorteio próprio, para não alterar o caso.
 - O mapa é uma planta baixa desenhada em `ui/floorPlan.ts` a partir de `ROOMS` e `LAYOUT`. Móvel novo: acrescente o símbolo em `symbol`, senão sai um retângulo.
 - Os bilhetes (`systems/Guide.ts`) são uma função pura do estado: nunca dizem quem mente, e cada um tem um critério de conclusão. O primeiro caso é sorteado até ter uma contradição que envolva o culpado.
+- Pista não pede cultura geral. O texto do achado diz o traço com todas as letras; o raciocínio do jogador é cruzar com as pessoas.
 - Tela larga: as coordenadas seguem 0..800 ao centro. Fundo de ponta a ponta usa `WIDE` (ou `layer`, que já pinta a sobra); o que mora na borda usa `pin`. Quem entra ou sai de cena parte de fora de `WIDE`. Ponteiro em coordenada de tela precisa descontar `sideMargin()`.
 - Rotinas e reações (`data/routines.ts`) nunca leem o papel. Conversa ouvida às escondidas é sempre verdadeira; quem pede segredo mentiu sobre a noite, mas pode ser por vergonha. Hóspede novo precisa de três lugares, o primeiro no `startRoom`.
 - Conselho: `Table` sorteia o gosto de cada um uma vez e a opinião vira função da suspeita. Nada mexe em voto diretamente: mude a suspeita e chame `readTheRoom`. Falas de `data/council.ts` servem aos dois papéis.

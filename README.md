@@ -162,10 +162,10 @@ Quando duas pessoas se afastam para conversar, dá para ouvir as vozes do lado d
 
 ### Investigação de perto
 
-- **A cena do crime.** Uma vez por dia, uma ação: três coisas para olhar, tempo para uma. O texto descreve, e a conclusão é sua. Se você ler errado, o erro vai para o Livro.
+- **A cena do crime.** Uma vez por dia, uma ação: três coisas para olhar, tempo para uma. Cada cartão diz que traço ensina. O achado é dito com todas as letras, sem charada, e a tela mostra quem da casa combina. De quem você ainda não conheceu, aparece uma interrogação.
 - **Malas.** Cada hóspede tem uma cama e uma mala, no Corredor ou na Ala dos Criados. Abrir gasta uma ação e magoa o dono se houver alguém olhando. Quem mentiu às vezes esconde algo, por culpa ou por vergonha. A mala da última vítima guarda o que ela não teve tempo de contar. Como Traidor, você planta uma prova na mala de outra pessoa.
 
-Regras em `src/systems/Search.ts`, textos em `src/data/evidence.ts`.
+Regras em `src/systems/Search.ts`, textos em `src/data/evidence.ts`, desenhos em `src/assets/findArt.ts`.
 
 ### Dificuldade
 

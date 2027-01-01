@@ -21,6 +21,8 @@ export interface Sighting {
   trait: TraitFact;
   /** Conclusão do jogador diante de uma pista: pode estar errada. */
   deduced?: boolean;
+  /** Achado na cena do crime, com a lupa. */
+  scene?: boolean;
   /** Lido numa pista por quem ficou com ela uma noite. */
   studied?: boolean;
 }

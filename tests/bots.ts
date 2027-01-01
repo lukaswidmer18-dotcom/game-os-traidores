@@ -14,7 +14,7 @@ import { readChalk, rememberShape, sameShape, setTrap, usedLastNight } from '../
 import type { Clue } from '../src/data/clues';
 import { drawHappening, happeningDue, settleHappening } from '../src/systems/Happenings';
 import { washAway, washingDue } from '../src/systems/Plans';
-import { canExamine, conclude, giveOwner, possibleOwners, readPlace, sceneFinds } from '../src/systems/Search';
+import { canExamine, examineScene, giveOwner, possibleOwners, readPlace, sceneFinds } from '../src/systems/Search';
 import { rememberCouncil } from '../src/systems/Memory';
 import { computeVotes, Table } from '../src/systems/VoteSystem';
 
@@ -98,7 +98,7 @@ export function eavesdrop(run: RunState, made: number): Chat | null {
 /** Lê a cena direito, e abre uma mala por dia quando sobra tempo. */
 function search(run: RunState): void {
   const [find] = sceneFinds(run);
-  if (canExamine(run)) conclude(run, find.kind, run.traits[run.lastNight.culpritId][find.kind]);
+  if (canExamine(run)) examineScene(run, find);
 }
 
 /** Alterna os tipos: ninguém olha só pegada. */

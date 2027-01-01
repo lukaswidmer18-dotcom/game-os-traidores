@@ -221,8 +221,8 @@ export class Journal {
         act: c.lost && this.onOwner ? () => this.onOwner!(c) : undefined,
       })),
       ...run.notebook.sightings.map((s) => ({
-        title: `${s.studied ? `Estudo de ${nameOf(s.npcId)}` : s.deduced ? 'Sua conclusão' : s.npcId === 'player' ? 'Você viu' : `Relato de ${nameOf(s.npcId)}`}, ${s.night === 0 ? 'véspera' : `noite ${s.night}`}`,
-        text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.studied ? '. Lido na pista que você emprestou.' : s.deduced ? '. Foi o que você leu na cena do crime.' : s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
+        title: `${s.studied ? `Estudo de ${nameOf(s.npcId)}` : s.deduced ? 'Sua conclusão' : s.scene ? 'Na cena do crime' : s.npcId === 'player' ? 'Você viu' : `Relato de ${nameOf(s.npcId)}`}, ${s.night === 0 ? 'véspera' : `noite ${s.night}`}`,
+        text: TRAIT_LABEL[s.trait.kind][s.trait.value] + (s.studied ? '. Lido na pista que você emprestou.' : s.deduced ? '. Foi o que você leu na cena do crime.' : s.scene ? '. Estava lá, e não mente.' : s.npcId === 'player' ? '. Você viu com os próprios olhos.' : '. É a palavra de quem contou.'),
         color: UI.text as string,
       })),
       ...run.notebook.relays.map((r) => ({

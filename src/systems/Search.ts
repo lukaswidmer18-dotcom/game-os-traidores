@@ -16,6 +16,7 @@ import { RunState } from './RunState';
 
 export interface Find {
   kind: TraitKind;
+  value: string;
   text: string;
 }
 
@@ -23,18 +24,33 @@ export interface Find {
 export function sceneFinds(run: RunState): Find[] {
   const rng = new Rng(run.seed ^ (run.day * 0x2f6e2b1) ^ 0x77);
   const culprit = run.traits[run.lastNight.culpritId];
-  return rng.shuffle(TRAIT_KINDS).slice(0, 3).map((kind) => ({ kind, text: rng.pick(OBSERVATIONS[kind].signs[culprit[kind]]) }));
+  return rng.shuffle(TRAIT_KINDS).slice(0, 3).map((kind) => ({ kind, value: culprit[kind], text: rng.pick(OBSERVATIONS[kind].signs[culprit[kind]]) }));
 }
 
 export function canExamine(run: RunState): boolean {
   return !run.isPlayerTraitor() && !run.notebook.examined.includes(run.day);
 }
 
-/** A conclusão é do jogador, certa ou errada, e o jogo não a corrige. */
-export function conclude(run: RunState, kind: TraitKind, value: string): string {
+/** O que se achou na cena vai direto para o Livro. */
+export function examineScene(run: RunState, { kind, value }: Find): void {
   run.notebook.examined.push(run.day);
-  run.notebook.addSighting({ npcId: 'player', night: run.lastNight.night, trait: { kind, value }, deduced: true });
-  return 'Anotado no Livro como conclusão sua. Se você leu errado, o erro também está lá.';
+  const { night } = run.lastNight;
+  const book = run.notebook;
+  // O que o jogador viu na cena vale mais que um palpite antigo sobre o mesmo traço
+  book.sightings = book.sightings.filter((s) => !(s.npcId === 'player' && s.deduced && s.night === night && s.trait.kind === kind));
+  book.addSighting({ npcId: 'player', night, trait: { kind, value }, scene: true });
+}
+
+/** Já há algo no Livro sobre este traço, nesta noite? */
+export function alreadyKnown(run: RunState, kind: TraitKind): boolean {
+  const { night } = run.lastNight;
+  return run.notebook.sightings.some((s) => s.npcId === 'player' && s.night === night && s.trait.kind === kind)
+    || run.clueSystem.getCollected().some((c) => c.night === night && c.traits.some((t) => t.kind === kind));
+}
+
+/** Quem está na casa, conforme o que o jogador já observou: combina, não combina, ou falta conversar. */
+export function whoFits(run: RunState, { kind, value }: Find): Array<{ id: string; fits: boolean | null }> {
+  return run.aliveNPCs.map((n) => ({ id: n.id, fits: run.notebook.hasMet(n.id) ? run.traits[n.id][kind] === value : null }));
 }
 
 // --- Malas ---

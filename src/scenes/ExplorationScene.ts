@@ -673,9 +673,7 @@ export class ExplorationScene extends Phaser.Scene {
 
   private spawnClue(clue: Clue): void {
     const destroy = this.run.isPlayerTraitor();
-    const bed = clue.trap === 'flour' ? bedOf(this.run, clue.about!) : null;
-    const home = bed && ROOMS.find((r) => r.id === bed.room)!;
-    const pos = bed && home ? this.nav.nearestFree({ x: home.x + bed.x, y: home.y + bed.y }) : CLUE_POSITIONS[clue.id] ? this.nav.nearestFree(CLUE_POSITIONS[clue.id]) : this.spotIn(clue.room, clue.id);
+    const pos = clue.trap === 'flour' ? this.nav.bedside(bedOf(this.run, clue.about!)) : CLUE_POSITIONS[clue.id] ? this.nav.nearestFree(CLUE_POSITIONS[clue.id]) : this.spotIn(clue.room, clue.id);
     const icon = clue.trap ? 'shoes' : clue.lost ? 'trinket' : clue.count !== undefined ? 'cup' : clue.not?.length ? 'paper' : clue.names ? 'paper' : clue.traits.length > 1 ? 'cloak' : clue.traits[0].kind;
     this.addSpot(clue.id, pos.x, pos.y, TEXTURE_KEYS[icon], 0xffd257, destroy ? '[E] recolher o rastro' : '[E] examinar', () => {
       if (!this.spendAction()) return;
@@ -779,9 +777,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.trail = this.add.graphics().setDepth(-6.9);
     const spot = clue && this.spots.find((s) => s.id === clue.id);
     if (!clue || !spot) return;
-    const bed = bedOf(this.run, clue.about!);
-    const home = ROOMS.find((r) => r.id === bed.room)!;
-    const from = this.nav.nearestFree({ x: home.x + bed.x, y: home.y + bed.y });
+    const from = this.nav.bedside(bedOf(this.run, clue.about!));
     for (const { x, y, ux, uy } of this.footsteps(from, spot)) {
       this.trail.fillStyle(0xf4f0ff, 0.85).fillEllipse(x, y, 3 + Math.abs(ux) * 3, 3 + Math.abs(uy) * 3).fillStyle(0xf4f0ff, 0.6).fillCircle(x - ux * 4.5, y - uy * 4.5, 1.3);
     }
@@ -887,9 +883,7 @@ export class ExplorationScene extends Phaser.Scene {
   private placeLuggage(): void {
     const colors = [0x6b3a24, 0x3a4a5e, 0x5e2a34, 0x4a5a38];
     this.run.roster.forEach((npc, i) => {
-      const bed = bedOf(this.run, npc.id);
-      const room = ROOMS.find((r) => r.id === bed.room)!;
-      const { x, y } = this.nav.nearestFree({ x: room.x + bed.x, y: room.y + bed.y });
+      const { x, y } = this.nav.bedside(bedOf(this.run, npc.id));
       const bag = this.add.graphics({ x, y: y + 9 }).setDepth(4.2);
       bag.fillStyle(0x000000, 0.35).fillEllipse(0, 5, 18, 5).fillStyle(colors[i % 4], 1).fillRect(-8, -5, 16, 10);
       bag.fillStyle(0xffffff, 0.14).fillRect(-8, -5, 16, 2).fillStyle(0xd6a548, 1).fillRect(-5, -1, 2, 3).fillRect(3, -1, 2, 3).lineStyle(1, 0x1a0f14, 1).strokeRect(-8, -5, 16, 10).lineBetween(-3, -7, 3, -7);

@@ -25,6 +25,8 @@ const FLAT = new Set(['pond', 'flowerbed', 'line', 'stage']);
 const ROUND = new Set(['fountain', 'councilTable', 'tree', 'treeRed', 'plant', 'bush', 'candelabra', 'barrel', 'globe', 'lamp', 'sack']);
 /** Lustres: só nos salões, longe do meio da leitura. */
 const CHANDELIERS: Record<string, [x: number, y: number]> = { foyer: [144, 128], hall: [150, 138], council: [144, 118], theater: [136, 150], billiard: [118, 116] };
+/** Para onde vai a chama de uma vela apagada. */
+const AWAY = 100_000;
 /** Quanto a parede da frente sobe por cima do piso. */
 const LIP = 7;
 
@@ -40,17 +42,27 @@ export class MansionMap {
   readonly beams: MoonBeam[] = [];
   readonly casters: Caster[] = [];
   readonly chandeliers: Chandelier[] = [];
+  private readonly flames: Array<{ roomId: string; parts: Phaser.GameObjects.Shape[] }> = [];
   /** A cena registra aqui o que nasce depois da montagem (duas câmeras). */
   onSpawn: ((obj: Phaser.GameObjects.GameObject) => void) | null = null;
 
   constructor(private readonly scene: Phaser.Scene, private readonly run: RunState) {}
 
   private candle(x: number, y: number, depth = -4, base = y): void {
-    candleFlicker(this.scene, x, y);
+    const halo = candleFlicker(this.scene, x, y);
     const flame = this.scene.add.ellipse(x, y - 1, 3, 6, 0xffe9a0).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD);
     this.scene.tweens.add({ targets: flame, scaleY: 0.6, scaleX: 1.3, duration: 90 + ((x * 7) % 60), yoyo: true, repeat: -1 });
     const room = ROOMS.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    this.flames.push({ roomId: room?.id ?? '', parts: [halo, flame] });
     this.lights.push({ x, y, radius: 92, color: 'fire', strength: 0.95, roomId: room?.id ?? '', ground: { x, y: Math.max(base, (room?.y ?? 0) + 30) } });
+  }
+
+  /** Vela apagada não tem chama. Vai para fora do mapa: brilho e tamanho são das animações, e o visível, do corte de cenário. */
+  showFlames(burns: (roomId: string) => boolean): void {
+    for (const { roomId, parts } of this.flames) {
+      const on = burns(roomId);
+      for (const part of parts) if ((part.x < 0) === on) part.x -= on ? -AWAY : AWAY;
+    }
   }
 
   /** Brasas que sobem da lareira. */

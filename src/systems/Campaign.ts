@@ -1,5 +1,6 @@
 import { randomSeed, Rng } from '../core/rng';
 import { Chapter, Ending, Page, Story } from '../data/campaign';
+import type { Past } from '../data/epilogue';
 import { SagaId, sagaBy } from '../data/sagas';
 import { closeness, Reply } from '../data/confidences';
 import { nameOf } from '../data/npcs';
@@ -116,11 +117,11 @@ export function finishChapter(state: CampaignState, run: RunState, won: boolean)
 }
 
 /** O que a narração pode citar. */
-export function storyOf(state: CampaignState): Story {
+export function storyOf(state: CampaignState, past?: Past): Story {
   const { cast } = sagaBy(state.saga);
   const ex = cast.find((n) => n.id === state.exId) ?? cast[0];
   return {
-    ex, eight: cast, taken: state.taken, exHere: state.exHere, reply: state.replies?.[state.results.length - 1] ?? null, closeness: closeness(state.replies ?? []),
+    past, ex, eight: cast, taken: state.taken, exHere: state.exHere, reply: state.replies?.[state.results.length - 1] ?? null, closeness: closeness(state.replies ?? []),
     culprits: state.culprits[state.culprits.length - 1] ?? [],
     won: state.results[state.results.length - 1] === 'won',
     someone: (...prefer) => nameOf([...prefer, ...cast.map((n) => n.id)].find((id) => id !== ex.id && !state.taken.includes(id)) ?? ex.id),

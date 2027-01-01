@@ -52,6 +52,7 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Plano dos Traidores: `planOf(run)`, tirado da semente. Efeito novo precisa de uma brecha que o jogador possa ler, nunca de um texto que entregue o papel, e de passar no teste de equilíbrio por plano.
 - Acontecimento novo: texto em `data/happenings.ts`, regra em `systems/Happenings.ts`. Precisa de uma escolha sem custo, de sorteio próprio, e de só revelar verdades que o jogo já tem. Nunca depende do papel de quem aparece.
 - Pista nova: texto em `data/traces.ts`, regra em `data/clues.ts`, com sorteio próprio (`varyClues`). Toda pista não plantada é verdade sobre a noite, e os testes conferem. O jogo compara o palpite do jogador com o álibi, mas nunca diz se o palpite está certo.
+- Texto que cita outra campanha consulta `Past` (`data/epilogue.ts`): cada uma pode ter acabado de um jeito, ou nem ter sido jogada. O fim visto fica guardado mesmo ao recomeçar (`loadPast`).
 - Há três campanhas em `data/sagas.ts`. Campanha com `venue` joga noutro lugar. O texto das páginas do Noturno aparece dentro e fora do trem: não use palavras que `local` troca (há teste). Capítulo se lê com `chapterOf(run)`, nunca por `CHAPTERS[...]`; elenco da cena vem de `cast.eight`. Campanha ou partida salva sem `saga` é das Meias-Noites.
 - Objeto de tela não usa `setScrollFactor(0)`: a câmera da interface já desloca a margem da tela larga.
 - `NPC_DATA` são os oito da primeira campanha; `GUEST_POOL`, os doze possíveis. Em partida, use sempre `run.roster`.

@@ -87,6 +87,32 @@ const letter: Setup = (st) => {
           st.move(night, { alpha: 0.62, duration: 700 });
         });
       });
+    } else if (act === 'sign') {
+      show(8);
+      st.zoom(1.36, 7000, 130, 100);
+      const pen = { t: 0 };
+      const curve = (t: number) => ({ x: 104 + t * 44 + Math.sin(t * 19) * 3, y: 107 + Math.sin(t * 26) * 4 * (1 - t * 0.5) });
+      const ink = put(st.scene.add.graphics());
+      st.move(quill, { x: X(104), y: Y(107), angle: -4, duration: 1100, ease: 'Sine.easeInOut' });
+      let drawn = 0;
+      st.after(1500, () => {
+        audio.step('carpet', 0.3, 0.2);
+        st.play(pen, { t: 1, duration: 2600, ease: 'Sine.easeInOut', onUpdate: () => {
+          ink.fillStyle(0x2a1420, 1);
+          for (; drawn <= pen.t; drawn += 0.004) {
+            const p = curve(drawn);
+            ink.fillRect(X(Math.round(p.x)), Y(Math.round(p.y)), PIXEL, PIXEL);
+          }
+          const p = curve(pen.t);
+          quill.setPosition(X(p.x), Y(p.y));
+        }, onComplete: () => {
+          // Um traço por baixo, e pronto
+          ink.fillRect(X(106), Y(112), 46 * PIXEL, PIXEL);
+          audio.chime(true);
+          st.move(light, { alpha: 0.5, duration: 1600 });
+          st.move(quill, { x: X(206), y: Y(84), angle: 10, duration: 1200, delay: 300, ease: 'Sine.easeInOut' });
+        } } as object);
+      });
     } else if (act === 'ink') {
       show(8);
       st.zoom(1.2, 6000, 116, 66);

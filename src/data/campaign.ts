@@ -3,6 +3,7 @@ import type { CrimeId } from './crimes';
 import type { PlayerRole } from '../systems/RunState';
 import type { Rules } from '../systems/rules';
 import type { Closeness, Reply } from './confidences';
+import type { Past } from './epilogue';
 import { g, joinNames, nameOf, NPC_DATA, NPCData } from './npcs';
 
 /**
@@ -15,7 +16,7 @@ import { g, joinNames, nameOf, NPC_DATA, NPCData } from './npcs';
  * vêm de `Story` ou dos marcadores {acoes}.
  */
 export type SceneId =
-  | 'letter.write' | 'letter.read' | 'letter.unsigned' | 'letter.ink'
+  | 'letter.write' | 'letter.read' | 'letter.unsigned' | 'letter.ink' | 'letter.sign'
   | 'clock.tick' | 'clock.reflect' | 'clock.rewind' | 'clock.stopped' | 'clock.weary' | 'clock.restart'
   | 'mirror.watch' | 'mirror.closer' | 'mirror.bare'
   | 'parlor.cold' | 'parlor.warm' | 'parlor.hands' | 'parlor.release' | 'parlor.gone'
@@ -53,6 +54,8 @@ export interface Story {
   reply: Reply | null;
   closeness: Closeness;
   taken: string[];
+  /** Como terminaram as outras campanhas, para quem já as viu. */
+  past?: Past;
   /** Primeiro nome da lista que ainda está livre e não é o ex. */
   someone(...prefer: string[]): string;
 }

@@ -25,6 +25,8 @@ const FLOOR_BY_ROOM: Record<string, Floor> = {
   greenhouse: 'grass', basement: 'stone', crypt: 'stone',
   gallery: 'marble', observatory: 'darkwood', billiard: 'carpet', theater: 'darkwood', lake: 'grass', stable: 'wood',
   cemetery: 'grass', boathouse: 'wood', laundry: 'kitchen', infirmary: 'kitchen', servants: 'wood',
+  sealed: 'stone', mirador: 'wood', saloon: 'darkwood', reading: 'wood', sleeperA: 'carpet', sleeperB: 'carpet', linen: 'kitchen', diner: 'darkwood', galley: 'kitchen', clinic: 'kitchen', purser: 'darkwood',
+  mail: 'wood', parcels: 'wood', freight: 'wood', third: 'wood', tender: 'stone', engine: 'stone',
 };
 
 export function floorKey(roomId: string): string {

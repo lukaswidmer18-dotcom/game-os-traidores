@@ -3,9 +3,12 @@
  * rende alguma coisa. O texto nunca muda com o papel de quem aparece nele.
  */
 export type HappeningId =
-  | 'blackout' | 'quarrel' | 'faint' | 'letter' | 'locked' | 'dinner' | 'deal' | 'luggage' | 'storm' | 'toast' | 'confession' | 'clock';
+  | 'blackout' | 'quarrel' | 'faint' | 'letter' | 'locked' | 'dinner' | 'deal' | 'luggage' | 'storm' | 'toast' | 'confession' | 'clock' | 'station';
 
-export const HAPPENINGS: Record<HappeningId, { title: string; texts: string[] }> = {
+/** O que só existe no trem tem texto próprio, em `train/line.ts`. */
+export type HouseHappening = Exclude<HappeningId, 'station'>;
+
+export const HAPPENINGS: Record<HouseHappening, { title: string; texts: string[] }> = {
   blackout: { title: 'Todas as velas', texts: [
     'Uma rajada abre as janelas ao mesmo tempo, e a casa inteira fica às escuras. Alguém grita. Depois, passos.',
     'As velas se apagam uma a uma, do fundo do corredor até você. Ninguém passou soprando.',

@@ -73,7 +73,7 @@ export function startChapter(state: CampaignState, seed = state.chapter === 0 &&
   const saga = sagaBy(state.saga);
   const { role, rules, crime } = saga.chapters[state.chapter];
   const run = new RunState(role, {
-    seed, chapter: state.chapter, crime, story: { saga: saga.id, seed: state.seed, exId: state.exId ?? saga.cast[0].id, echo: state.replies?.[state.chapter - 1] ?? null },
+    seed, chapter: state.chapter, crime, venue: saga.venue, story: { saga: saga.id, seed: state.seed, exId: state.exId ?? saga.cast[0].id, echo: state.replies?.[state.chapter - 1] ?? null },
     rules: { ...rules, difficulty: state.difficulty, taken: [...state.taken], boons: [...state.boons] },
   });
   for (const id of state.knownBonds) if (!run.notebook.bonds.includes(id)) run.notebook.bonds.push(id);

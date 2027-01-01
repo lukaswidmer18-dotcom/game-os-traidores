@@ -1,5 +1,5 @@
 import { FOOTPRINT, GRAVES, LAYOUT, RUGS } from '../data/layout';
-import { DOOR_SIZE, GATED_DOORS, getGatedDoorCenter, OUTDOORS, Room, RoomSide, ROOMS } from '../data/world';
+import { DOOR_SIZE, GATED_DOORS, getGatedDoorCenter, OUTDOORS, Room, RoomSide, ROOMS, SECRET_ROOMS } from '../data/world';
 
 /**
  * A planta baixa da propriedade, a bico de pena sobre papel velho. Lê os mesmos
@@ -7,7 +7,6 @@ import { DOOR_SIZE, GATED_DOORS, getGatedDoorCenter, OUTDOORS, Room, RoomSide, R
  */
 type Ctx = CanvasRenderingContext2D;
 
-const SECRET = new Set(['basement', 'crypt']);
 const INK = '#33201a';
 const PENCIL = '#8a7257';
 const PAPER = '#dcc9a0';
@@ -17,7 +16,7 @@ export const PLAN_COLORS = { ink: INK, pencil: '#745d45', red: '#8f1f22', paper:
 
 /** O porão e a cripta só existem no mapa depois que alguém abre um caminho. */
 export function onMap(room: Room, opened: ReadonlySet<string>): boolean {
-  return !SECRET.has(room.id) || opened.size > 0;
+  return !SECRET_ROOMS.has(room.id) || opened.size > 0;
 }
 
 export interface PlanState {

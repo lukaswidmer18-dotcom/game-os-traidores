@@ -1,3 +1,4 @@
+import { TRAIN_ROUTINES } from './train/cast';
 /**
  * O que cada hóspede faz quando ninguém o interroga: manhã, tarde e fim do
  * dia. É retrato da pessoa, nunca pista: o papel não entra aqui.
@@ -75,6 +76,7 @@ export const ROUTINES: Record<string, [Haunt, Haunt, Haunt]> = {
     at('servants', 'tableRead', 'escreve fichas de todos os hóspedes', 'Mãos trêmulas: quatro. Interessante.'),
     at('kitchen', 'tableDining', 'cheira a comida antes de provar', 'Hábito profissional.'),
   ],
+  ...TRAIN_ROUTINES,
 };
 
 /** Quando o dia não é como os outros. */

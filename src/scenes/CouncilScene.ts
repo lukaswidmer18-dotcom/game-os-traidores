@@ -21,6 +21,7 @@ import { portraitKey } from '../assets/portraits';
 import { NODS, SWITCHES } from '../data/council';
 import { rememberCouncil } from '../systems/Memory';
 import { getRun, RunState } from '../systems/RunState';
+import type { Ballot } from '../systems/Notebook';
 import { Table, VoteResult } from '../systems/VoteSystem';
 import { Journal } from '../ui/Journal';
 import { showClash } from '../ui/clash';
@@ -58,6 +59,9 @@ export class CouncilScene extends Phaser.Scene {
   private speaker = '';
   private spoke = false;
   private voting = false;
+  /** Entre a primeira contagem e a segunda: a mesa espera o jogador. */
+  private deciding = false;
+  private chips: Phaser.GameObjects.Arc[] = [];
   private silent = false;
   private table!: Table;
   /** Em quem cada um pensava em votar na última olhada. */
@@ -82,7 +86,8 @@ export class CouncilScene extends Phaser.Scene {
     this.typewriter = null;
     this.selected = null;
     this.spoke = false;
-    this.voting = this.silent = false;
+    this.voting = this.silent = this.deciding = false;
+    this.chips = [];
     this.minds = {};
     this.tokens.clear();
     this.words = INTERRUPTIONS;
@@ -133,12 +138,12 @@ export class CouncilScene extends Phaser.Scene {
     Object.assign(this, { spoke: mark.spoke ?? false, silent: mark.silent ?? false, case: mark.case ?? null, defended: mark.defended, blamed: mark.blamed, words: mark.words ?? INTERRUPTIONS });
     this.table.courting = mark.case?.id ?? null;
     this.readTheRoom();
-    if (mark.vote) this.castVote(mark.vote.id);
+    if (mark.vote) this.castVote(mark.vote.id, mark.runoff);
     else this.playerTurn();
   }
 
   private toggleBook(): void {
-    if (this.voting || this.pause.isVisible()) return;
+    if ((this.voting && !this.deciding) || this.pause.isVisible()) return;
     if (this.journal.isVisible()) this.journal.close();
     else this.journal.open('board');
   }
@@ -576,16 +581,85 @@ export class CouncilScene extends Phaser.Scene {
 
   // --- Ato 4: revelação dos votos ---
 
-  private castVote(targetId: string | null): void {
+  /** `again`: o desempate já decidido antes de a partida ser retomada. */
+  private castVote(targetId: string | null, again?: { id: string | null }): void {
     if (this.voting) return;
     this.voting = true;
-    this.keep({ vote: { id: targetId } });
+    this.keep({ vote: { id: targetId }, runoff: again });
     this.slip?.show(null);
     this.clearDock();
     this.calm();
     this.table.courting = targetId;
     const result = this.table.vote(targetId);
-    const title = this.put(heading(this, DOCK.x + 20, DOCK.y + 12, 'Os votos são abertos', 22));
+    this.openBallots('Os votos são abertos', result, () => {
+      if (result.tied.length === 0) this.reveal(targetId, result);
+      else if (again) this.castRunoff(targetId, result, again.id);
+      else this.askRunoff(targetId, result);
+    });
+  }
+
+  /** Empate: todos veem a regra antes de ela valer, e quem não está em jogo vota outra vez. */
+  private askRunoff(first: string | null, result: VoteResult): void {
+    const { tied, counts } = result;
+    this.deciding = true;
+    this.calm();
+    audio.stinger('discovery');
+    for (const seat of this.seats.values()) {
+      const inPlay = tied.includes(seat.id);
+      this.tweens.add({ targets: seat.parts, alpha: inPlay ? 1 : 0.35, duration: 300 });
+      if (!inPlay) continue;
+      seat.frame.setStrokeStyle(3, 0xd8483c);
+      seat.face?.setMood('nervous');
+    }
+    this.clearDock();
+    const mine = tied.includes('player');
+    const names = tied.map((id) => (id === 'player' ? 'você' : nameOf(id)));
+    const list = `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+    this.put(heading(this, DOCK.x + 20, DOCK.y + 10, 'Empate', 24, UI.danger));
+    this.put(label(this, DOCK.x + 104, DOCK.y + 15, `${list.charAt(0).toUpperCase()}${list.slice(1)}, com ${counts[tied[0]]} ${counts[tied[0]] === 1 ? 'voto' : 'votos'} cada.`, { size: 17, fontStyle: 'bold', wrap: DOCK.w - 130 }));
+    this.put(label(this, DOCK.x + 20, DOCK.y + 46, `A mesa vota de novo, só entre ${tied.length === 2 ? 'os dois' : 'eles'}. Quem empatou não vota. Se empatar outra vez, sai quem levanta mais suspeita.`, { size: 16, color: UI.dim, wrap: DOCK.w - 40 }));
+    const choose = (id: string | null) => () => {
+      if (!this.deciding || this.journal.isVisible() || this.pause.isVisible()) return;
+      this.castRunoff(first, result, id);
+    };
+    if (mine) {
+      this.next = choose(null);
+      this.put(button(this, DOCK.x + DOCK.w / 2, DOCK.y + DOCK.h - 28, 260, 34, 'Esperar a decisão [E]', () => this.next?.(), { size: 16, tone: 'gold' }).root);
+      return;
+    }
+    const options = [...tied.map((id) => ({ id: id as string | null, text: nameOf(id) })), { id: null, text: 'Não votar' }];
+    const w = Math.min(190, (DOCK.w - 40 - (options.length - 1) * 8) / options.length);
+    this.picks = options.map(({ id }) => choose(id));
+    options.forEach(({ id, text }, i) => this.put(button(this, DOCK.x + DOCK.w / 2 + (i - (options.length - 1) / 2) * (w + 8), DOCK.y + DOCK.h - 28, w, 34, `${i + 1}  ${text}`, () => this.picks[i](), { size: 16, tone: id ? 'gold' : 'plain' }).root));
+  }
+
+  private castRunoff(first: string | null, before: VoteResult, choice: string | null): void {
+    this.deciding = false;
+    this.keep({ vote: { id: first }, runoff: { id: choice } });
+    this.clearDock();
+    this.calm();
+    for (const chip of this.chips) this.tweens.add({ targets: chip, alpha: 0, duration: 200, onComplete: () => chip.destroy() });
+    this.chips = [];
+    for (const seat of this.seats.values()) {
+      seat.votes = 0;
+      this.tweens.add({ targets: seat.parts, alpha: 1, duration: 200 });
+    }
+    const second = this.table.runoff(before.tied, choice);
+    const final: VoteResult = { ...before, eliminatedId: second.eliminatedId };
+    const end = () => this.reveal(choice ?? first, final, second.ballots);
+    this.openBallots('O desempate', second, () => {
+      if (second.tied.length === 0) end();
+      else this.say('Empate de novo', `Não há terceira votação. Sai quem levanta mais suspeita à mesa: ${second.eliminatedId === 'player' ? 'você' : nameOf(second.eliminatedId)}.`, undefined, end, UI.danger);
+    });
+  }
+
+  /** As cédulas, uma a uma, com a mesa prendendo a respiração antes da última. */
+  private openBallots(name: string, result: VoteResult, done: () => void): void {
+    if (result.ballots.length === 0) {
+      done();
+      return;
+    }
+    const title = this.put(heading(this, DOCK.x + 20, DOCK.y + 12, name, 22));
     const tally = this.put(label(this, DOCK.x + 20, DOCK.y + 50, '', { size: 19 }));
 
     // Antes do último voto, a mesa prende a respiração
@@ -620,20 +694,21 @@ export class CouncilScene extends Phaser.Scene {
         if (ballot.said) this.setToken(ballot.voterId, ballot.targetId);
         const slot = seat.votes++;
         const chip = this.add.circle(from.x, from.y, 7, 0xc8382f).setStrokeStyle(2, 0xffd9b0).setDepth(6);
+        this.chips.push(chip);
         this.tweens.add({ targets: chip, x: seat.x - 24 + (slot % 5) * 12, y: seat.y + 26 - Math.floor(slot / 5) * 13, duration: 330, ease: 'Cubic.easeIn' });
       });
     });
     this.time.delayedCall(700 + result.ballots.length * 780 + pause + 500, () => {
       title.destroy();
       tally.destroy();
-      this.reveal(targetId, result);
+      done();
     });
   }
 
-  private reveal(playerVote: string | null, result: VoteResult): void {
+  private reveal(playerVote: string | null, result: VoteResult, runoff?: Ballot[]): void {
     const id = result.eliminatedId;
     const npc = this.run.npc(id);
-    this.run.notebook.councils.push({ day: this.run.day, eliminatedId: id, ballots: result.ballots, ...(this.silent ? { silent: true } : {}) });
+    this.run.notebook.councils.push({ day: this.run.day, eliminatedId: id, ballots: result.ballots, ...(this.silent ? { silent: true } : {}), ...(runoff ? { tied: result.tied, runoff } : {}) });
 
     const shade = this.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x050108, 0).setOrigin(0).setDepth(20).setInteractive();
     this.tweens.add({ targets: shade, fillAlpha: 0.9, duration: 500 });

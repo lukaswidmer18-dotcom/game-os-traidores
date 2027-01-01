@@ -2,6 +2,7 @@ import { Rng } from '../core/rng';
 import { DIARY, HIDDEN, KEEPSAKES, OBSERVATIONS, OPEN_SIGNS } from '../data/evidence';
 import { joinNames, nameOf } from '../data/npcs';
 import { inRoom } from '../data/rooms';
+import { venueNow } from '../data/venue';
 import { OPEN_AIR } from '../data/traces';
 import { TRAIT_KINDS, TraitKind } from '../data/traits';
 import { Happened, Moment, MOMENTS, REBUILT, SUMMARY } from '../data/scenes';
@@ -163,11 +164,9 @@ export function canPlant(run: RunState): boolean {
   return run.isPlayerTraitor() && !run.notebook.searched.includes(`${run.day}:plantado`);
 }
 
-/** Uma cama para cada um: quatro no Corredor, quatro na Ala dos Criados. */
+/** Uma cama para cada um, sempre a mesma na partida. */
 export function bedOf(run: RunState, npcId: string): { room: string; x: number; y: number } {
-  const beds = [
-    ...[28, 78, 210, 260].map((x) => ({ room: 'corridor', x, y: 196 })), ...[66, 108, 218, 262].map((x) => ({ room: 'servants', x, y: 188 })),
-  ];
+  const { beds } = venueNow();
   const order = new Rng(run.seed ^ 0x3bed).shuffle(run.roster.map((n) => n.id));
   return beds[order.indexOf(npcId) % beds.length];
 }

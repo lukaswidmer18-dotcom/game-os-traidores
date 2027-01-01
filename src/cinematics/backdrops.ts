@@ -494,6 +494,8 @@ const farHills = (ctx: Ctx): void => hill(ctx, PW, BACK_H, '#6a5480', (x) => 96 
 
 const house = (ctx: Ctx): void => mansion(ctx, '#2c1c3c', '#c87c6c');
 
+const houseNight = (ctx: Ctx): void => mansion(ctx, '#0b0816', '#2c2850');
+
 const road = (ctx: Ctx): void => {
   hill(ctx, PW, BACK_H, '#33304e', (x) => 110 + Math.sin(x / 31 + 1) * 5);
   for (let y = 109; y < BACK_H; y++) rect(ctx, 88 + (y - 109) * 1.5, y, 9 + (y - 109) * 1.6, 1, y % 5 ? '#c08a78' : '#e8b490');
@@ -543,5 +545,5 @@ const beam = (ctx: Ctx): void => {
 export const ART = {
   letter, paper, script, quill, blot, flame, clock, mirrorWall, mirrorGlass, figure, hand, parlor, fire, chair, reach, dark, arch, lantern,
   safeDoor, dial, dining, cloth, stairs, frame, foyer, inside, tablecloth, envelope, match, study, pendulum, armchair, velhart, stranger,
-  theater, drape, beam, restingHand, key, dawnSky, sun, cloud, farHills, house, road, pines,
+  theater, drape, beam, restingHand, key, dawnSky, sun, cloud, farHills, house, houseNight, road, pines,
 };

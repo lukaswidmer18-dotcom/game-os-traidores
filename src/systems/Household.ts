@@ -1,6 +1,7 @@
 import { Rng } from '../core/rng';
 import { g, joinNames, nameOf } from '../data/npcs';
 import { inRoom } from '../data/rooms';
+import { onTrain, venueNow } from '../data/venue';
 import { ChatKind, CHATS, CHATS_MORE, Haunt, REACTIONS, ROUTINES } from '../data/routines';
 import { partnerIn } from '../data/relations';
 import { Claim } from './CaseFile';
@@ -26,7 +27,7 @@ export function hauntOf(run: RunState, npcId: string, phase: number): Haunt {
   const relation = run.relationOf(npcId);
   const lost = relation && partnerIn(relation, npcId);
   if (run.day > 1 && phase === 1 && lost && !run.isAlive(lost)) {
-    return { ...REACTIONS.mourning, doing: REACTIONS.mourning.doing.replace('{nome}', nameOf(lost)) };
+    return { ...REACTIONS.mourning, ...venueNow().mourn, doing: (onTrain() ? 'olha para o lugar vazio de {nome}' : REACTIONS.mourning.doing).replace('{nome}', nameOf(lost)) };
   }
   if (run.day > 1 && phase === 0 && victim) {
     const crowd = new Rng(run.seed ^ (run.day * 0x41c64e6d)).shuffle(run.aliveNPCs.filter((n) => !run.isTaken(n.id))).slice(0, 2);
@@ -35,7 +36,7 @@ export function hauntOf(run: RunState, npcId: string, phase: number): Haunt {
     }
   }
   const ballots = run.notebook.councils.find((c) => c.day === run.day - 1)?.ballots ?? [];
-  if (phase === 2 && ballots.filter((b) => b.targetId === npcId).length >= 2) return REACTIONS.shunned;
+  if (phase === 2 && ballots.filter((b) => b.targetId === npcId).length >= 2) return { ...REACTIONS.shunned, ...venueNow().shun };
   return ROUTINES[npcId][phase];
 }
 

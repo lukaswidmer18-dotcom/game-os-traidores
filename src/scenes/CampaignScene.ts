@@ -12,6 +12,8 @@ import { audio } from '../systems/AudioSystem';
 import { aftermathPages, CampaignState, chapterActions, chooseEnding, newCampaign, rescue, retryFinale, startChapter, storyOf, takeBoon, withActions } from '../systems/Campaign';
 import { Boon, BOONS, DIFFICULTIES, LEVELS } from '../systems/rules';
 import { crimeFilm } from '../cinematics/crimes';
+import { trainArrival } from '../cinematics/train';
+import { useVenue } from '../data/venue';
 import { getRun, resumeRun, RunState } from '../systems/RunState';
 import { clearSavedRun, loadCampaign, loadDifficulty, loadNotes, loadRun, saveCampaign, saveNotes } from '../systems/SaveSystem';
 import { sceneOf } from '../systems/Bookmark';
@@ -51,6 +53,8 @@ export class CampaignScene extends Phaser.Scene {
     this.leaving = false;
     this.partner = null;
     this.details = false;
+    // A tela fala do lugar da história, mesmo que a última partida tenha sido noutro
+    useVenue(this.saga.venue ?? 'mansion');
     this.state = loadCampaign(this.sagaId) ?? newCampaign(null, loadDifficulty(), undefined, this.sagaId);
     ensurePortraits(this);
     ensureCharacterArt(this);
@@ -131,15 +135,16 @@ export class CampaignScene extends Phaser.Scene {
     const { x, w } = SIDE;
     const chosen = this.saga.cast.find((n) => n.id === this.partner);
     this.put(heading(this, x, 150, this.saga.prologue.title, 34));
-    this.put(label(this, x, 200, this.saga.prologue.question, { size: 19, color: '#e0d2cc', wrap: w }));
+    const asked = this.put(label(this, x, 200, this.saga.prologue.question, { size: 19, color: '#e0d2cc', wrap: w }));
+    const y = Math.max(268, asked.y + asked.height + 14);
     if (!chosen) {
-      this.put(label(this, x, 268, 'Toque num retrato.', { size: 16, color: UI.gold }));
+      this.put(label(this, x, y, 'Toque num retrato.', { size: 16, color: UI.gold }));
       return;
     }
-    this.put(heading(this, x, 272, chosen.name, 38));
-    this.put(label(this, x, 322, `${this.saga.prologue.label(chosen)}. ${chosen.personality}`, { size: 16, color: '#c9b5ac', wrap: w }));
+    this.put(heading(this, x, y + 4, chosen.name, 38));
+    this.put(label(this, x, y + 54, `${this.saga.prologue.label(chosen)}. ${chosen.personality}`, { size: 16, color: '#c9b5ac', wrap: w }));
     const start = () => this.commit({ ...this.state, exId: this.partner });
-    this.put(button(this, x + 115, 432, 230, 46, 'Começar a história', start, { size: 19, tone: 'gold' }).root);
+    this.put(button(this, x + 115, y + 164, 230, 46, 'Começar a história', start, { size: 19, tone: 'gold' }).root);
     this.enter = start;
   }
 
@@ -229,7 +234,7 @@ export class CampaignScene extends Phaser.Scene {
       resumeRun(saved);
       this.leave(sceneOf(saved));
     } : () => this.begin();
-    this.put(button(this, x + 115, y, 230, 48, saved ? (saved.bookmark?.scene === 'night' ? `Continuar, noite ${saved.day}` : `Continuar, dia ${saved.day}`) : 'Começar a noite', go, { size: 20, tone: 'gold' }).root);
+    this.put(button(this, x + 115, y, 230, 48, saved ? (saved.bookmark?.scene === 'night' ? `Continuar, noite ${saved.day}` : `Continuar, dia ${saved.day}`) : this.saga.words.begin, go, { size: 20, tone: 'gold' }).root);
     this.put(button(this, x + 115, y + 54, 230, 34, 'Regras e dificuldade', () => this.toggleDetails(), { size: 15 }).root);
     this.enter = go;
   }
@@ -287,11 +292,11 @@ export class CampaignScene extends Phaser.Scene {
       y += 8;
     }
     if (taken.length > 0) {
-      section('A casa ficou com');
+      section(this.saga.words.lost);
       line(`${joinNames(taken)}.`);
     }
     this.put(button(this, x + 50, 522, 100, 32, 'Pronto', () => this.toggleDetails(), { size: 15 }).root);
-    if (saved) this.put(button(this, x + 190, 522, 164, 32, 'Recomeçar a noite', () => this.begin(), { size: 15 }).root);
+    if (saved) this.put(button(this, x + 190, 522, 164, 32, this.saga.words.restart, () => this.begin(), { size: 15 }).root);
     this.enter = () => this.toggleDetails();
   }
 
@@ -304,7 +309,9 @@ export class CampaignScene extends Phaser.Scene {
     // O primeiro capítulo segue a ordem dos fatos: carta, estrada, saguão, jantar, crime
     const { title, epigraph } = this.saga.chapters[this.state.chapter];
     const card = titleCard(ROMAN[this.state.chapter], title.split(': ').pop()!, epigraph);
-    const film = this.sagaId !== 'midnights' ? [card, narration(pages, story), crimeFilm(getRun().crime)] : this.state.chapter > 0 ? [card, narration(pages, story)] : [
+    const film = this.sagaId === 'journey' && this.state.chapter === 0
+      ? [card, narration(pages.slice(0, 2), story), trainArrival, narration(pages.slice(2), story), crimeFilm(getRun().crime)]
+      : this.sagaId !== 'midnights' ? [card, narration(pages, story), crimeFilm(getRun().crime)] : this.state.chapter > 0 ? [card, narration(pages, story)] : [
       card, narration(pages.slice(0, 2), story), arrival, narration(pages.slice(2), story),
       dinner(this.saga.cast, 'Oito hóspedes à mesa. Um deles já sabia como a noite terminaria.'), safe,
     ];
@@ -373,9 +380,9 @@ export class CampaignScene extends Phaser.Scene {
     this.put(heading(this, x, 138, 'Fim', 20, '#a8909c'));
     const title = this.put(heading(this, x, 166, endingTitle(this.saga, ending!, bond), 38).setWordWrapWidth(w));
     const lines = [
-      `${results.filter((r) => r === 'won').length} de ${this.saga.chapters.length} noites vencidas.`,
-      free ? 'Os oito saíram da casa.' : `Ficaram nos retratos: ${joinNames(taken)}.`,
-      best ? 'Você também. Era o desfecho mais difícil de achar.' : 'Há outros desfechos.',
+      `${results.filter((r) => r === 'won').length} de ${this.saga.chapters.length} ${this.saga.words.won}.`,
+      free ? this.saga.words.free : `${this.saga.words.kept}: ${joinNames(taken)}.`,
+      best ? this.saga.words.best : 'Há outros desfechos.',
     ];
     this.put(label(this, x, 182 + title.height, lines.join('\n'), { size: 18, color: '#e0d2cc', wrap: w, lineSpacing: 6 }));
     this.put(button(this, x + 115, 410, 230, 42, 'Refazer a última noite', () => this.commit(retryFinale(this.state)), { size: 17, tone: 'gold' }).root);

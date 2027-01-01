@@ -3,6 +3,7 @@ import { arrange, BEATS, Mood, STINGERS, TEMPO } from '../audio/score';
 import { RATE, Wave } from '../audio/dsp';
 import { DUCK, SCORE_TRIM, spaceOf, trimOf } from '../audio/mix';
 import { toGain } from '../audio/loudness';
+import { onTrain } from '../data/venue';
 import { OUTDOORS } from '../data/world';
 
 /**
@@ -19,7 +20,7 @@ const CHANNELS: Channel[] = ['music', 'voice', 'sfx', 'ambience'];
 /** Canal da mesa. 'world' é a casa (passos, portas) e cede à fala; 'sfx' são sustos e botões. */
 type Bus = Channel | 'world';
 export type StingerKind = keyof typeof STINGERS;
-type Loop = 'rain' | 'wind' | 'fire' | 'water' | 'clock';
+type Loop = 'rain' | 'wind' | 'fire' | 'water' | 'clock' | 'rails';
 
 /** Fonte de som parada no mapa: lareira, relógio, fonte. */
 export interface Emitter {
@@ -443,9 +444,11 @@ class AudioSystem {
 
   /** Ajusta os laços: base da cena mais o que estiver perto do jogador. */
   private layBed(mood: Mood, at: { x: number; y: number; roomId: string } | null): void {
-    const bed = BEDS[mood];
+    // No trem, os trilhos soam em todo lugar, e mais alto perto de uma porta aberta
+    const rails: [number, number] = [at && OUTDOORS.has(at.roomId) ? 0.9 : 0.55, at && OUTDOORS.has(at.roomId) ? 5200 : 1100];
+    const bed = { ...BEDS[mood], ...(onTrain() && ['day', 'night', 'council'].includes(mood) ? { rails } : {}) };
     const time = at ? 0.18 : 0.9;
-    for (const name of ['rain', 'wind', 'fire', 'water', 'clock'] as Loop[]) {
+    for (const name of ['rain', 'wind', 'fire', 'water', 'clock', 'rails'] as Loop[]) {
       let [gain, cutoff] = bed[name] ?? [0, 2000];
       let pan = 0;
       if (at) {

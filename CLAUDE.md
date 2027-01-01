@@ -34,6 +34,7 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Os bilhetes (`systems/Guide.ts`) são uma função pura do estado: nunca dizem quem mente, e cada um tem um critério de conclusão. O primeiro caso é sorteado até ter uma contradição que envolva o culpado.
 - Pista não pede cultura geral. O texto do achado diz o traço com todas as letras; o raciocínio do jogador é cruzar com as pessoas.
 - Cômodo novo onde pode haver crime: pinte-o em `PLACES` (`assets/sceneArt.ts`), senão o teste falha. Os momentos (`data/scenes.ts`) são sempre verdade e nunca apontam uma pessoa; a capa das sombras é igual para todos.
+- O caso pode ser na mansão ou no trem (`data/venue.ts`). `ROOMS`, `NIGHT_ROOMS`, `SECRETS` e o tamanho do mundo mudam com `useVenue`: leia na hora, nunca guarde em constante de módulo. Ler uma partida salva muda o lugar. Texto geral novo que cite a casa precisa passar em `tests/train.test.ts`.
 - Tela larga: as coordenadas seguem 0..800 ao centro. Fundo de ponta a ponta usa `WIDE` (ou `layer`, que já pinta a sobra); o que mora na borda usa `pin`. Quem entra ou sai de cena parte de fora de `WIDE`. Ponteiro em coordenada de tela precisa descontar `sideMargin()`.
 - Rotinas e reações (`data/routines.ts`) nunca leem o papel. Conversa ouvida às escondidas é sempre verdadeira; quem pede segredo mentiu sobre a noite, mas pode ser por vergonha. Hóspede novo precisa de três lugares, o primeiro no `startRoom`.
 - Conselho: `Table` sorteia o gosto de cada um uma vez e a opinião vira função da suspeita. Nada mexe em voto diretamente: mude a suspeita e chame `readTheRoom`. Falas de `data/council.ts` servem aos dois papéis.
@@ -51,7 +52,7 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Plano dos Traidores: `planOf(run)`, tirado da semente. Efeito novo precisa de uma brecha que o jogador possa ler, nunca de um texto que entregue o papel, e de passar no teste de equilíbrio por plano.
 - Acontecimento novo: texto em `data/happenings.ts`, regra em `systems/Happenings.ts`. Precisa de uma escolha sem custo, de sorteio próprio, e de só revelar verdades que o jogo já tem. Nunca depende do papel de quem aparece.
 - Pista nova: texto em `data/traces.ts`, regra em `data/clues.ts`, com sorteio próprio (`varyClues`). Toda pista não plantada é verdade sobre a noite, e os testes conferem. O jogo compara o palpite do jogador com o álibi, mas nunca diz se o palpite está certo.
-- Há duas campanhas em `data/sagas.ts`. Capítulo se lê com `chapterOf(run)`, nunca por `CHAPTERS[...]`; elenco da cena vem de `cast.eight`. Campanha ou partida salva sem `saga` é das Meias-Noites.
+- Há três campanhas em `data/sagas.ts`. Campanha com `venue` joga noutro lugar. O texto das páginas do Noturno aparece dentro e fora do trem: não use palavras que `local` troca (há teste). Capítulo se lê com `chapterOf(run)`, nunca por `CHAPTERS[...]`; elenco da cena vem de `cast.eight`. Campanha ou partida salva sem `saga` é das Meias-Noites.
 - Objeto de tela não usa `setScrollFactor(0)`: a câmera da interface já desloca a margem da tela larga.
 - `NPC_DATA` são os oito da primeira campanha; `GUEST_POOL`, os doze possíveis. Em partida, use sempre `run.roster`.
 - Cômodo novo: entra em `ROOMS`, `WINGS` e `LAYOUT`, em `rooms.ts` (nome e preposição), no piso e no papel de parede. A porta vai declarada dos dois lados.

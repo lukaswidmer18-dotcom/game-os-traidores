@@ -91,11 +91,11 @@ export function saveNotes(on: boolean): void {
 }
 
 export function notesFor(run: RunState): boolean {
-  return run.chapter === 0 && run.story?.saga !== 'theater' && loadNotes();
+  return run.chapter === 0 && (run.story?.saga ?? 'midnights') === 'midnights' && loadNotes();
 }
 
 export type Slot = 'case' | SagaId;
-const SLOTS: Slot[] = ['case', 'midnights', 'theater'];
+const SLOTS: Slot[] = ['case', 'midnights', 'theater', 'journey'];
 const slotKey = (slot: Slot): string => (slot === 'case' ? RUN_KEY : `${RUN_KEY}.${slot}`);
 
 export function slotOf(run: { chapter: number | null; story?: { saga?: SagaId } }): Slot {
@@ -174,6 +174,12 @@ export function saveCampaign(state: CampaignState): void {
   const saga = state.saga ?? 'midnights';
   campaigns.set(saga, state);
   write(campaignKey(saga), JSON.stringify(state));
+  if (state.ending) write(`${campaignKey(saga)}.fim`, 'sim');
+}
+
+/** Já se viu um desfecho desta campanha, mesmo que ela tenha recomeçado. */
+export function hasFinished(saga: SagaId): boolean {
+  return read(`${campaignKey(saga)}.fim`) !== null || !!loadCampaign(saga)?.ending;
 }
 
 /** Sem armazenamento, a campanha ainda vale enquanto a página estiver aberta. */

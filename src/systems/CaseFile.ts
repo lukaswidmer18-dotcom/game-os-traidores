@@ -59,6 +59,8 @@ export interface Conflict {
   b: string;
   room: string;
   chalk?: boolean;
+  /** No trem: ninguém viu esta pessoa passar. */
+  line?: boolean;
 }
 
 /** Cômodo a verificar depois que alguém muda a própria história. */
@@ -132,7 +134,7 @@ export function simulateNight(input: NightInput): NightRecord {
     }
   }
 
-  const emptyRoom = () => rooms[Math.floor(rng.next() * rooms.length)] ?? 'hall';
+  const emptyRoom = () => rooms[Math.floor(rng.next() * rooms.length)] ?? NIGHT_ROOMS[1];
   const inventAlibi = (id: string, boldness: number): Claim => {
     if (groups.length > 0 && rng.chance(boldness)) {
       const group = rng.pick(groups);

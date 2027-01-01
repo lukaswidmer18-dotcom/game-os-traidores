@@ -39,6 +39,8 @@ export interface CouncilMark {
   words?: number;
   /** Voto já dado: os papéis se abrem de novo, com o mesmo resultado. */
   vote?: { id: string | null };
+  /** Voto do desempate, se já foi dado. */
+  runoff?: { id: string | null };
   /** O Conselho decidiu a partida: falta só o desfecho. */
   over?: boolean;
 }
@@ -70,7 +72,7 @@ export function whereLeft(run: RunState): string {
 
 export function titleOf(run: RunState): string {
   const chapter = chapterOf(run);
-  return chapter ? `${sagaBy(run.story?.saga).title}: ${chapter.title}` : `Caso avulso, ${run.isPlayerTraitor() ? 'Traidor' : 'Investigador'}`;
+  return chapter ? `${sagaBy(run.story?.saga).title}: ${chapter.title}` : `${run.venue === 'train' ? 'Caso no trem' : 'Caso avulso'}, ${run.isPlayerTraitor() ? 'Traidor' : 'Investigador'}`;
 }
 
 /** Quem volta dias depois não lembra em que pé estava. */

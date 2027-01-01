@@ -4,7 +4,7 @@ import { Rng } from '../core/rng';
  * O crime que abre o caso. Todos têm o mesmo alvo por trás: o cofre de
  * Velhart e o que ele guarda. Muda a cena, a primeira pista e o que ela vale.
  */
-export type CrimeId = 'theft' | 'poison' | 'arson' | 'blackmail' | 'kidnap';
+export type CrimeId = 'theft' | 'poison' | 'arson' | 'blackmail' | 'kidnap' | 'mail' | 'stoker' | 'brake';
 
 export interface Crime {
   title: string;
@@ -78,11 +78,50 @@ export const CRIMES: Record<CrimeId, Crime> = {
     deed: 'levou o caseiro',
     confession: 'Fui eu quem levou o caseiro. Era o único que sabia o segredo do cofre, além do dono.',
   },
+  mail: {
+    title: 'O Envelope de Velhart', room: 'mail',
+    film: 'Três lacres, um envelope. Alguém não quis esperar a chegada.',
+    morning: 'De manhã, o guarda do Vagão-Correio não acordava, e o cofre estava aberto.',
+    investigator:
+      'Um envelope de Velhart sumiu do cofre do Vagão-Correio. Dois dos oito passageiros são Traidores. Pergunte onde cada um estava. No trem, quem ficou no meio do caminho conta quantos viu passar: o número tem de bater com os álibis.',
+    traitor:
+      'Você abriu o cofre do Vagão-Correio e levou o envelope de Velhart. No Conselho vão perguntar onde você estava, e aqui as pessoas contam quem passa. Descubra que vagão ficou vazio e destrua os rastros que deixou.',
+    deed: 'roubou o envelope',
+    confession: 'Fui eu quem abriu o cofre do correio. Eu precisava saber se o meu nome estava lá dentro.',
+  },
+  stoker: {
+    title: 'O Foguista', room: 'tender',
+    film: 'O foguista desceu para pôr água. Alguém passou o trinco.',
+    morning: 'De manhã, o Vagão do Carvão estava vazio, e o trem corria sem ninguém na frente.',
+    investigator:
+      'O foguista foi trancado para fora do trem na última parada, e as alavancas estão amarradas. Dois dos oito passageiros são Traidores. Pergunte onde cada um estava e quantos viu passar: o número tem de bater com os álibis.',
+    traitor:
+      'Você trancou o foguista para fora, na última parada, e o trem corre sozinho. Vão perguntar onde você estava, e aqui as pessoas contam quem passa. Descubra que vagão ficou vazio e recolha os rastros que deixou.',
+    deed: 'deixou o foguista para trás',
+    confession: 'Fui eu quem passou o trinco. Sem foguista, ninguém ia parar este trem antes de eu achar o envelope.',
+  },
+  brake: {
+    title: 'O Freio Serrado', room: 'freight',
+    film: 'Ferro contra ferro, devagar. O trilho cobria o barulho.',
+    morning: 'De manhã, a alavanca do freio estava serrada até a metade, no Vagão de Carga.',
+    investigator:
+      'Alguém serrou a alavanca do freio, no Vagão de Carga, para o trem passar direto pela estação. Dois dos oito passageiros são Traidores. Cruze os álibis com o número de pessoas que cada um viu passar.',
+    traitor:
+      'Você serrou a alavanca do freio, no Vagão de Carga. Ninguém deveria chegar a Velhart. Vão perguntar onde você estava: descubra que vagão ficou vazio na véspera e suma com os rastros antes do Conselho.',
+    deed: 'serrou o freio',
+    confession: 'Fui eu quem serrou o freio. Melhor passar direto do que ver aquele homem abrir a porta.',
+  },
 };
 
 export const CRIME_ORDER: CrimeId[] = ['theft', 'poison', 'arson', 'blackmail', 'kidnap'];
 
-/** O número do caso decide o crime: quem recebe um desafio joga o mesmo. */
+export const TRAIN_CRIMES: CrimeId[] = ['mail', 'stoker', 'brake'];
+
+/** Na mansão, o número do caso decide o crime: quem recebe um desafio joga o mesmo. */
 export function crimeOf(seed: number): CrimeId {
   return new Rng(seed ^ 0x2545f491).pick(CRIME_ORDER);
+}
+
+export function trainCrimeOf(seed: number): CrimeId {
+  return new Rng(seed ^ 0x2545f491).pick(TRAIN_CRIMES);
 }

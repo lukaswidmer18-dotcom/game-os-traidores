@@ -22,7 +22,7 @@ import { catchRisk, finishNight, nightRisk, planNight, resolveNight } from '../s
 import { RunState } from '../src/systems/RunState';
 import { MEMORIES } from '../src/cinematics/memories';
 import { MOTIVES } from '../src/data/motives';
-import { GUEST_POOL, nameOf, NPC_DATA } from '../src/data/npcs';
+import { GUEST_POOL, HOUSE_POOL, nameOf, NPC_DATA } from '../src/data/npcs';
 import { confessionOf } from '../src/systems/confession';
 import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, WINGS } from '../src/data/world';
 import { NavGrid } from '../src/world/nav';
@@ -310,7 +310,7 @@ describe('elenco', () => {
       for (const h of new Set(hair)) expect(hair.filter((x) => x === h).length).toBeGreaterThan(1);
       expect(new Set(hair).size).toBe(3);
     }
-    expect(Object.keys(seen)).toHaveLength(GUEST_POOL.length);
+    expect(Object.keys(seen).sort()).toEqual(HOUSE_POOL.map((n) => n.id).sort());
     for (const count of Object.values(seen)) expect(count / SEEDS.length).toBeGreaterThan(0.5);
   });
 
@@ -560,7 +560,7 @@ describe('vida da casa', () => {
   const nav = new NavGrid();
 
   it('todo hóspede tem um dia inteiro, em cômodos e móveis que existem e aos quais se chega', () => {
-    for (const npc of GUEST_POOL) {
+    for (const npc of HOUSE_POOL) {
       expect(ROUTINES[npc.id], npc.id).toHaveLength(PHASES);
       expect(ROUTINES[npc.id][0].room, npc.id).toBe(npc.startRoom);
       for (const haunt of ROUTINES[npc.id]) {
@@ -1109,6 +1109,50 @@ describe('ficar em silêncio no Conselho', () => {
     }
   });
 
+  it('empate leva a uma segunda votação só entre os empatados, e ela sempre decide', () => {
+    let ties = 0;
+    let again = 0;
+    for (let seed = 1; seed <= 700; seed++) for (const role of ['investigator', 'traitor'] as const) {
+      const run = new RunState(role, { seed });
+      for (const n of run.aliveNPCs) run.addSuspicion(n.id, (seed * 7 + n.id.length * 13) % 30);
+      if (role === 'traitor') run.changeThreat(40);
+      const table = new Table(run);
+      const first = table.vote(run.aliveNPCs[0].id);
+      const most = Math.max(...Object.values(first.counts));
+      const leaders = Object.keys(first.counts).filter((id) => first.counts[id] === most);
+      expect(first.tied).toEqual(leaders.length > 1 ? leaders : []);
+      if (first.tied.length === 0) continue;
+      ties++;
+      const choice = first.tied.includes('player') ? null : first.tied[0];
+      const second = table.runoff(first.tied, choice);
+      expect(first.tied).toContain(second.eliminatedId);
+      for (const b of second.ballots) {
+        expect(first.tied).toContain(b.targetId);
+        expect(first.tied).not.toContain(b.voterId);
+        expect(b.said).toBeUndefined();
+      }
+      expect(second.ballots.some((b) => b.voterId === 'player')).toBe(choice !== null);
+      if (second.tied.length > 0) {
+        again++;
+        for (const id of second.tied) expect(run.suspicionOf(second.eliminatedId)).toBeGreaterThanOrEqual(run.suspicionOf(id));
+      }
+      // Retomada no meio do desempate, a mesa vota igual
+      expect(new Table(run, JSON.parse(JSON.stringify(table.state()))).runoff(first.tied, choice)).toEqual(second);
+    }
+    expect(ties).toBeGreaterThan(60);
+    expect(again).toBeGreaterThan(0);
+  });
+
+  it('sem ninguém livre para votar, a suspeita decide', () => {
+    const run = new RunState('investigator', { seed: 3 });
+    const [a, b] = run.aliveNPCs;
+    run.aliveNPCs = [a, b];
+    run.addSuspicion(b.id, 60);
+    const end = new Table(run).runoff([a.id, b.id], null);
+    expect(end.ballots).toEqual([]);
+    expect(end.eliminatedId).toBe(b.id);
+  });
+
   it('calar sem provas quase não custa; calar com provas, ou de novo, custa mais', () => {
     const drop = (setup: (run: RunState) => void) => {
       const run = new RunState('investigator', { seed: 21 });
@@ -1174,7 +1218,7 @@ describe('ouvir de longe', () => {
 describe('vozes dos hóspedes', () => {
   const texts = Object.entries(VOICES).flatMap(([id, voice]) => Object.entries(voice).flatMap(([kind, lines]) => (lines as string[]).map((line) => ({ id, kind, line }))));
 
-  it('cada um dos doze tem todas as falas, e nenhuma é de outro', () => {
+  it('cada pessoa tem todas as falas, e nenhuma é de outro', () => {
     expect(Object.keys(VOICES).sort()).toEqual(GUEST_POOL.map((n) => n.id).sort());
     for (const { id, kind, line } of texts) {
       expect(line.length, `${id}:${kind}`).toBeLessThan(150);

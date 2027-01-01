@@ -1,6 +1,7 @@
 import { joinNames, nameOf } from '../data/npcs';
 import { BOND_DEFENSE, isHostile, partnerIn, TIE_DEFENSE } from '../data/relations';
-import { inRoom, toRoom } from '../data/rooms';
+import { inRoom, NIGHT_ROOMS, toRoom } from '../data/rooms';
+import { onTrain } from '../data/venue';
 import { SHAPE_TEXT } from '../data/traps';
 import { sameShape } from './Traps';
 import { TRAIT_LABEL } from '../data/traits';
@@ -116,6 +117,7 @@ export function evidenceAgainst(run: RunState, npcId: string): Evidence[] {
       const other = nameOf(c.a === npcId ? c.b : c.a);
       if (c.chalk) out.push({ text: `O giz nos sapatos levou ${toRoom(c.room)} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 18, kind: 'witnessed' });
       else if (c.b === 'player') out.push({ text: `Você viu com os próprios olhos ${inRoom(c.room)} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 20, kind: 'witnessed' });
+      else if (c.line && c.a === npcId) out.push({ text: `Ninguém viu passar: ${other} contou (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 14, kind: 'conflict', otherId: c.b });
       else if (c.a === c.b) out.push({ text: `Contradisse a própria história (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 15, kind: 'self' });
       else out.push({ text: `Versão contradita por ${other} (${c.night === 0 ? 'véspera' : `noite ${c.night}`})`, weight: 11, kind: 'conflict', otherId: c.a === npcId ? c.b : c.a });
     }
@@ -397,7 +399,7 @@ export interface AlibiOption {
 /** Quatro cômodos possíveis: alguns estavam vazios, outros têm testemunhas. */
 export function alibiOptions(run: RunState): AlibiOption[] {
   const occupied = [...new Set(Object.values(run.lastNight.truth))].filter((r) => r !== run.lastNight.crimeRoom);
-  const empty = ['library', 'hall', 'corridor', 'kitchen', 'garden', 'cellar', 'greenhouse', 'chapel', 'master']
+  const empty = (onTrain() ? NIGHT_ROOMS : ['library', 'hall', 'corridor', 'kitchen', 'garden', 'cellar', 'greenhouse', 'chapel', 'master'])
     .filter((r) => !occupied.includes(r) && r !== run.lastNight.crimeRoom);
   return run.rng
     .shuffle([...run.rng.shuffle(occupied).slice(0, 2), ...run.rng.shuffle(empty).slice(0, 2)])

@@ -1,3 +1,5 @@
+import { TRAIN_IN, TRAIN_SHORT } from './train/place';
+
 /** Cômodos onde os hóspedes passam a noite, com a preposição certa. */
 const ROOM_IN: Record<string, string> = {
   foyer: 'no Foyer', library: 'na Biblioteca', office: 'no Escritório', hall: 'no Salão Principal',
@@ -6,6 +8,7 @@ const ROOM_IN: Record<string, string> = {
   basement: 'no Porão', crypt: 'na Cripta', gallery: 'na Galeria', observatory: 'no Observatório',
   billiard: 'no Salão de Jogos', theater: 'no Teatro', lake: 'no Lago', stable: 'no Estábulo', cemetery: 'no Cemitério',
   boathouse: 'na Casa de Barcos', laundry: 'na Lavanderia', infirmary: 'na Enfermaria', servants: 'na Ala dos Criados',
+  ...TRAIN_IN,
 };
 
 const ROOM_SHORT: Record<string, string> = {
@@ -14,6 +17,7 @@ const ROOM_SHORT: Record<string, string> = {
   chapel: 'Capela', master: 'Qto. Anfitrião', basement: 'Porão', crypt: 'Cripta',
   gallery: 'Galeria', observatory: 'Observatório', billiard: 'Jogos', theater: 'Teatro', lake: 'Lago', stable: 'Estábulo',
   cemetery: 'Cemitério', boathouse: 'Barcos', laundry: 'Lavanderia', infirmary: 'Enfermaria', servants: 'Criados',
+  ...TRAIN_SHORT,
 };
 
 export const NIGHT_ROOMS = ['library', 'hall', 'corridor', 'kitchen', 'garden', 'cellar', 'greenhouse', 'chapel', 'master',

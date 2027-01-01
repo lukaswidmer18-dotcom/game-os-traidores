@@ -8,6 +8,8 @@ export interface VoteResult {
   eliminatedId: string;
   ballots: Ballot[];
   counts: Record<string, number>;
+  /** Quem dividiu o primeiro lugar. Vazio quando alguém venceu sozinho. */
+  tied: string[];
 }
 
 /** O gosto sorteado de cada um, para a mesa continuar a mesma depois de salvar. */
@@ -115,13 +117,49 @@ export class Table {
       const targetId = follows ? playerVote : this.mind(voter);
       ballots.push(said !== null && said !== targetId ? { voterId: id, targetId, said } : { voterId: id, targetId });
     }
-    const counts: Record<string, number> = {};
+    return this.count(ballots);
+  }
+
+  /**
+   * O desempate: a mesa vota de novo, em voz alta, só entre os empatados, que
+   * não votam. Ninguém finge: não há outro nome para anunciar.
+   */
+  runoff(tied: string[], playerVote: string | null): VoteResult {
+    const { run } = this;
+    const ballots: Ballot[] = playerVote === null || tied.includes('player') ? [] : [{ voterId: 'player', targetId: playerVote }];
+    for (const id of this.order) {
+      if (tied.includes(id) || !run.isAlive(id)) continue;
+      const voter = run.npc(id)!;
+      const follows = ballots[0]?.voterId === 'player' && voter.role === 'faithful' && !run.isTaken(id) && feels(run, id) !== 'hurt'
+        && (run.allies.has(id) || this.tempers[id].follow < run.trustSystem.getTrust(id) / 230);
+      ballots.push({ voterId: id, targetId: follows ? playerVote! : this.choose(voter, tied) });
+    }
+    return this.count(ballots, tied);
+  }
+
+  private choose(voter: NPCData, tied: string[]): string {
+    const { run } = this;
+    const temper = this.tempers[voter.id];
+    if (run.isTaken(voter.id)) return tied[Math.floor(temper.blank * tied.length)];
+    const top = (ids: string[], weight: (id: string) => number) => ids.reduce((best, id) => (weight(id) > weight(best) ? id : best));
+    if (voter.role === 'traitor') {
+      const ours = tied.filter((id) => id === 'player' || run.npc(id)?.role === 'traitor');
+      const theirs = tied.filter((id) => !ours.includes(id));
+      const lost = ours.find((id) => id !== 'player' && run.suspicionOf(id) >= 60);
+      if (lost && temper.betray < 0.5) return lost;
+      return top(theirs.length > 0 ? theirs : ours, (id) => run.suspicionOf(id));
+    }
+    return top(tied, (id) => Math.pow(Math.max(4, run.suspicionOf(id)), 1.6) * run.bias(voter.id, id) * temper.taste[id]);
+  }
+
+  /** Mais votos sai. Se empatar, sai quem a mesa mais suspeita: no desempate, essa é a regra final. */
+  private count(ballots: Ballot[], among: string[] = []): VoteResult {
+    const counts: Record<string, number> = Object.fromEntries(among.map((id) => [id, 0]));
     for (const { targetId } of ballots) counts[targetId] = (counts[targetId] ?? 0) + 1;
-    const eliminatedId = Object.keys(counts).reduce((best, id) => {
-      if (counts[id] !== counts[best]) return counts[id] > counts[best] ? id : best;
-      return run.suspicionOf(id) > run.suspicionOf(best) ? id : best;
-    });
-    return { eliminatedId, ballots, counts };
+    const most = Math.max(...Object.values(counts));
+    const first = Object.keys(counts).filter((id) => counts[id] === most);
+    const eliminatedId = first.reduce((best, id) => (this.run.suspicionOf(id) > this.run.suspicionOf(best) ? id : best));
+    return { eliminatedId, ballots, counts, tied: first.length > 1 ? first : [] };
   }
 }
 

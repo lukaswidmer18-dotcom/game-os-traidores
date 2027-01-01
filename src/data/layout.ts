@@ -1,3 +1,5 @@
+import { TRAIN_LAYOUT, TRAIN_RUGS } from './train/place';
+
 /**
  * Planta da mobília. Coordenadas relativas ao cômodo: x é o centro da peça e
  * y é onde ela toca o chão. Sem Phaser aqui: a navegação e os testes leem o
@@ -16,6 +18,7 @@ export const FOOTPRINT: Record<string, [number, number]> = {
   clock: [18, 12], safe: [30, 12], chairFront: [12, 7], chairBack: [12, 7], chairLeft: [12, 7], chairRight: [12, 7],
   easel: [22, 8], telescope: [24, 10], globe: [18, 8], billiard: [80, 30], stage: [160, 26], pond: [138, 56], lamp: [6, 6],
   stall: [54, 16], hay: [32, 14], boat: [80, 18], washtub: [36, 16], line: [4, 4], medCabinet: [38, 14], screen: [48, 8], bench: [44, 10],
+  trainSeat: [52, 20], boiler: [96, 30], mailRack: [54, 16], coal: [46, 20], stool: [10, 7],
 };
 
 /** Peças penduradas na parede do fundo. */
@@ -24,7 +27,7 @@ export const WALL_PIECES = new Set(['window', 'painting', 'portrait', 'mirror', 
 /** Chamas de cada peça, a partir do ponto de apoio. */
 export const FLAMES: Record<string, Array<[number, number]>> = {
   candelabra: [[0, -38]], tableRead: [[20, -27]], desk: [[17, -27]], fireplace: [[0, -12]], stove: [[0, -8]],
-  altar: [[-21, -39], [22, -39]], tableDining: [[-13, -33], [16, -33]], councilTable: [[-34, -51], [34, -51]], torch: [[0, -15]], lamp: [[0, -39]], stage: [[-66, -13], [-32, -13], [0, -13], [32, -13], [66, -13]],
+  altar: [[-21, -39], [22, -39]], tableDining: [[-13, -33], [16, -33]], councilTable: [[-34, -51], [34, -51]], torch: [[0, -15]], lamp: [[0, -39]], boiler: [[0, -14]], stage: [[-66, -13], [-32, -13], [0, -13], [32, -13], [66, -13]],
 };
 
 export interface Rug {
@@ -48,6 +51,7 @@ export const RUGS: Record<string, Rug> = {
   observatory: { x: 112, y: 142, w: 96, h: 76, color: 0x2c3a6a },
   theater: { x: 134, y: 176, w: 26, h: 130, color: 0x8a2436 },
   servants: { x: 144, y: 116, w: 100, h: 52, color: 0x5a4a38 },
+  ...TRAIN_RUGS,
 };
 
 export const LAYOUT: Record<string, Placement[]> = {
@@ -150,6 +154,7 @@ export const LAYOUT: Record<string, Placement[]> = {
     ['window', 60, 28], ['painting', 220, 26], ['shelfLow', 30, 50], ['stove', 250, 52], ['wardrobe', 206, 52], ['chairFront', 144, 104], ['tableRead', 144, 126],
     ['bed', 66, 182], ['bedRed', 108, 182], ['bed', 218, 182], ['bedRed', 262, 182], ['candelabra', 176, 176],
   ],
+  ...TRAIN_LAYOUT,
 };
 
 /** Lugares das lápides de hóspedes no Cemitério. */

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { onTrain } from '../data/venue';
 import { ROOMS, WORLD_HEIGHT, WORLD_WIDTH, GATED_DOORS } from '../data/world';
 import { UI, VIEW, WIDE } from '../design/constants';
 import { audio } from '../systems/AudioSystem';
@@ -9,11 +10,19 @@ import { heading, label } from '../ui/kit';
 import { LivePortrait } from '../ui/LivePortrait';
 import { after, halo, Shot, titleCard } from './shots';
 
-const SCALE = 0.372;
-const PLAN = { x: (VIEW.w - WORLD_WIDTH * SCALE) / 2, y: 53, w: WORLD_WIDTH * SCALE, h: WORLD_HEIGHT * SCALE };
+/** A folha com a planta: cabe na tela em qualquer lugar. O trem é uma fita, e fica no meio. */
+const sheet = () => {
+  const scale = onTrain() ? 0.2 : 0.372;
+  return { scale, x: (VIEW.w - WORLD_WIDTH * scale) / 2, y: onTrain() ? 226 : 53, w: WORLD_WIDTH * scale, h: WORLD_HEIGHT * scale };
+};
+/** No trem os rostos não cabem no vagão: empilham-se em cima, e o culpado anda embaixo. */
+const LIFT = 50;
+const DROP = 62;
 const RED = 0xb8261f;
 
 const middle = (roomId: string) => {
+  const PLAN = sheet();
+  const SCALE = PLAN.scale;
   const room = ROOMS.find((r) => r.id === roomId)!;
   return { x: PLAN.x + (room.x + room.w / 2) * SCALE, y: PLAN.y + (room.y + room.h / 2) * SCALE, w: room.w * SCALE, h: room.h * SCALE, left: PLAN.x + room.x * SCALE, top: PLAN.y + room.y * SCALE };
 };
@@ -21,6 +30,8 @@ const middle = (roomId: string) => {
 /** A planta inteira, com a cena do crime em vermelho. */
 function plan(scene: Phaser.Scene, crimeRoom: string): void {
   scene.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x0c0810).setOrigin(0);
+  const PLAN = sheet();
+  const SCALE = PLAN.scale;
   const key = `solution-${crimeRoom}`;
   if (!scene.textures.exists(key)) {
     const k = SCALE * 2;
@@ -60,7 +71,7 @@ function night(beat: NightBeat): Shot {
         const together = others.filter((p) => p.room === room).length;
         const seat = seats.get(room) ?? 0;
         seats.set(room, seat + 1);
-        const portrait = face(scene, id, at.x + (seat - (together - 1) / 2) * Math.min(29, (at.w - 14) / together), at.y - 8).setAlpha(0);
+        const portrait = (onTrain() ? face(scene, id, at.x, at.y - LIFT - seat * 37) : face(scene, id, at.x + (seat - (together - 1) / 2) * Math.min(29, (at.w - 14) / together), at.y - 8)).setAlpha(0);
         scene.tweens.add({ targets: portrait, alpha: 1, delay: 350 + seat * 90, duration: 360 });
         if (id === beat.victimId) after(scene, 5200, () => {
           portrait.setTint(0x7c86a8).setMood('sad');
@@ -69,19 +80,20 @@ function night(beat: NightBeat): Shot {
       }
       const goal = middle(beat.crimeRoom);
       const start = beat.said ? middle(beat.said) : goal;
-      const end = { x: goal.x + (beat.victimId ? 30 : 0), y: goal.y };
-      const ghost = scene.add.container(start.x, start.y + 22).setDepth(7).setAlpha(0);
+      const low = onTrain() ? DROP : 22;
+      const end = { x: goal.x + (beat.victimId && !onTrain() ? 30 : 0), y: onTrain() ? goal.y + low : goal.y };
+      const ghost = scene.add.container(start.x, start.y + low).setDepth(7).setAlpha(0);
       if (beat.said && beat.said !== beat.crimeRoom) {
         const absent = new LivePortrait(scene, 0, 0, beat.culpritId, 1.15).setAlpha(0.4);
         ghost.add([absent, label(scene, 0, 20, '"eu estava aqui"', { size: 12, color: '#fff2d2', stroke: '#1a0e0c', strokeThickness: 4 }).setOrigin(0.5, 0)]);
         scene.tweens.add({ targets: ghost, alpha: 1, delay: 1300, duration: 400 });
       }
-      const culprit = face(scene, beat.culpritId, start.x, start.y + 22, 1.45).setDepth(9).setAlpha(0).setMood('nervous');
-      const frame = scene.add.rectangle(start.x, start.y + 22, 38, 47).setStrokeStyle(2.5, RED).setDepth(8.9).setAlpha(0);
+      const culprit = face(scene, beat.culpritId, start.x, start.y + low, 1.45).setDepth(9).setAlpha(0).setMood('nervous');
+      const frame = scene.add.rectangle(start.x, start.y + low, 38, 47).setStrokeStyle(2.5, RED).setDepth(8.9).setAlpha(0);
       scene.tweens.add({ targets: [culprit, frame], alpha: 1, delay: 2500, duration: 300 });
       // O caminho se desenha com os passos
       const path = scene.add.graphics().setDepth(8);
-      const curve = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(start.x, start.y + 22),
+      const curve = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(start.x, start.y + low),
         new Phaser.Math.Vector2((start.x + end.x) / 2 + (end.y - start.y) * 0.18, (start.y + end.y) / 2 - (end.x - start.x) * 0.18), new Phaser.Math.Vector2(end.x, end.y));
       let last = -1;
       scene.tweens.addCounter({
@@ -125,6 +137,7 @@ function faces(beat: FaceBeat): Shot {
         after(scene, 1200, () => audio.chime());
         beat.faces.forEach((id, i) => {
           // O rosto fica do lado oposto ao cômodo, para não cobri-lo
+      const PLAN = sheet();
           const x = at.x < VIEW.w / 2 ? PLAN.x + PLAN.w - 62 - i * 104 : PLAN.x + 62 + i * 104;
           scene.add.rectangle(x, 126, 88, 108, 0x0f0914).setStrokeStyle(2, UI.brass).setDepth(6);
           face(scene, id, x, 126, 3.4).setMood('angry');

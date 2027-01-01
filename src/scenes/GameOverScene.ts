@@ -30,7 +30,7 @@ export function shareText(run: RunState, won: boolean): string {
   const votes = run.notebook.councils
     .map((c) => (run.npc(c.eliminatedId)?.role === 'traitor' ? '🟥' : '⬜')).join('');
   return [
-    `Entre Fiéis e Traidores, ${run.daily ? 'Caso do Dia' : 'Caso'} nº ${run.seed}`,
+    `Entre Fiéis e Traidores, ${run.daily ? 'Caso do Dia' : run.venue === 'train' ? 'Noturno' : 'Caso'} nº ${run.seed}`,
     `${run.isPlayerTraitor() ? '🗡️ Traidor' : '🔍 Investigador'}: ${won ? 'venceu' : 'perdeu'} no dia ${run.day}, nota ${gradeRun(run, won)}${run.rules.difficulty === 'normal' ? '' : `, ${run.level.name}`}`,
     ...(votes ? [`Conselhos: ${votes}`] : []),
   ].join('\n');
@@ -87,7 +87,7 @@ export class GameOverScene extends Phaser.Scene {
         fadeOutTo(this, 'CampaignScene');
         return;
       }
-      startNewRun(run.playerRole, { ...freshCase(), rules: { difficulty: loadDifficulty() } });
+      startNewRun(run.playerRole, { ...(run.venue === 'train' ? { venue: run.venue } : freshCase()), rules: { difficulty: loadDifficulty() } });
       playFilm(this, openingFilm(getRun()), () => fadeOutTo(this, 'GameScene'));
     };
     button(this, 696, 512, 160, 40, run.chapter === null ? 'Novo caso' : 'A história segue', again, { size: run.chapter === null ? 18 : 16, tone: 'gold' });

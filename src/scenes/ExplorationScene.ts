@@ -3,6 +3,7 @@ import { ensureCharacterArt } from '../assets/characterArt';
 import { ensurePortraits } from '../assets/portraits';
 import { ensureRuntimeTextures, surfaceOf, TEXTURE_KEYS } from '../assets/runtimeTextures';
 import { RUGS } from '../data/layout';
+import { onTrain } from '../data/venue';
 import { ensureFurniture, furnitureKey } from '../assets/furnitureArt';
 import { g as inflect, joinNames, nameOf, NPC_DATA, NPCData } from '../data/npcs';
 import { heardUse } from '../systems/Household';
@@ -19,7 +20,7 @@ import { STORY_DAYS } from '../data/storyDays';
 import {
   CLUE_POSITIONS, DOOR_SIZE, GATED_DOORS, GatedDoor, getGatedDoorCenter, getNPCSpawnPosition,
   KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, SecretLever, WALL_THICKNESS, WORLD_HEIGHT, WORLD_WIDTH,
-  OUTDOORS,
+  OUTDOORS, SECRET_ROOMS,
 } from '../data/world';
 import { FONT, PALETTE, SPECTACLE, VIEW } from '../design/constants';
 import { burst, fadeOutTo } from '../design/effects';
@@ -56,6 +57,8 @@ import { button, heading, label, useLogicalView, vignette } from '../ui/kit';
 import { showClash } from '../ui/clash';
 import { NoteSlip } from '../ui/NoteSlip';
 import { MapPanel } from '../ui/MapPanel';
+import { TrainMap } from '../ui/TrainMap';
+import { TrainSide } from '../world/TrainSide';
 import { PausePanel } from '../ui/PausePanel';
 import { TouchControls } from '../ui/TouchControls';
 import { DoorLeaves } from '../world/DoorLeaves';
@@ -115,7 +118,8 @@ export class ExplorationScene extends Phaser.Scene {
   private conversation!: InterrogationPanel;
   private cutscene!: CutscenePlayer;
   private pause!: PausePanel;
-  private atlas!: MapPanel;
+  private atlas!: MapPanel | TrainMap;
+  private side: TrainSide | null = null;
   private traveling = false;
   private uiCamera!: Phaser.Cameras.Scene2D.Camera;
 
@@ -202,6 +206,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.physics.add.collider(this.player.sprite, this.map.walls);
     this.doors = new DoorLeaves(this, this.run);
     this.weather = new Weather(this);
+    this.side = onTrain() ? new TrainSide(this) : null;
     this.map.onSpawn = (obj) => this.claimWorld(obj);
     this.spawnNPCs();
     this.spawnClues();
@@ -270,12 +275,14 @@ export class ExplorationScene extends Phaser.Scene {
       this.refreshDay();
       return outcome;
     }, () => {
+      // O trem só parte depois que o jogador volta a bordo
+      if (this.current?.id === 'station') this.side?.ride(1, 3800);
       this.current = null;
       this.refreshDay();
     }, claimUI);
     this.cutscene = new CutscenePlayer(this, claimUI);
     this.pause = new PausePanel(this, () => (this.keep() ? 'Partida salva neste lugar.' : 'O seu lugar fica guardado sozinho.'), claimUI, () => { this.leaving = true; });
-    this.atlas = new MapPanel(this, this.run, {
+    this.atlas = new (onTrain() ? TrainMap : MapPanel)(this, this.run, {
       people: () => (this.run.rules.dark || this.darkened ? [] : this.npcs.map((n) => ({ id: n.data.id, roomId: roomAt(n.x, n.y)?.id ?? n.roomId }))),
       here: () => roomAt(this.player.x, this.player.y)?.id ?? '',
       me: () => this.player,
@@ -391,7 +398,7 @@ export class ExplorationScene extends Phaser.Scene {
 
     if (this.run.day === 1) {
       cam.stopFollow();
-      cam.setZoom(WORLD_ZOOM * 0.65).centerOn(656, 224);
+      cam.setZoom(WORLD_ZOOM * (onTrain() ? 0.9 : 0.65)).centerOn(PLAYER_SPAWN.x, PLAYER_SPAWN.y + 44);
       this.cutscene.play([
         { caption: this.run.chapter === null ? CRIMES[this.run.crime].morning : chapterOf(this.run)!.morning, panTo: { ...scene, duration: 1800 }, zoomTo: { zoom: WORLD_ZOOM, duration: 1800 }, hold: 1500 },
         home,
@@ -509,6 +516,10 @@ export class ExplorationScene extends Phaser.Scene {
     this.player.freeze();
     audio.stinger('discovery');
     this.cameras.main.shake(180, 0.003);
+    if (this.current.id === 'station') {
+      this.side?.ride(0, 900);
+      audio.toll();
+    }
     this.happening.open(this.current);
     return true;
   }
@@ -664,7 +675,7 @@ export class ExplorationScene extends Phaser.Scene {
 
   private spawnClue(clue: Clue): void {
     const destroy = this.run.isPlayerTraitor();
-    const pos = clue.trap === 'flour' ? this.nav.bedside(bedOf(this.run, clue.about!)) : CLUE_POSITIONS[clue.id] ? this.nav.nearestFree(CLUE_POSITIONS[clue.id]) : this.spotIn(clue.room, clue.id);
+    const pos = clue.trap === 'flour' ? this.nav.bedside(bedOf(this.run, clue.about!)) : CLUE_POSITIONS[clue.id] && !onTrain() ? this.nav.nearestFree(CLUE_POSITIONS[clue.id]) : this.spotIn(clue.room, clue.id);
     const icon = clue.trap ? 'shoes' : clue.lost ? 'trinket' : clue.count !== undefined ? 'cup' : clue.not?.length ? 'paper' : clue.names ? 'paper' : clue.traits.length > 1 ? 'cloak' : clue.traits[0].kind;
     this.addSpot(clue.id, pos.x, pos.y, TEXTURE_KEYS[icon], 0xffd257, destroy ? '[E] recolher o rastro' : '[E] examinar', () => {
       if (!this.spendAction()) return;
@@ -990,7 +1001,7 @@ export class ExplorationScene extends Phaser.Scene {
   /** Porão e Cripta ficam no breu até alguém abrir um caminho: segredo não se vê pela parede. */
   private hideSecretRooms(): void {
     if (this.run.openedDoors.size > 0) return;
-    for (const room of ROOMS.filter((r) => r.id === 'basement' || r.id === 'crypt')) {
+    for (const room of ROOMS.filter((r) => SECRET_ROOMS.has(r.id))) {
       this.veils.push(this.add.rectangle(room.x - 5, room.y + 5, room.w + 10, room.h, 0x0b0812).setOrigin(0).setDepth(7));
     }
   }
@@ -1141,6 +1152,7 @@ export class ExplorationScene extends Phaser.Scene {
     if (!this.cutscene.active) this.hearSteps(time);
     this.doors.update(this.player, this.npcs);
     this.weather.update(this.cameras.main.worldView);
+    this.side?.update(delta);
 
     this.teach(time);
     if (this.finale && !this.busy()) this.showFinale();

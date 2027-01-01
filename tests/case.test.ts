@@ -22,7 +22,7 @@ import { catchRisk, finishNight, nightRisk, planNight, resolveNight } from '../s
 import { RunState } from '../src/systems/RunState';
 import { MEMORIES } from '../src/cinematics/memories';
 import { MOTIVES } from '../src/data/motives';
-import { GUEST_POOL, nameOf, NPC_DATA } from '../src/data/npcs';
+import { GUEST_POOL, HOUSE_POOL, nameOf, NPC_DATA } from '../src/data/npcs';
 import { confessionOf } from '../src/systems/confession';
 import { CLUE_POSITIONS, GATED_DOORS, KEY_ITEMS, PLAYER_SPAWN, ROOMS, SECRET_LEVERS, WINGS } from '../src/data/world';
 import { NavGrid } from '../src/world/nav';
@@ -310,7 +310,7 @@ describe('elenco', () => {
       for (const h of new Set(hair)) expect(hair.filter((x) => x === h).length).toBeGreaterThan(1);
       expect(new Set(hair).size).toBe(3);
     }
-    expect(Object.keys(seen)).toHaveLength(GUEST_POOL.length);
+    expect(Object.keys(seen).sort()).toEqual(HOUSE_POOL.map((n) => n.id).sort());
     for (const count of Object.values(seen)) expect(count / SEEDS.length).toBeGreaterThan(0.5);
   });
 
@@ -560,7 +560,7 @@ describe('vida da casa', () => {
   const nav = new NavGrid();
 
   it('todo hóspede tem um dia inteiro, em cômodos e móveis que existem e aos quais se chega', () => {
-    for (const npc of GUEST_POOL) {
+    for (const npc of HOUSE_POOL) {
       expect(ROUTINES[npc.id], npc.id).toHaveLength(PHASES);
       expect(ROUTINES[npc.id][0].room, npc.id).toBe(npc.startRoom);
       for (const haunt of ROUTINES[npc.id]) {
@@ -1174,7 +1174,7 @@ describe('ouvir de longe', () => {
 describe('vozes dos hóspedes', () => {
   const texts = Object.entries(VOICES).flatMap(([id, voice]) => Object.entries(voice).flatMap(([kind, lines]) => (lines as string[]).map((line) => ({ id, kind, line }))));
 
-  it('cada um dos doze tem todas as falas, e nenhuma é de outro', () => {
+  it('cada pessoa tem todas as falas, e nenhuma é de outro', () => {
     expect(Object.keys(VOICES).sort()).toEqual(GUEST_POOL.map((n) => n.id).sort());
     for (const { id, kind, line } of texts) {
       expect(line.length, `${id}:${kind}`).toBeLessThan(150);

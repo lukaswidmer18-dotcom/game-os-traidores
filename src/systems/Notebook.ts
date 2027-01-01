@@ -1,4 +1,5 @@
 import type { Shape } from '../data/shapes';
+import { beyond, type Passage } from './Line';
 import { Claim, Conflict, findConflicts, Sighting, Testimony, Verification } from './CaseFile';
 
 /** Quem contradiz é a casa: um cômodo, um objeto. */
@@ -42,6 +43,8 @@ export class Notebook {
   hidden: Array<{ npcId: string; item: string }> = [];
   /** Quanta gente esteve num cômodo, lido no próprio cômodo. */
   places: Array<{ night: number; room: string; count: number }> = [];
+  /** No trem: quantos cada um viu passar. */
+  passages: Passage[] = [];
   /** Objetos a que o jogador deu um dono, certo ou errado. */
   belongings: Array<{ night: number; room: string; npcId: string; item: string }> = [];
   /** Quem se calou por medo, e em que dia. */
@@ -88,7 +91,13 @@ export class Notebook {
       if (!claim || t.struck || claim.room === t.room || (t.by === t.about && claim.revised)) return [];
       return [{ night: t.night, a: t.about, b: t.by, room: t.room, ...(t.chalk ? { chalk: true } : {}) }];
     });
-    return [...findConflicts(this.claims), ...fromTalk];
+    return [...findConflicts(this.claims), ...fromTalk, ...this.passedNobody()];
+  }
+
+  /** Diz ter ido mais longe que alguém por quem ninguém passou. */
+  private passedNobody(): Conflict[] {
+    return this.passages.filter((p) => p.count === 0).flatMap((p) => this.claims.filter((c) => c.night === p.night && !c.revised && beyond(c.room, p.room))
+      .map((c) => ({ night: p.night, a: c.npcId, b: p.by, room: p.room, line: true })));
   }
 
   conflictsOf(npcId: string): Conflict[] {
@@ -99,7 +108,8 @@ export class Notebook {
   confrontable(npcId: string): Conflict | undefined {
     const between = findConflicts(this.claims).filter((c) => c.a === npcId || c.b === npcId);
     const seen = this.conflicts().filter((c) => c.a === npcId && this.testimonies.some((t) => t.about === c.a && t.by === c.b && t.night === c.night));
-    return [...seen, ...between, ...this.houseSays(npcId)].find((c) => !this.confronted.includes(`${c.night}:${npcId}`));
+    const passed = this.passedNobody().filter((c) => c.a === npcId);
+    return [...seen, ...between, ...passed, ...this.houseSays(npcId)].find((c) => !this.confronted.includes(`${c.night}:${npcId}`));
   }
 
   /** O álibi que os próprios cômodos desmentem: ninguém esteve lá, ou um objeto da pessoa ficou em outro lugar. */

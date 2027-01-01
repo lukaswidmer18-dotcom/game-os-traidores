@@ -20,11 +20,11 @@ const LEVEL: Record<string, number> = {
   page: -27, paper: -27, tick: -30, hover: -39,
   'step:wood': -29, 'step:marble': -29, 'step:stone': -29.5, 'step:carpet': -32, 'step:grass': -30.5,
   // Laços, com o ganho da cena em 1
-  rain: -21.5, wind: -23, fire: -24, water: -25, clock: -29,
+  rain: -21.5, wind: -23, fire: -24, water: -25, clock: -29, rails: -24,
   // Instrumentos, com o ganho da partitura em 1. Toda nota do mesmo instrumento pesa igual
   celesta: -9, box: -8.5, harpsi: -18, pizz: -16, cello: -9.5, celloShort: -14.5, pad: -11.5, choir: -11.5, drum: -14,
 };
-const LOOPS = new Set(['rain', 'wind', 'fire', 'water', 'clock']);
+const LOOPS = new Set(['rain', 'wind', 'fire', 'water', 'clock', 'rails']);
 
 /** Correção por cena: a trilha da casa era tão baixa que a chuva a escondia. */
 export const SCORE_TRIM: Record<Mood, number> = { title: -1, day: 4, night: 0.5, council: -1, clock: 2, dawn: -1, ruin: 2.5 };

@@ -5,6 +5,7 @@ import Phaser from 'phaser';
 import * as films from './cinematics/films';
 import { narration } from './cinematics/narration';
 import { GAME_CONFIG } from './config/gameConfig';
+import { local } from './data/local';
 import { followWindow } from './design/screen';
 import { armAudioUnlock, audio } from './systems/AudioSystem';
 
@@ -18,6 +19,12 @@ if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
   Phaser.Cameras.Scene2D.Camera.prototype.shake = function () { return this; };
   Phaser.Cameras.Scene2D.Camera.prototype.flash = function () { return this; };
 }
+
+// As frases escritas para a mansão trocam de palavras em outro lugar, num ponto só: quando viram texto na tela.
+const { setText } = Phaser.GameObjects.Text.prototype;
+Phaser.GameObjects.Text.prototype.setText = function (value: string | string[]) {
+  return setText.call(this, Array.isArray(value) ? value.map((v) => local(String(v))) : typeof value === 'string' ? local(value) : value);
+};
 
 const game = new Phaser.Game(GAME_CONFIG);
 armAudioUnlock();

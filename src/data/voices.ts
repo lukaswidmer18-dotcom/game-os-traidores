@@ -1,3 +1,4 @@
+import { TRAIN_VOICES } from './train/cast';
 /**
  * A voz de cada hóspede: tudo que ele pode dizer além das falas de base. As
  * mesmas frases servem a Fiéis e Traidores, à verdade e à mentira: elas dizem
@@ -212,6 +213,7 @@ export const VOICES: Record<string, Voice> = {
     council: ['Corta-se onde dói. {nome}.', 'Dose única: {nome}.'],
     mutter: ['Falta uma ampola.', 'Hora do óbito... não. Ainda não.', 'Lavar. De novo.'],
   },
+  ...TRAIN_VOICES,
 };
 
 /** Quando quem desperta a suspeita é o próprio jogador. */

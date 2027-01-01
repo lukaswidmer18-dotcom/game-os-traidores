@@ -5,6 +5,7 @@ import {
   DOOR_SIZE, GATED_DOORS, GatedDoor, getGatedDoorCenter, OUTDOORS, ROOMS, WALL_THICKNESS, WORLD_HEIGHT, WORLD_WIDTH,
 } from '../data/world';
 import { FLAMES, FOOTPRINT, GRAVES, LAYOUT, RUGS, WALL_PIECES } from '../data/layout';
+import { onTrain } from '../data/venue';
 import { FONT } from '../design/constants';
 import { candleFlicker, roomGlow, spawnDust } from '../design/effects';
 import { LightSource, MoonBeam } from '../design/Lighting';
@@ -17,6 +18,8 @@ const WALLPAPER: Record<string, number> = {
   cellar: 0x33291f, council: 0x4a1620, chapel: 0x3c3a5a, master: 0x513026, basement: 0x2a2c38, crypt: 0x262230,
   gallery: 0x5a3a2a, observatory: 0x1e2648, billiard: 0x24483a, theater: 0x4a1a26, stable: 0x4a3524, boathouse: 0x2c3a44,
   laundry: 0x4a5a64, infirmary: 0x46605a, servants: 0x4a3c30,
+  sealed: 0x1e1a28, mirador: 0x24304a, saloon: 0x5a2c20, reading: 0x24443a, sleeperA: 0x4c2440, sleeperB: 0x2a3058, linen: 0x50606a, diner: 0x5c2430, galley: 0x5a4a38, clinic: 0x46605a, purser: 0x2c3c58,
+  mail: 0x4a3c24, parcels: 0x3c2e22, freight: 0x34302a, third: 0x4c4030, engine: 0x2c1c1a,
 };
 
 /** Peças rasas demais para fazer sombra. */
@@ -334,14 +337,14 @@ export class MansionMap {
   private addWall(x: number, y: number, w: number, h: number, front = false): void {
     const thickness = 10;
     const wall = this.scene.add
-      .tileSprite(x, y, Math.max(w, thickness), Math.max(h, thickness), furnitureKey('wall'))
+      .tileSprite(x, y, Math.max(w, thickness), Math.max(h, thickness), furnitureKey(onTrain() ? 'panel' : 'wall'))
       .setDepth(-7);
     this.scene.physics.add.existing(wall, true);
     this.walls.add(wall);
     if (!front) return;
     // A parede da frente tem altura: quem encosta nela passa por trás
     const depth = 5 + (y - 9) / 10000;
-    this.scene.add.tileSprite(x, y - LIP / 2, w, thickness + LIP, furnitureKey('wall')).setDepth(depth);
+    this.scene.add.tileSprite(x, y - LIP / 2, w, thickness + LIP, furnitureKey(onTrain() ? 'panel' : 'wall')).setDepth(depth);
     this.scene.add.rectangle(x, y - LIP - 4.5, w, 1, 0xd8a888, 0.5).setDepth(depth);
   }
 }

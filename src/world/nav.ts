@@ -14,8 +14,6 @@ export interface Block {
 }
 
 const CELL = 8;
-const COLS = WORLD_WIDTH / CELL;
-const ROWS = WORLD_HEIGHT / CELL;
 /** Meia largura do corpo: folga mínima até qualquer obstáculo. */
 const BODY = 7;
 /** Do centro do boneco até os pés, que são o que ocupa o chão. */
@@ -37,7 +35,9 @@ export function furnitureBlocks(graves = 0): Block[] {
 
 /** Malha de passagem da mansão inteira: quem anda por ela desvia de paredes e móveis. */
 export class NavGrid {
-  private readonly blocked = new Uint8Array(COLS * ROWS);
+  private readonly cols = WORLD_WIDTH / CELL;
+  private readonly rows = WORLD_HEIGHT / CELL;
+  private readonly blocked = new Uint8Array(this.cols * this.rows);
 
   constructor(openGates: ReadonlySet<string> = new Set(), graves = 0) {
     this.blocked.fill(1);
@@ -57,24 +57,24 @@ export class NavGrid {
   }
 
   private paint(b: Block, value: 0 | 1): void {
-    for (let row = 0; row < ROWS; row++) {
+    for (let row = 0; row < this.rows; row++) {
       const cy = row * CELL + CELL / 2;
       if (cy < b.y || cy > b.y + b.h) continue;
-      for (let col = 0; col < COLS; col++) {
+      for (let col = 0; col < this.cols; col++) {
         const cx = col * CELL + CELL / 2;
-        if (cx >= b.x && cx <= b.x + b.w) this.blocked[row * COLS + col] = value;
+        if (cx >= b.x && cx <= b.x + b.w) this.blocked[row * this.cols + col] = value;
       }
     }
   }
 
   private cell(p: Point): number {
-    const col = Math.max(0, Math.min(COLS - 1, Math.floor(p.x / CELL)));
-    const row = Math.max(0, Math.min(ROWS - 1, Math.floor((p.y + FEET) / CELL)));
-    return row * COLS + col;
+    const col = Math.max(0, Math.min(this.cols - 1, Math.floor(p.x / CELL)));
+    const row = Math.max(0, Math.min(this.rows - 1, Math.floor((p.y + FEET) / CELL)));
+    return row * this.cols + col;
   }
 
   private center(cell: number): Point {
-    return { x: (cell % COLS) * CELL + CELL / 2, y: Math.floor(cell / COLS) * CELL + CELL / 2 - FEET };
+    return { x: (cell % this.cols) * CELL + CELL / 2, y: Math.floor(cell / this.cols) * CELL + CELL / 2 - FEET };
   }
 
   isFree(p: Point): boolean {
@@ -108,16 +108,16 @@ export class NavGrid {
     const goalPoint = this.nearestFree(to);
     const goal = this.cell(goalPoint);
     if (start === goal) return [goalPoint];
-    const came = new Int32Array(COLS * ROWS).fill(-1);
+    const came = new Int32Array(this.cols * this.rows).fill(-1);
     came[start] = start;
     let frontier = [start];
     while (frontier.length > 0 && came[goal] < 0) {
       const next: number[] = [];
       for (const at of frontier) {
-        const col = at % COLS;
-        for (const step of [1, -1, COLS, -COLS]) {
+        const col = at % this.cols;
+        for (const step of [1, -1, this.cols, -this.cols]) {
           const to2 = at + step;
-          if ((step === 1 && col === COLS - 1) || (step === -1 && col === 0) || to2 < 0 || to2 >= came.length) continue;
+          if ((step === 1 && col === this.cols - 1) || (step === -1 && col === 0) || to2 < 0 || to2 >= came.length) continue;
           if (this.blocked[to2] || came[to2] >= 0) continue;
           came[to2] = at;
           next.push(to2);

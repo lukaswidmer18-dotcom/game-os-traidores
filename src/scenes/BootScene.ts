@@ -9,6 +9,7 @@ import { halo } from '../cinematics/shots';
 import { dailySeed } from '../core/rng';
 import { SagaId, SAGAS } from '../data/sagas';
 import { ARCHIVE } from '../data/archive';
+import { useVenue, VenueId } from '../data/venue';
 import { UI, VIEW, WIDE } from '../design/constants';
 import { fadeOutTo } from '../design/effects';
 import { audio } from '../systems/AudioSystem';
@@ -40,6 +41,7 @@ export class BootScene extends Phaser.Scene {
   private role: PlayerRole = 'investigator';
   private difficulty: Difficulty = 'normal';
   private leaving = false;
+  private venue: VenueId = 'mansion';
   private page!: Phaser.GameObjects.Container;
   private items: Array<Item & { name: Phaser.GameObjects.Text }> = [];
   private focus = 0;
@@ -55,6 +57,9 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     this.leaving = false;
+    this.venue = 'mansion';
+    // O menu fala da mansão, venha de onde vier
+    useVenue('mansion');
     this.difficulty = loadDifficulty();
     ensureRuntimeTextures(this);
     ensurePortraits(this);
@@ -191,10 +196,12 @@ export class BootScene extends Phaser.Scene {
     if (this.leaving) return;
     this.turn();
     const saved = lastRun();
+    // Ler uma partida salva muda o jogo para o lugar dela
+    useVenue('mansion');
     this.list(saved && loadArchive() > 0 ? 222 : 238, [
       ...(saved ? [{ text: 'Continuar', hint: `${titleOf(saved.run)}\n${whereLeft(saved.run)}. Salvo ${saved.savedAt ? ago(Date.now() - saved.savedAt) : 'antes'}.`, act: () => this.resume(saved.run) }] : []),
       { text: 'Campanha', hint: 'Duas histórias da mesma casa.', act: () => this.showCampaigns() },
-      { text: 'Caso avulso', hint: 'Oito hóspedes entre doze, um mistério novo a cada partida.', act: () => this.showCase() },
+      { text: 'Caso avulso', hint: 'Na mansão ou no trem. Um mistério novo a cada partida.', act: () => this.showPlaces() },
       ...(loadArchive() > 0 ? [{ text: 'Arquivo', hint: `${loadArchive()} de ${ARCHIVE.length} documentos sobre os Velhart.`, act: () => this.showArchive(loadArchive() - 1) }] : []),
       { text: 'Opções', hint: 'Som e controles.', act: () => this.showOptions() },
     ]);
@@ -250,8 +257,24 @@ export class BootScene extends Phaser.Scene {
     this.hint.setText(this.items[index].hint);
   }
 
-  private back(y: number): void {
-    this.put(button(this, LEFT + 46, y, 92, 32, 'Voltar', () => this.showMenu(), { size: 15 }).root);
+  private back(y: number, to: () => void = () => this.showMenu()): void {
+    this.put(button(this, LEFT + 46, y, 92, 32, 'Voltar', to, { size: 15 }).root);
+  }
+
+  /** Onde o caso se passa. Cada lugar tem gente e regras próprias. */
+  private showPlaces(): void {
+    if (this.leaving) return;
+    this.turn();
+    this.put(label(this, LEFT, 206, 'Caso avulso', { size: 15, color: UI.dim }));
+    const go = (venue: VenueId) => () => {
+      this.venue = venue;
+      this.showCase();
+    };
+    this.list(252, [
+      { text: 'A mansão', hint: 'Oito hóspedes entre doze, cinco crimes possíveis e uma propriedade inteira para revistar.', act: go('mansion') },
+      { text: 'O trem noturno', hint: 'Oito passageiros novos e dezessete vagões em linha. Ninguém vai longe sem que alguém o veja passar.', act: go('train') },
+    ]);
+    this.back(500);
   }
 
   /** Papel, dificuldade e começar: só o que um caso avulso pede. */
@@ -282,11 +305,12 @@ export class BootScene extends Phaser.Scene {
       saveDifficulty(id);
     }, LEVELS[this.difficulty].text);
 
-    const start = () => this.begin(seed ? { seed, ...nextDocument() } : freshCase());
-    this.put(button(this, LEFT + 106, 456, 212, 46, seed ? `Jogar caso nº ${seed}` : 'Novo caso', start, { size: 20, tone: 'gold' }).root);
-    this.put(button(this, LEFT + 282, 456, 124, 46, 'Caso do Dia', () => this.begin({ seed: dailySeed(), daily: true, ...nextDocument() }), { size: 16 }).root);
-    this.back(514);
-    this.put(label(this, LEFT + 344, 506, 'O do dia é igual para todos, no Normal.', { size: 13, color: UI.dim }).setOrigin(1, 0));
+    const train = this.venue === 'train';
+    const start = () => this.begin(train ? { venue: 'train' } : seed ? { seed, ...nextDocument() } : freshCase());
+    this.put(button(this, LEFT + 106, 456, 212, 46, train ? 'Embarcar' : seed ? `Jogar caso nº ${seed}` : 'Novo caso', start, { size: 20, tone: 'gold' }).root);
+    if (!train) this.put(button(this, LEFT + 282, 456, 124, 46, 'Caso do Dia', () => this.begin({ seed: dailySeed(), daily: true, ...nextDocument() }), { size: 16 }).root);
+    this.back(514, () => this.showPlaces());
+    if (!train) this.put(label(this, LEFT + 344, 506, 'O do dia é igual para todos, no Normal.', { size: 13, color: UI.dim }).setOrigin(1, 0));
     this.enter = start;
   }
 

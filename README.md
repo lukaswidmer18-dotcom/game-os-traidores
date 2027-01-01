@@ -59,6 +59,15 @@ São doze convidados possíveis e oito cadeiras. Cada caso avulso sorteia quem v
 
 São 25 cômodos em quatro alas: casa principal, ala leste, terrenos e área de serviço (Porão e Cripta começam fechados). O mapa (**Q**, ou toque no minimapa) mostra onde está cada hóspede e leva a qualquer cômodo já conhecido. Viajar não gasta ação.
 
+### O Noturno de Velhart
+
+Em **Caso avulso**, dá para escolher o lugar. O trem tem dezessete vagões em linha, oito passageiros próprios e um crime próprio: o envelope de Velhart sumiu do Vagão-Correio.
+
+- **A linha.** Depois do jantar, todos saem do restaurante, e só há um caminho. Quem parou no meio do trem conta, junto do álibi, quantas pessoas passaram dali para a frente ou para a cauda. Um Fiel que diz a verdade sobre onde estava conta certo; quem mente repete a conta que os álibis dariam. Se o número não bate, alguém mentiu sobre o lado para onde foi. Se ninguém passou, todo mundo que diz ter ido mais longe mente, e dá para confrontar. O mapa (**Q**) mostra a linha: rostos onde cada um diz ter ficado, e setas com a contagem.
+- **As paradas.** Uma por dia. Uma prova que você ainda não achou pode sair pela porta da frente ou pela da cauda, e só dá para vigiar uma. O telégrafo responde sobre o passado de alguém, mas a prova vai embora.
+
+Regras em `systems/Line.ts` e `systems/Station.ts`; gente, mapa e textos em `data/train/`. Um lugar novo entra em `data/venue.ts`: cômodos, camas, segredos e portas. As falas gerais trocam "mansão" por "trem" em `data/local.ts`.
+
 ### Crimes
 
 Cinco aberturas possíveis (`src/data/crimes.ts`): cofre arrombado, veneno, incêndio, chantagem e sequestro. Cada uma tem cena, filme e uma pista própria: no incêndio um rastro some no segundo dia, no sequestro o caseiro escondido lembra do culpado. Casos novos se revezam entre elas; o número do caso sempre decide a mesma.

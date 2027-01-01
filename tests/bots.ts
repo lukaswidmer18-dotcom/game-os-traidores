@@ -1,3 +1,4 @@
+import { tally } from '../src/systems/Line';
 import { Rng } from '../src/core/rng';
 import { ask } from '../src/systems/InterrogationSystem';
 import { verifyStory } from '../src/systems/InterrogationSystem';
@@ -38,6 +39,10 @@ export function deduce(run: RunState, id: string): number {
     else if (seen && book.claimants(claim.night, claim.room).length > seen.count) score += 0.7;
     const lost = book.belongings.find((o) => o.night === claim.night && o.npcId === id);
     if (lost) score += lost.room === claim.room ? -1 : 1.6;
+  }
+  for (const p of book.passages) {
+    const { said, state } = tally(run, p);
+    if (state === 'over' && said.includes(id)) score += (1.4 * (said.length - p.count)) / said.length;
   }
   for (const s of book.shapes) if (s.shape !== 'veiled') score += sameShape(run, s.shape).includes(id) ? 0.8 : -0.6;
   const traits = run.traits[id];

@@ -3,7 +3,7 @@ import { LAYOUT } from '../data/layout';
 import { nameOf } from '../data/npcs';
 import { inRoom } from '../data/rooms';
 import { Haunt } from '../data/routines';
-import { ROOMS } from '../data/world';
+import { ROOMS, SECRET_ROOMS } from '../data/world';
 import { VIEW } from '../design/constants';
 import { sideMargin } from '../design/screen';
 import { roomAt } from '../design/Lighting';
@@ -160,7 +160,7 @@ export class HouseLife {
     if (this.talk || this.host.quiet() || !chatDue(this.chatsMade, phase)) return;
     const here = roomAt(this.host.player().x, this.host.player().y)?.id;
     const busy = this.npcs.filter((n) => this.host.engaged(n)).map((n) => n.data.id);
-    const chat = drawChat(this.run, this.chatsMade++, busy, [...this.run.visited].filter((id) => id !== here && id !== 'basement' && id !== 'crypt'));
+    const chat = drawChat(this.run, this.chatsMade++, busy, [...this.run.visited].filter((id) => id !== here && !SECRET_ROOMS.has(id)));
     if (!chat) return;
     const pair = chat.ids.map((id) => this.npcs.find((n) => n.data.id === id)!) as [NPC, NPC];
     const room = ROOMS.find((r) => r.id === chat.room)!;

@@ -363,6 +363,64 @@ const PIECES: Record<string, Piece> = {
       }
     },
   },
+  trainSeat: {
+    w: 56, h: 40,
+    draw(ctx) {
+      cabinet(ctx, 1, 4, 54, 20, 4, WALNUT);
+      for (const x of [5, 30]) body(ctx, x, 8, 21, 14, 0x3f6a4a, softBox, 0.2);
+      body(ctx, 2, 22, 52, 8, 0x3f6a4a, softBox, 0.7);
+      cabinet(ctx, 1, 29, 54, 10, 2, WALNUT);
+      for (const x of [1, 27, 52]) body(ctx, x, 14, 3, 24, OAK, undefined, 0.3);
+    },
+  },
+  boiler: {
+    w: 98, h: 64,
+    draw(ctx) {
+      body(ctx, 1, 8, 96, 46, 0x4a4656, softBox);
+      for (const x of [16, 44, 78]) body(ctx, x, 8, 4, 46, 0x6a6478, undefined, 0.3);
+      body(ctx, 4, 50, 90, 13, 0x2c2834);
+      body(ctx, 34, 30, 30, 26, 0x1c1018, softBox);
+      for (let i = 0; i < 7; i++) px(ctx, 38 + i * 3.4, 46 - (i % 3) * 3, 3, 8 + (i % 3) * 3, i % 2 ? '#ffb648' : '#e8602c');
+      px(ctx, 36, 54, 26, 1, '#ffe08a');
+      for (const x of [14, 82]) {
+        body(ctx, x - 5, 16, 11, 11, LINEN, round);
+        px(ctx, x, 18, 1, 4, '#9a2a24');
+      }
+      for (const [x, h] of [[24, 14], [70, 18], [76, 12]]) {
+        px(ctx, x, 56 - h, 2, h, tones(BRASS)[3]);
+        body(ctx, x - 1, 53 - h, 4, 4, 0xb23a3a, round);
+      }
+      body(ctx, 44, 0, 10, 10, 0x4a4656);
+    },
+  },
+  mailRack: {
+    w: 58, h: 50,
+    draw(ctx) {
+      cabinet(ctx, 1, 1, 56, 48, 4, OAK);
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) {
+        px(ctx, 4 + c * 10.4, 7 + r * 10, 9, 8, '#1c1018');
+        if ((r * 5 + c * 3) % 4 !== 1) px(ctx, 5 + c * 10.4, 9 + r * 10 + (c % 2), 7, 6 - (c % 2), [tones(LINEN)[3], tones(LINEN)[2], '#c8a888'][(r + c) % 3]);
+        if ((r + c * 2) % 7 === 3) px(ctx, 9 + c * 10.4, 11 + r * 10, 2, 2, '#a8283a');
+      }
+    },
+  },
+  coal: {
+    w: 50, h: 34,
+    draw(ctx) {
+      body(ctx, 2, 6, 46, 27, 0x2c2a34, (u, v) => u * u * 0.9 + Math.pow(Math.min(0, v), 2) <= 0.95);
+      for (let i = 0; i < 34; i++) {
+        const [x, y] = [6 + ((i * 17) % 37), 12 + ((i * 23) % 19)];
+        body(ctx, x, y, 5, 4, i % 3 ? 0x3a3844 : 0x55525f, softBox, i % 4 ? 0 : 0.7);
+      }
+    },
+  },
+  stool: {
+    w: 14, h: 18,
+    draw(ctx) {
+      legs(ctx, [2, 9], 6, 11, WALNUT);
+      body(ctx, 1, 2, 12, 6, WINE, round, 0.4);
+    },
+  },
   crate: {
     w: 24, h: 26,
     draw(ctx) {
@@ -923,6 +981,16 @@ const PIECES: Record<string, Piece> = {
 
 const PATTERNS: Record<string, [w: number, h: number, draw: (ctx: Ctx) => void]> = {
   // Alvenaria escura das paredes, vista por cima
+  /** Madeira envernizada com friso de latão: a parede de um vagão. */
+  panel: [32, 32, (ctx) => {
+    const t = tones(0x5a2f26);
+    for (let x = 0; x < 32; x++) for (let y = 0; y < 32; y++) px(ctx, x, y, 1, 1, t[x % 8 === 0 ? 0 : x % 8 === 1 ? 3 : (x * 7 + y * 3) % 23 === 0 ? 1 : 2]);
+    for (const y of [3, 19]) {
+      px(ctx, 0, y, 32, 1, tones(BRASS)[2]);
+      px(ctx, 0, y + 1, 32, 1, t[0]);
+    }
+    for (const x of [4, 20]) for (const y of [7, 23]) px(ctx, x, y, 2, 2, tones(BRASS)[1]);
+  }],
   wall: [32, 32, (ctx) => {
     const t = tones(0x7a5646);
     px(ctx, 0, 0, 32, 32, t[1]);

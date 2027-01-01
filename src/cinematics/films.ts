@@ -5,12 +5,13 @@ import { firstTime } from '../systems/SaveSystem';
 import { confession } from './confession';
 import { crimeFilm } from './crimes';
 import { solutionFilm } from './solution';
+import { trainArrival, trainDawn, trainExile, trainFall } from './train';
 import { arrival, dawn, dinner, exile, fall, murder, Shot } from './shots';
 
 /** A chegada toca uma vez. O jantar, sempre: o elenco muda a cada caso. */
 export function openingFilm(run: RunState): Shot[] {
   const table = dinner(run.roster, run.isPlayerTraitor() ? 'Oito hóspedes à mesa. Um deles é seu cúmplice.' : 'Oito hóspedes à mesa. Dois deles já sabiam como a noite terminaria.');
-  return [...(firstTime('abertura') ? [arrival] : []), table, crimeFilm(run.crime)];
+  return [...(run.venue === 'train' ? [trainArrival] : firstTime('abertura') ? [arrival] : []), table, crimeFilm(run.crime)];
 }
 
 export function nightFilm(saved: boolean): Shot[] {
@@ -20,9 +21,10 @@ export function nightFilm(saved: boolean): Shot[] {
 /** Traidor descoberto confessa antes de sair; inocente só sai. */
 export function exileFilm(run: RunState, npc: NPCData): Shot[] {
   const speech = npc.role === 'traitor' ? [confession(npc.id, run.grudgeOf(npc.id).art, confessionOf(run, npc.id, false))] : [];
-  return [...speech, exile(npc.id, npc.role === 'traitor'
-    ? `${npc.name} saiu sem olhar para trás.`
-    : `${npc.name} jurou inocência até a porta se fechar.`)];
+  const leave = run.venue === 'train' ? trainExile : exile;
+  return [...speech, leave(npc.id, npc.role === 'traitor'
+    ? run.venue === 'train' ? `${npc.name} desceu na parada seguinte, sem olhar para trás.` : `${npc.name} saiu sem olhar para trás.`
+    : run.venue === 'train' ? `${npc.name} jurou inocência até o trem partir.` : `${npc.name} jurou inocência até a porta se fechar.`)];
 }
 
 /** Quando os Traidores vencem o investigador, um deles conta por quê. */
@@ -32,6 +34,12 @@ export function endingFilm(run: RunState, playerWon: boolean): Shot[] {
   const winner = playerTraitor || playerWon ? undefined : run.getAliveTraitorNPCs()[0];
   const speech = winner ? [confession(winner.id, run.grudgeOf(winner.id).art, confessionOf(run, winner.id, true))] : [];
   const faithfulWon = playerWon !== playerTraitor;
+  if (run.venue === 'train') {
+    const shot = faithfulWon
+      ? trainDawn(playerTraitor ? 'O trem chegou no horário. O seu lugar ficou vazio.' : 'O trem chegou. No envelope, oito nomes e um endereço: Mansão Velhart.')
+      : trainFall('Vagão por vagão, as luzes se apagaram. O trem passou pela estação sem parar.');
+    return [...(faithfulWon ? [] : speech), shot, ...solutionFilm(run, playerWon)];
+  }
   if (faithfulWon) {
     return [dawn(survivors, playerTraitor ? 'A tempestade passou. Eles partiram sem você.' : 'A tempestade passou. Quem restou caminhou até o sol.'), ...solutionFilm(run, playerWon)];
   }

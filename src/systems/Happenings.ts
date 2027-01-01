@@ -1,7 +1,7 @@
 import { Rng } from '../core/rng';
 import { Clue, reword } from '../data/clues';
 import { HIDDEN } from '../data/evidence';
-import { HappeningId, HAPPENINGS } from '../data/happenings';
+import { HappeningId, HAPPENINGS, HouseHappening } from '../data/happenings';
 import { nameOf } from '../data/npcs';
 import { isHostile, partnerIn } from '../data/relations';
 import { inRoom } from '../data/rooms';
@@ -11,6 +11,7 @@ import { isSilenced } from './Plans';
 import { remember } from './Memory';
 import { RunState } from './RunState';
 import { readPlace, searchLuggage } from './Search';
+import { drawStation, settleStation } from './Station';
 
 export interface Choice {
   id: string;
@@ -51,16 +52,17 @@ export function happeningDue(run: RunState, used: number): boolean {
  * Devolve nulo se nada couber na situação da casa.
  */
 export function drawHappening(run: RunState): Happening | null {
+  if (run.venue === 'train') return drawStation(run);
   const rng = new Rng(run.seed ^ (run.day * 0x4f1bbcdd) ^ 0x51);
   const past = new Set(run.happened.map((h) => h.split(':')[1]));
   const free = rng.shuffle(run.aliveNPCs.filter((n) => !run.isTaken(n.id) && !(run.isPlayerTraitor() && n.role === 'traitor')).map((n) => n.id));
   const { claims, truth, night } = run.lastNight;
   const seeker = !run.isPlayerTraitor();
   const lied = (id: string) => Boolean(claims[id]) && truth[id] !== claims[id].room;
-  const make = (id: HappeningId, who: string[], choices: Choice[], parts: Record<string, string> = { a: nameOf(who[0] ?? ''), b: nameOf(who[1] ?? '') }, clues?: string[]): Happening =>
+  const make = (id: HouseHappening, who: string[], choices: Choice[], parts: Record<string, string> = { a: nameOf(who[0] ?? ''), b: nameOf(who[1] ?? '') }, clues?: string[]): Happening =>
     ({ id, who, choices, clues, title: HAPPENINGS[id].title, text: fill(fresh(`acontece:${id}`, HAPPENINGS[id].texts), parts) });
 
-  const builders: Record<HappeningId, () => Happening | null> = {
+  const builders: Record<HouseHappening, () => Happening | null> = {
     blackout: () => (run.rules.dark || free.length === 0 ? null : make('blackout', [], [
       { id: 'light', label: 'Ir de vela em vela, acendendo tudo de novo', cost: true }, { id: 'listen', label: 'Ficar no escuro e escutar' },
     ])),
@@ -102,7 +104,7 @@ export function drawHappening(run: RunState): Happening | null {
     },
     clock: () => make('clock', [], [{ id: 'delay', label: 'Atrasar o relógio' }, { id: 'leave', label: 'Fechar a portinhola' }]),
   };
-  for (const id of rng.shuffle(Object.keys(builders) as HappeningId[])) {
+  for (const id of rng.shuffle(Object.keys(builders) as HouseHappening[])) {
     const happening = past.has(id) ? null : builders[id]();
     if (happening) return happening;
   }
@@ -131,7 +133,12 @@ const everyone = (run: RunState, delta: number): void => run.aliveNPCs.forEach((
 
 /** Aplica a escolha. Quem gasta a ação é a cena. */
 export function settleHappening(run: RunState, happening: Happening, choice: string): Outcome {
+  const stop = happening.id === 'station' ? settleStation(run, choice) : null;
   run.happened.push(`${run.day}:${happening.id}`);
+  if (stop) {
+    run.logEvent(`Parada em ${happening.title}.`);
+    return stop;
+  }
   const [a, b] = happening.who;
   const trust = (id: string, delta: number) => run.trustSystem.changeTrust(id, delta);
   const book = run.notebook;
@@ -139,7 +146,7 @@ export function settleHappening(run: RunState, happening: Happening, choice: str
   const rng = new Rng(run.seed ^ (run.day * 0x1f123bb5));
   run.logEvent(`${happening.title}.`);
 
-  switch (happening.id) {
+  switch (happening.id as HouseHappening) {
     case 'blackout': {
       if (choice === 'light') {
         everyone(run, 4);

@@ -1,4 +1,5 @@
 import type { Mood } from '../assets/portraits';
+import { TRAIN_MOTIVES } from './train/cast';
 
 /** Uma das histórias que ligam a pessoa a Velhart. */
 export interface Grudge {
@@ -256,4 +257,5 @@ export const MOTIVES: Record<string, Motive> = {
       },
     ],
   },
+  ...TRAIN_MOTIVES,
 };

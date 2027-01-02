@@ -15,6 +15,8 @@ export interface Done {
   bond: Closeness;
   /** O ex, a pessoa da família ou quem abriu a porta. Nulo nos registros antigos. */
   ex: string | null;
+  /** Quem ficou com a casa no fim. Ausente nos registros antigos. */
+  taken?: string[];
 }
 export type Past = Partial<Record<SagaId, Done>>;
 

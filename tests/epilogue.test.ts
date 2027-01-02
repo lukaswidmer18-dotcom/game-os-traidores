@@ -70,7 +70,7 @@ describe('o que já se viveu fica guardado', () => {
     s.saveCampaign(newCampaign(null, 'normal', 2, 'theater'));
     s = await save();
     expect(s.epilogueOpen()).toBe(true);
-    expect(s.loadPast().theater).toEqual({ ending: 'host', bond: 'close', ex: 'zilda' });
+    expect(s.loadPast().theater).toEqual({ ending: 'host', bond: 'close', ex: 'zilda', taken: [] });
   });
 
   it('quem terminou antes desta versão não perde o fim ao recomeçar, e a marca antiga vale', async () => {
@@ -79,7 +79,7 @@ describe('o que já se viveu fica guardado', () => {
     const s = await save();
     s.saveCampaign(newCampaign());
     const past = (await save()).loadPast();
-    expect(past.midnights).toEqual({ ending: 'host', bond: 'close', ex: 'davi' });
+    expect(past.midnights).toEqual({ ending: 'host', bond: 'close', ex: 'davi', taken: [] });
     expect(past.journey).toEqual({ ending: 'truth', bond: 'apart', ex: null });
   });
 });

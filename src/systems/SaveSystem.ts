@@ -92,8 +92,13 @@ export function saveNotes(on: boolean): void {
   write('traidores.bilhetes', on ? null : 'nao');
 }
 
+/** O primeiro capítulo do Noturno ou das Meias-Noites: quem nunca jogou aprende ali. */
+export function isLesson(run: RunState): boolean {
+  return run.chapter === 0 && run.story?.saga !== 'theater';
+}
+
 export function notesFor(run: RunState): boolean {
-  return run.chapter === 0 && (run.story?.saga ?? 'midnights') === 'midnights' && loadNotes();
+  return isLesson(run) && loadNotes();
 }
 
 export type Slot = 'case' | SagaId;
@@ -181,7 +186,7 @@ export function saveCampaign(state: CampaignState): void {
 }
 
 function doneOf(state: CampaignState): Done {
-  return { ending: state.ending!, bond: closeness(state.replies ?? []), ex: state.exId };
+  return { ending: state.ending!, bond: closeness(state.replies ?? []), ex: state.exId, taken: state.ending === 'host' ? [] : [...state.taken] };
 }
 
 /** Como terminaram as campanhas já vistas até o fim, pela última vez. */

@@ -50,7 +50,7 @@ export const JOURNEY_CHAPTERS: Chapter[] = [
     greeting: 'Você não dormiu. Eu conheço essa cara. Passei um inverno inteiro olhando para ela.',
     // As duas primeiras páginas vêm antes do embarque
     intro: (s) => [
-      { scene: 'cabin.window', text: 'A lembrança volta pelo barulho: ferro contra ferro, e chuva no vidro. Antes da primeira meia-noite, houve uma viagem de trem.' },
+      { scene: 'cabin.window', text: 'A lembrança volta pelo barulho: ferro contra ferro, e chuva no vidro. Antes da Mansão Velhart, houve uma viagem de trem.' },
       note('Velhart tinha escrito uma vez só. "Preciso de alguém que não faça perguntas. A passagem vai junto, e um envelope. Traga-o fechado."'),
       { scene: 'seal.whole', text: 'Três lacres. Você deixou o envelope no cofre do Vagão-Correio e disse a si que não tinha curiosidade.' },
       { scene: 'cabin.tie', text: `No banco da frente estava ${s.ex.name}. Anos antes, na noite em que você largou tudo, foi quem abriu a porta. Nenhum dos dois esperava aquele encontro.` },

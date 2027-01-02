@@ -1,5 +1,7 @@
 /** O que os hóspedes guardam do que o jogador fez. As falas servem aos dois papéis. */
-export type Deed = 'saved' | 'defended' | 'accused' | 'voted' | 'cornered' | 'condemned' | 'searched';
+export type Deed = 'saved' | 'defended' | 'accused' | 'voted' | 'cornered' | 'condemned' | 'searched'
+  // Trazidos do capítulo anterior: no Teatro todos se lembram; nas outras histórias, só sobra a sensação
+  | 'grudge' | 'kept' | 'uneasy' | 'warm';
 
 export const REMEMBERED: Record<Deed, { greeting: string[]; book: string }> = {
   saved: { greeting: ['Eu estou aqui por sua causa. Não vou me esquecer disso.', 'Dormi com a luz acesa. Mas dormi. Graças a você.'], book: 'Deve a vida a você' },
@@ -9,6 +11,10 @@ export const REMEMBERED: Record<Deed, { greeting: string[]; book: string }> = {
   cornered: { greeting: ['Escolha bem as palavras. Da outra vez você inventou as minhas.', 'Vai distorcer isto também?'], book: 'Guarda mágoa: você o apertou à toa' },
   searched: { greeting: ['Minha mala estava virada para o outro lado hoje.', 'Achou o que procurava entre as minhas coisas?'], book: 'Guarda mágoa: você mexeu na mala' },
   condemned: { greeting: ['{nome} jurou inocência olhando para você. Lembra?', 'O lugar de {nome} está vazio por sua causa.'], book: 'Culpa você pela saída de {nome}' },
+  grudge: { greeting: ['O ato acabou. O que você fez nele, não.', 'Eu voltei da coxia. Voltei lembrando.'], book: 'Não esqueceu o que você fez no ato passado' },
+  kept: { greeting: ['No ato passado você ficou do meu lado. Hoje eu fico do seu.', 'Quem me ajuda em cena, eu ajudo fora dela.'], book: 'Lembra que você ajudou no ato passado' },
+  uneasy: { greeting: ['Não sei por quê, mas hoje eu não aceitaria nem um copo de água da sua mão.', 'Você me dá um aperto no peito. E nós nem nos conhecemos. Ou nos conhecemos?'], book: 'Desconfia de você, e não sabe por quê' },
+  warm: { greeting: ['Engraçado. Tenho a impressão de que devo alguma coisa a você.', 'Sente aqui. Não sei explicar, mas perto de você eu fico mais em paz.'], book: 'Confia em você, e não sabe por quê' },
 };
 
 export const AMENDS = {

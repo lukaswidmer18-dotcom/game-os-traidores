@@ -1,6 +1,7 @@
 import type { Ending, Page, Story, Chapter } from './campaign';
 import type { Confidence, Reply } from './confidences';
 import { beforeTheWill, fromTheTrain } from './epilogue';
+import { stillInFrames } from './legacy';
 import { guest, joinNames, nameOf, NPCData } from './npcs';
 
 /**
@@ -38,6 +39,7 @@ export const THEATER_CHAPTERS: Chapter[] = [
       note('A carta, desta vez, tinha assinatura: a de um tabelião. "O testamento de Velhart exige que a peça seja representada. Cinco atos, oito convidados, e alguém para soprar o texto."'),
       { scene: 'theater.empty', text: 'Você aceitou ser o ponto: a voz na caixa, embaixo do palco, que ninguém vê e todos escutam.' },
       { scene: 'theater.curtain', text: 'As regras cabiam numa página. A cada noite, envelopes dizem quem faz os Traidores. Quem morre em cena espera na coxia e volta no ato seguinte. Um ator contratado faz o anfitrião.' },
+      ...stillInFrames(s.past, s.taken),
       ...fromTheTrain(0, s.past),
       { scene: 'parlor.cold', text: `Você trazia no bolso metade de uma fotografia. No jantar, ${s.ex.name} inclinou a cabeça para ouvir. Você conhecia aquele gesto de algum lugar.` },
     ],

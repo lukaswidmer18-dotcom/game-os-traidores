@@ -221,9 +221,10 @@ export class BootScene extends Phaser.Scene {
     this.list(252, [...Object.values(SAGAS).map((saga, i) => {
       const story = loadCampaign(saga.id);
       const where = !story?.exId ? saga.tagline : story.ending ? 'História concluída.' : `Capítulo ${story.chapter + 1} de ${saga.chapters.length}: ${saga.chapters[story.chapter].title}.`;
-      const early = saga.id === 'journey' && !story?.exId && !hasFinished('midnights');
-      const note = story?.exId ? '' : early ? '\nMelhor depois das Meias-Noites: conta um segredo.' : saga.id === 'theater' ? '\nAconteceu depois das Meias-Noites.' : '';
-      return { text: `${['I', 'II', 'III'][i]}. ${saga.title.replace(' de Velhart', '')}`, hint: `${where}${note}`, act: () => (early ? this.warnEarly() : this.openCampaign(saga.id)) };
+      const before = { midnights: 'journey', theater: 'midnights' }[saga.id as string] as SagaId | undefined;
+      const name = before && SAGAS[before].title.replace(' de Velhart', '').replace(/^As /, 'as ').replace(/^O /, 'o ');
+      const note = story?.exId || !before ? '' : hasFinished(before) ? `\nO que você fez n${name} muda esta história.` : `\nAcontece depois d${name}.`;
+      return { text: `${['I', 'II', 'III'][i]}. ${saga.title.replace(' de Velhart', '')}`, hint: `${where}${note}`, act: () => this.openCampaign(saga.id) };
     }), ...(open ? [{ text: 'Epílogo', hint: 'Quem escreveu a primeira carta.', act: () => this.playEpilogue() }] : [])]);
     this.back();
   }
@@ -235,17 +236,6 @@ export class BootScene extends Phaser.Scene {
     audio.startAmbient('memory');
     const film = epilogue(past).map(({ ex, pages }) => narration(pages, { ex, taken: [] }));
     playFilm(this, [titleCard('', EPILOGUE.title, EPILOGUE.epigraph), ...film, titleCard('', 'Fim', 'Entre Fiéis e Traidores')], () => fadeOutTo(this, 'BootScene'));
-  }
-
-  /** O Noturno conta o que as Meias-Noites escondem. Quem quiser, embarca assim mesmo. */
-  private warnEarly(): void {
-    if (this.leaving) return;
-    this.turn();
-    this.put(label(this, LEFT, 206, 'O Noturno revela o que as Meias-Noites escondem até o quarto capítulo.', { size: 17, color: UI.text, wrap: 300 }));
-    this.list(312, [
-      { text: 'Esperar', hint: 'Terminar as Meias-Noites primeiro.', act: () => this.showCampaigns() },
-      { text: 'Embarcar', hint: 'Jogar agora, sabendo disso.', act: () => this.openCampaign('journey') },
-    ]);
   }
 
   /** Menu em texto: a marca dourada segue o foco, e uma linha explica só o item em foco. */

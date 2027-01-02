@@ -4,6 +4,7 @@ import type { PlayerRole } from '../systems/RunState';
 import type { Rules } from '../systems/rules';
 import type { Closeness, Reply } from './confidences';
 import type { Past } from './epilogue';
+import { inThePocket, theNumbers } from './legacy';
 import { g, joinNames, nameOf, NPC_DATA, NPCData } from './npcs';
 
 /**
@@ -102,6 +103,7 @@ export const CHAPTERS: Chapter[] = [
     intro: (s) => [
       { scene: 'letter.write', text: 'A carta chegou sem assinatura. "Venha à Mansão Velhart. Haverá um crime, e só você saberá explicá-lo."' },
       { scene: 'letter.read', text: 'A letra era firme. Parecia familiar, como parecem familiares as coisas que esquecemos de propósito.' },
+      ...inThePocket(s.past),
       { scene: 'clock.tick', text: 'No saguão, um relógio de pé. Você reparou nele antes de reparar em qualquer pessoa.' },
       { scene: 'clock.reflect', text: `Depois, pelo reflexo no vidro, reparou em ${s.ex.name}. Vocês foram casados por seis anos. O dedo ainda tinha a marca da aliança.` },
     ],
@@ -194,9 +196,10 @@ export const CHAPTERS: Chapter[] = [
       'Desta vez o cofre foi aberto pela sua mão, e a casa espera que você termine o que começou. Descubra que cômodo ficou vazio na véspera: esse será o seu álibi. Recolha os rastros antes do Conselho.',
     second: 'Ninguém desconfia de como foi fácil. Você, sim.',
     greeting: 'Por que você está de luvas? Aqui dentro não faz frio.',
-    intro: () => [
+    intro: (s) => [
       { scene: 'mirror.watch', text: 'Você acordou de luvas. O cofre já estava aberto, e o segredo ainda estava na ponta dos seus dedos.' },
       { scene: 'safe.open', text: 'Quatro à direita, dois à esquerda, cinco à direita. Ninguém tinha lhe contado a combinação nesta noite. Nem nas outras.' },
+      ...theNumbers(s.past),
       { scene: 'mirror.closer', text: 'A casa não estava pedindo que você descobrisse o culpado. Estava pedindo que se lembrasse.' },
     ],
     won: (s) => [

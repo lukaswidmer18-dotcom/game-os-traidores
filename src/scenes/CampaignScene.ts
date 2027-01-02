@@ -9,7 +9,7 @@ import { REPLY_NAME } from '../data/confidences';
 import { UI, VIEW, WIDE } from '../design/constants';
 import { fadeOutTo, spawnDust } from '../design/effects';
 import { audio } from '../systems/AudioSystem';
-import { aftermathPages, CampaignState, chapterActions, chooseEnding, newCampaign, rescue, retryFinale, startChapter, storyOf, takeBoon, withActions } from '../systems/Campaign';
+import { aftermathPages, CampaignState, chapterActions, chooseEnding, consequences, embark, newCampaign, rescue, retryFinale, startChapter, storyOf, takeBoon, withActions } from '../systems/Campaign';
 import { Boon, BOONS, DIFFICULTIES, LEVELS } from '../systems/rules';
 import { crimeFilm } from '../cinematics/crimes';
 import { trainArrival } from '../cinematics/train';
@@ -145,7 +145,7 @@ export class CampaignScene extends Phaser.Scene {
     }
     this.put(heading(this, x, y + 4, chosen.name, 38));
     this.put(label(this, x, y + 54, `${this.saga.prologue.label(chosen)}. ${chosen.personality}`, { size: 16, color: '#c9b5ac', wrap: w }));
-    const start = () => this.commit({ ...this.state, exId: this.partner });
+    const start = () => this.commit(embark(this.state, this.partner!, loadPast()));
     this.put(button(this, x + 115, y + 164, 230, 46, 'Começar a história', start, { size: 19, tone: 'gold' }).root);
     this.enter = start;
   }
@@ -240,14 +240,45 @@ export class CampaignScene extends Phaser.Scene {
       this.put(label(this, x, y, 'Desta vez, o Traidor é você.', { size: 17, fontStyle: 'bold', color: UI.danger }));
       y += 34;
     }
-    y = Math.max(y + 32, 376);
+    // O que mudou por causa de antes: aqui, as frases que couberem; todas, numa página própria
+    const news = consequences(this.state);
+    const lowest = news.length > 1 ? 420 : 456;
+    let shown = Math.min(2, news.length);
+    if (shown > 0) {
+      const said = this.put(label(this, x + 12, y, news.slice(0, shown).join('\n'), { size: 15, color: '#d9b98a', wrap: w - 12, lineSpacing: 2 }));
+      while (shown > 0 && y + said.height + 42 > lowest) said.setText(news.slice(0, --shown).join('\n'));
+      if (shown > 0) {
+        this.put(this.add.rectangle(x, y + 2, 2, said.height - 4, UI.brass).setOrigin(0));
+        y += said.height + 8;
+      }
+    }
+    y = Math.min(Math.max(y + 34, 376), lowest);
     const go = saved ? () => {
       resumeRun(saved);
       this.leave(sceneOf(saved));
     } : () => this.begin();
     this.put(button(this, x + 115, y, 230, 48, saved ? (saved.bookmark?.scene === 'night' ? `Continuar, noite ${saved.day}` : `Continuar, dia ${saved.day}`) : this.saga.words.begin, go, { size: 20, tone: 'gold' }).root);
     this.put(button(this, x + 115, y + 54, 230, 34, 'Regras e dificuldade', () => this.toggleDetails(), { size: 15 }).root);
+    if (news.length > shown) this.put(button(this, x + 115, y + 96, 230, 34, `O que mudou (${news.length})`, () => this.showPast(), { size: 15 }).root);
     this.enter = go;
+  }
+
+  /** Tudo o que os capítulos e as campanhas anteriores mudaram nesta noite. */
+  private showPast(): void {
+    const { x, w } = SIDE;
+    this.page.each((child: Phaser.GameObjects.GameObject) => this.tweens.killTweensOf(child));
+    this.page.removeAll(true);
+    this.drawDial();
+    this.put(heading(this, x, 104, 'O que mudou', 30));
+    let y = 156;
+    for (const text of consequences(this.state)) {
+      this.put(this.add.rectangle(x + 4, y + 11, 6, 6, UI.brass).setAngle(45));
+      const row = this.put(label(this, x + 18, y, text, { size: 16, wrap: w - 18, lineSpacing: 1 }));
+      y += row.height + 12;
+    }
+    const back = () => this.draw();
+    this.put(button(this, x + 50, 522, 100, 32, 'Voltar', back, { size: 15 }).root);
+    this.enter = back;
   }
 
   private drawDetails(): void {
@@ -278,7 +309,7 @@ export class CampaignScene extends Phaser.Scene {
     y += 42;
     const about = this.put(label(this, x, y, LEVELS[difficulty].text, { size: 14, color: '#c9b5ac', wrap: w, lineSpacing: 0 }));
     y += about.height + 16;
-    if (this.state.chapter === 0 && this.sagaId === 'midnights') {
+    if (this.state.chapter === 0 && this.sagaId !== 'theater') {
       section('Bilhetes que ensinam a jogar');
       [true, false].forEach((on, i) => {
         const active = loadNotes() === on;

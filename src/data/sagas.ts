@@ -53,14 +53,8 @@ const AT_THE_HOUSE: Words = {
   best: 'Você também. Era o desfecho mais difícil de achar.',
 };
 
-/** Na ordem do menu, que é a melhor ordem de jogar: o Noturno revela o que as Meias-Noites escondem, e o Teatro lembra as duas. */
+/** Na ordem do menu, que é a dos acontecimentos: cada história começa com o que a anterior deixou. */
 export const SAGAS: Record<SagaId, Saga> = {
-  midnights: {
-    id: 'midnights', title: CAMPAIGN_TITLE, tagline: 'Uma história em seis noites.', cast: NPC_DATA, chapters: CHAPTERS, confidences: CONFIDENCES, echoes: ECHOES,
-    endings: ENDINGS, secretEnding: 'As Duas Cadeiras', choices: ENDING_CHOICES, tie: 'ex', motivesFrom: 4,
-    prologue: { title: 'Antes da carta', question: 'Uma destas oito pessoas já foi casada com você. Quem?', label: (npc) => g(npc, 'Seu ex-marido', 'Sua ex-mulher') },
-    offerTitle: 'Algo atravessou a meia-noite', lastChoiceTitle: 'Um minuto para a meia-noite', taken: takenPage, words: AT_THE_HOUSE,
-  },
   journey: {
     id: 'journey', title: JOURNEY_TITLE, tagline: 'Uma viagem em quatro paradas.', venue: 'train', cast: TRAIN_CAST, chapters: JOURNEY_CHAPTERS,
     confidences: JOURNEY_CONFIDENCES, echoes: JOURNEY_ECHOES, endings: JOURNEY_ENDINGS, secretEnding: 'Duas Passagens', choices: JOURNEY_CHOICES, tie: 'shelter', motivesFrom: 3,
@@ -70,6 +64,12 @@ export const SAGAS: Record<SagaId, Saga> = {
       begin: 'Embarcar', restart: 'Recomeçar a viagem', won: 'paradas vencidas', free: 'Você se lembra dos oito.', kept: 'Rostos que se apagaram', lost: 'Rostos que se apagaram',
       best: 'E alguém se lembra de você. Era o desfecho mais difícil de achar.',
     },
+  },
+  midnights: {
+    id: 'midnights', title: CAMPAIGN_TITLE, tagline: 'Uma história em seis noites.', cast: NPC_DATA, chapters: CHAPTERS, confidences: CONFIDENCES, echoes: ECHOES,
+    endings: ENDINGS, secretEnding: 'As Duas Cadeiras', choices: ENDING_CHOICES, tie: 'ex', motivesFrom: 4,
+    prologue: { title: 'Antes da carta', question: 'Uma destas oito pessoas já foi casada com você. Quem?', label: (npc) => g(npc, 'Seu ex-marido', 'Sua ex-mulher') },
+    offerTitle: 'Algo atravessou a meia-noite', lastChoiceTitle: 'Um minuto para a meia-noite', taken: takenPage, words: AT_THE_HOUSE,
   },
   theater: {
     id: 'theater', title: THEATER_TITLE, tagline: 'Uma peça em cinco atos.', cast: THEATER_CAST, chapters: THEATER_CHAPTERS, confidences: THEATER_CONFIDENCES, echoes: THEATER_ECHOES,

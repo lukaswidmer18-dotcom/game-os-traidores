@@ -1,10 +1,14 @@
 import { randomSeed, Rng } from '../core/rng';
 import { Chapter, Ending, Page, Story } from '../data/campaign';
 import type { Past } from '../data/epilogue';
+import { Legacy, legacyFor } from '../data/legacy';
+import { joinNames } from '../data/npcs';
+import { NIGHT_ROOMS } from '../data/rooms';
 import { SagaId, sagaBy } from '../data/sagas';
 import { closeness, Reply } from '../data/confidences';
 import { nameOf } from '../data/npcs';
 import { lessonPair } from './Guide';
+import { carried } from './Memory';
 import { RunState } from './RunState';
 import { Boon, BOONS, Difficulty, LEVELS } from './rules';
 
@@ -40,6 +44,10 @@ export interface CampaignState {
   /** Lembranças oferecidas à espera de escolha. */
   offer: Boon[] | null;
   ending: Ending | null;
+  /** O que veio das campanhas anteriores, decidido ao começar. */
+  legacy?: Legacy;
+  /** Como cada um ficou com o jogador ao fim do último capítulo. */
+  carry?: Record<string, 'hurt' | 'grateful'>;
   /** Caso já contabilizado: a tela final pode ser refeita sem contar em dobro. */
   lastSeed: number;
 }
@@ -60,6 +68,33 @@ export function newCampaign(exId: string | null = null, difficulty: Difficulty =
   };
 }
 
+/** Começa a história: escolhe a pessoa, e recebe o que as campanhas anteriores deixaram. */
+export function embark(state: CampaignState, exId: string, past: Past): CampaignState {
+  const saga = sagaBy(state.saga);
+  const legacy = legacyFor(saga.id, past, saga.cast);
+  // A casa nunca fica com essa pessoa: se estava nos retratos, sai deles agora
+  const taken = legacy.taken.filter((id) => id !== exId);
+  if (taken.length !== legacy.taken.length) return embark(state, exId, { ...past, midnights: { ...past.midnights!, taken: past.midnights!.taken!.filter((id) => id !== exId) } });
+  return { ...state, exId, legacy, taken, boons: [...legacy.boons], knownRooms: legacy.rooms ? [...NIGHT_ROOMS] : [] };
+}
+
+/** O que mudou nesta noite por causa de antes, em frases curtas. As do último capítulo vêm primeiro. */
+export function consequences(state: CampaignState): string[] {
+  const saga = sagaBy(state.saga);
+  const recalls = saga.id === 'theater';
+  const ids = (kind: 'hurt' | 'grateful') => Object.entries(state.carry ?? {}).filter(([id, k]) => k === kind && !state.taken.includes(id)).map(([id]) => id);
+  const [hurt, grateful] = [ids('hurt'), ids('grateful')];
+  const many = (list: string[], one: string, more: string) => `${joinNames(list)} ${list.length === 1 ? one : more}`;
+  const reply = state.replies?.[state.chapter - 1];
+  const ex = nameOf(state.exId ?? '');
+  return [
+    ...(hurt.length > 0 ? [recalls ? many(hurt, 'não esqueceu o que você fez.', 'não esqueceram o que você fez.') : many(hurt, 'desconfia de você, sem saber por quê.', 'desconfiam de você, sem saber por quê.')] : []),
+    ...(grateful.length > 0 ? [recalls ? many(grateful, 'está do seu lado.', 'estão do seu lado.') : many(grateful, 'confia em você, sem saber por quê.', 'confiam em você, sem saber por quê.')] : []),
+    ...(reply === 'truth' ? [`${ex} confia mais em você, pela verdade que ouviu.`] : reply === 'lie' ? [`${ex} confia menos em você, pela sua mentira.`] : []),
+    ...(state.legacy?.lines ?? []),
+  ];
+}
+
 /** O primeiro caso ensina a comparar histórias, então a véspera precisa ter duas que não cabem juntas, uma delas a do culpado. */
 function firstCase(state: CampaignState): number {
   for (;;) {
@@ -70,13 +105,14 @@ function firstCase(state: CampaignState): number {
   }
 }
 
-export function startChapter(state: CampaignState, seed = state.chapter === 0 && sagaBy(state.saga).id === 'midnights' ? firstCase(state) : randomSeed()): RunState {
+export function startChapter(state: CampaignState, seed = state.chapter === 0 && sagaBy(state.saga).id !== 'theater' ? firstCase(state) : randomSeed()): RunState {
   const saga = sagaBy(state.saga);
   const { role, rules, crime } = saga.chapters[state.chapter];
   const run = new RunState(role, {
-    seed, chapter: state.chapter, crime, venue: saga.venue, story: { saga: saga.id, seed: state.seed, exId: state.exId ?? saga.cast[0].id, echo: state.replies?.[state.chapter - 1] ?? null },
+    seed, chapter: state.chapter, crime, venue: saga.venue, story: { saga: saga.id, seed: state.seed, exId: state.exId ?? saga.cast[0].id, echo: state.replies?.[state.chapter - 1] ?? null, ...(state.carry ? { carry: state.carry } : {}) },
     rules: { ...rules, difficulty: state.difficulty, taken: [...state.taken], boons: [...state.boons] },
   });
+  for (const [id, delta] of Object.entries(state.legacy?.trust ?? {})) run.trustSystem.changeTrust(id, delta);
   for (const id of state.knownBonds) if (!run.notebook.bonds.includes(id)) run.notebook.bonds.push(id);
   const motives = state.chapter >= saga.motivesFrom ? saga.cast.map((n) => n.id) : state.knownMotives;
   for (const id of motives) run.notebook.learnMotive(id);
@@ -97,6 +133,7 @@ export function finishChapter(state: CampaignState, run: RunState, won: boolean)
     // Campanhas antigas não têm respostas: os capítulos passados contam como silêncio
     replies: [...Array.from({ length: state.chapter }, (_, i) => state.replies?.[i] ?? null), run.reply],
     exHere: state.exId !== null && run.isAlive(state.exId),
+    carry: carried(run),
     knownBonds: [...new Set([...state.knownBonds, ...run.notebook.bonds])],
     knownMotives: [...new Set([...state.knownMotives, ...run.notebook.motives, ...confessed])],
     knownRooms: [...new Set([...(state.knownRooms ?? []), ...run.visited])],

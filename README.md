@@ -188,11 +188,18 @@ São 25 peças em `src/audio/pieces.ts`: melodia e cifra em texto, com compasso,
 
 ### Três campanhas
 
+- **O Noturno de Velhart.** Quatro paradas, no trem: a viagem que levou você à mansão pela primeira vez, antes da primeira meia-noite. O envelope roubado era seu.
 - **As Meias-Noites.** Seis noites, os oito primeiros hóspedes, e alguém com quem você já foi casado.
-- **O Noturno de Velhart.** Quatro paradas, no trem: a viagem que levou você à mansão pela primeira vez, antes da primeira meia-noite. O envelope roubado era seu. Ela revela o que as Meias-Noites escondem até o quarto capítulo, e por isso o menu avisa quem ainda não as terminou.
 - **O Teatro de Velhart.** Cinco atos, um crime diferente em cada um, com Amália, Inácio, Vicente e Zilda no elenco. Você é o ponto, a voz embaixo do palco, e uma das oito pessoas é da sua família sem saber.
 
-A ordem dos fatos é Noturno, Meias-Noites, Teatro. O primeiro ato do Teatro começa onde as Meias-Noites deixaram você, e três atos lembram a viagem de trem de quem já a fez. Com as três terminadas, abre-se o **Epílogo**, que revela quem escreveu a primeira carta e muda conforme os seus finais. Tudo isso está em `src/data/epilogue.ts`. Quem foi casado com você não pode ser também da sua família.
+O menu segue a ordem dos acontecimentos, e cada história muda com a anterior (`src/data/legacy.ts`):
+
+- Do Noturno vem um livro, uma lanterna ou a falta dos dois, conforme o que você disse a quem lhe abriu a porta.
+- Das Meias-Noites, quem a casa guardou chega ao Teatro já tomado; quem ouviu a sua confissão confia mais; quem mandou na casa já conhece o mapa.
+
+Dentro de uma campanha, quem você ajudou a expulsar inocente chega ao capítulo seguinte com mágoa, quem você ajudou chega com dívida, e a verdade ou a mentira pesa na confiança. No Teatro as pessoas se lembram; nas outras duas, só sobra a sensação. Tudo aparece em **O que mudou**, na tela do capítulo.
+
+O primeiro capítulo do Noturno ou das Meias-Noites ensina a jogar, o que vier antes. Com as três terminadas, abre-se o **Epílogo** (`src/data/epilogue.ts`), que revela quem escreveu a primeira carta e muda conforme os seus finais. Quem foi casado com você não pode ser também da sua família.
 
 Cada uma guarda o próprio progresso. Uma campanha é só dados: `src/data/sagas.ts` junta elenco, lugar, capítulos, conversas e desfechos; o Teatro está em `src/data/theater.ts`, e o Noturno, em `src/data/train/saga.ts`.
 

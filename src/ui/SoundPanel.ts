@@ -1,3 +1,4 @@
+import { asSlider } from '../remote/names';
 import { sideMargin } from '../design/screen';
 import Phaser from 'phaser';
 import { UI, VIEW, WIDE } from '../design/constants';
@@ -54,6 +55,10 @@ export class SoundPanel {
         show();
       };
       const zone = scene.add.rectangle(left - 12, rowY, TRACK + 24, 36, 0, 0).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
+      asSlider(zone, name, () => audio.level(channel), (v) => {
+        audio.setLevel(channel, v);
+        show();
+      });
       zone.on('pointerdown', set);
       zone.on('pointermove', (p: Phaser.Input.Pointer) => p.isDown && set(p));
       zone.on('pointerup', () => (channel === 'sfx' ? audio.chime() : channel === 'voice' && [0, 90, 200].forEach((ms) => scene.time.delayedCall(ms, () => audio.voice(250)))));

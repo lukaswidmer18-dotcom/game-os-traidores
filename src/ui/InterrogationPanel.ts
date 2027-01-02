@@ -1,3 +1,4 @@
+import { say } from '../remote/names';
 import Phaser from 'phaser';
 import { g, nameOf, NPCData } from '../data/npcs';
 import { bondLabel, GRIEF, TIE_GREETING, tieLabel } from '../data/relations';
@@ -261,6 +262,7 @@ export class InterrogationPanel {
     const { scene } = this;
     const faces = targets.map((id, i) => {
       const box = scene.add.rectangle(0, 0, 72, 74, 0x160e1c).setStrokeStyle(1, UI.brass).setInteractive({ useHandCursor: true });
+      say(box, () => nameOf(id));
       box.on('pointerover', () => box.setStrokeStyle(2, 0xffdf9a)).on('pointerout', () => box.setStrokeStyle(1, UI.brass)).on('pointerdown', () => this.pick(i));
       return scene.add.container(218 + i * 79, TOP + 172, [box, scene.add.image(0, -3, portraitKey(id)), label(scene, 0, 40, nameOf(id), { size: 14, fontStyle: 'bold' }).setOrigin(0.5, 0)]);
     });

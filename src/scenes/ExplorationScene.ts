@@ -1,3 +1,5 @@
+import { tv } from '../remote/tv';
+import type { WalkView } from '../remote/protocol';
 import Phaser from 'phaser';
 import { ensureCharacterArt } from '../assets/characterArt';
 import { ensurePortraits } from '../assets/portraits';
@@ -1097,6 +1099,12 @@ export class ExplorationScene extends Phaser.Scene {
     return true;
   }
 
+  /** O que o celular mostra enquanto se anda. Nulo quando há algo aberto por cima. */
+  remoteWalk(): WalkView | null {
+    const words = this.hud.words();
+    return this.opened && !this.busy() ? { ...words, goal: this.slip?.text || words.goal, lamp: this.lampWish ?? this.needsLamp, council: !!this.councilButton, day: true } : null;
+  }
+
   private busy(): boolean {
     return this.leaving || this.traveling || this.atlas.isVisible() || this.examine.isVisible() || this.happening.isVisible() || this.cutscene.active || this.dialogueBox.isVisible() || this.journal.isVisible() || this.conversation.isVisible() || this.pause.isVisible();
   }
@@ -1268,7 +1276,7 @@ export class ExplorationScene extends Phaser.Scene {
       this.nearSpot?.hint
         ?? (this.nearNPC ? this.talkHint(this.nearNPC) : null)
         ?? (door ? (door.lever || this.run.items.has(door.door.keyId ?? '') ? door.door.unlockHint : '[E] porta trancada') : this.tracks.length > 0 && !this.tracking && here?.id === this.run.lastNight.crimeRoom && this.torch.power < 0.3
-          ? (this.touch.enabled ? 'Acenda a lanterna e olhe o chão' : '[L] acender a lanterna e olhar o chão') : ''),
+          ? (this.touch.enabled || tv.paired ? 'Acenda a lanterna e olhe o chão' : '[L] acender a lanterna e olhar o chão') : ''),
     );
   }
 
@@ -1356,7 +1364,7 @@ export class ExplorationScene extends Phaser.Scene {
       const first = this.lesson?.id === 'alibi' ? this.lesson.people?.[0] : undefined;
       const voices = this.life.chatPlace();
       const next = this.dialogueBox.isVisible() && !this.lesson ? null : this.visiting ? VISIT_NOTE : voices ? listenNote(inRoom(voices.room)) : explorationNote(this.run, {
-        touch: this.touch.enabled, moved: this.walked > 70, bookRead: this.bookRead, actionsLeft: this.run.actionsPerDay - this.actionsUsed,
+        touch: this.touch.enabled || tv.paired, moved: this.walked > 70, bookRead: this.bookRead, actionsLeft: this.run.actionsPerDay - this.actionsUsed,
         nearest: this.conversation.isVisible() ? this.today.last ?? null : first ?? [...this.npcs].sort(near)[0]?.data.id ?? null, clueLeft: clues.length > 0,
         talkingTo: this.conversation.isVisible() ? this.today.last : null,
       });

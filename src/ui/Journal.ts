@@ -1,3 +1,4 @@
+import { say, asTable } from '../remote/names';
 import Phaser from 'phaser';
 import { portraitKey } from '../assets/portraits';
 import { Clue, clueOrigin } from '../data/clues';
@@ -87,6 +88,7 @@ export class Journal {
   private render(): void {
     this.root?.destroy(true);
     this.root = this.scene.add.container(0, 0, [panel(this.scene, X, Y, W, H, 1)]).setDepth(this.depth + 1);
+    asTable(this.root);
     this.put(heading(this.scene, X + 20, Y + 10, this.run.isPlayerTraitor() ? 'Livro do Traidor' : 'Livro do Investigador', 24));
     this.put(button(this.scene, X + W - 62, Y + 26, 96, 26, 'J  Fechar', () => this.close(), { size: 14 }).root);
     TABS.forEach((tab, i) => {
@@ -131,6 +133,7 @@ export class Journal {
       const face = this.put(scene.add.image(X + 34, y + 21.5, portraitKey(npc.id)).setScale(0.58));
       if (!alive) face.setTint(0x55505c);
       else if (run.isTaken(npc.id)) face.setTint(0x7c86a8);
+      say(frame, () => `Marcar ${npc.name}`, () => ({ none: 'sem marca', suspect: 'suspeita', clear: 'confiança' })[book.markOf(npc.id)]);
       frame.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
         book.cycleMark(npc.id);
         this.render();

@@ -45,7 +45,17 @@ export const PALETTE = {
 };
 
 /** Área lógica do jogo e fator de resolução do canvas. */
-export const VIEW = { w: 800, h: 560, scale: 2 } as const;
+export const VIEW: { readonly w: 800; readonly h: 560; readonly scale: number } = { w: 800, h: 560, scale: detail() };
+
+/** A placa de vídeo de uma TV é a de um celular simples: lá o canvas nasce menor. O celular-controle muda isto. */
+function detail(): number {
+  if (typeof document === 'undefined' || document.documentElement.dataset.tv === undefined) return 2;
+  try {
+    return { leve: 1, nitida: 2 }[localStorage.getItem('traidores.tv.imagem') ?? ''] ?? 1.5;
+  } catch {
+    return 1.5;
+  }
+}
 
 /** Maior margem de cada lado numa tela larga (até 21:9). Ver `design/screen.ts`. */
 export const SIDE_MAX = 256;

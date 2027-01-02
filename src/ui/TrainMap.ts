@@ -1,3 +1,4 @@
+import { say } from '../remote/names';
 import Phaser from 'phaser';
 import { charKey } from '../assets/characterArt';
 import { portraitKey } from '../assets/portraits';
@@ -146,6 +147,7 @@ export class TrainMap {
       }
       if (known) {
         const touch = put(scene.add.rectangle(x + 2, y + 2, w - 4, h - 4, 0xd08a24, 0).setOrigin(0).setInteractive({ useHandCursor: !me }));
+        say(touch, () => roomShort(room.id), () => [me ? 'você está aqui' : '', (crowd.get(room.id) ?? []).map(nameOf).join(', ')].filter(Boolean).join('. '));
         touch.on('pointerover', () => {
           if (!me) touch.setFillStyle(0xd08a24, 0.3);
           audio.hover();

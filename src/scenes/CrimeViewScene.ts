@@ -1,3 +1,4 @@
+import { say } from '../remote/names';
 import Phaser from 'phaser';
 import { HALF, hintView, propView, roomView, Shade, shadeView, tableView } from '../assets/sceneArt';
 import { ensurePortraits } from '../assets/portraits';
@@ -177,6 +178,7 @@ export class CrimeViewScene extends Phaser.Scene {
     const mark = this.add.circle(x, y, 5, 0xffdf9a, 0.9).setStrokeStyle(2, 0x120a10, 0.7);
     this.tweens.add({ targets: mark, scale: 1.5, alpha: 0.45, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const zone = this.add.zone(x, y, w, h).setInteractive({ useHandCursor: true });
+    say(zone, () => (this.busy === 'no' && mark.visible ? title : ''), () => (what.find ? 'precisa da lupa' : hasLooked(this.data_.run, what.moment!) ? 'já visto' : ''));
     zone.on('pointerdown', () => this.busy === 'no' && pick());
     this.world.add([image, mark, zone]);
     this.spots.push({ x, y, title, mark, pick, ...what });

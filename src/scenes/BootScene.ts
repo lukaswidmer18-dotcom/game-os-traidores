@@ -1,3 +1,5 @@
+import { asDecor } from '../remote/names';
+import { tv } from '../remote/tv';
 import { canFullscreen, toggleFullscreen } from '../design/screen';
 import Phaser from 'phaser';
 import { ensureCharacterArt } from '../assets/characterArt';
@@ -73,8 +75,8 @@ export class BootScene extends Phaser.Scene {
     audio.startAmbient('title');
 
     this.drawNight();
-    heading(this, LEFT + 2, 62, 'Entre Fiéis e', 27, UI.text);
-    const title = heading(this, LEFT, 82, 'Traidores', 84).setTint(0xffe7ac, 0xffe7ac, 0xb9702f, 0xb9702f).setAlpha(0);
+    asDecor(heading(this, LEFT + 2, 62, 'Entre Fiéis e', 27, UI.text));
+    const title = asDecor(heading(this, LEFT, 82, 'Traidores', 84)).setTint(0xffe7ac, 0xffe7ac, 0xb9702f, 0xb9702f).setAlpha(0);
     this.tweens.add({ targets: title, alpha: 1, duration: 900, ease: 'Sine.easeOut' });
 
     this.page = this.add.container(0, 0);
@@ -352,7 +354,9 @@ export class BootScene extends Phaser.Scene {
     if (this.leaving) return;
     this.turn();
     this.put(label(this, LEFT, 206, 'Controles', { size: 15, color: UI.dim }));
-    if (window.matchMedia?.('(pointer: coarse)').matches) {
+    if (tv.paired) {
+      this.put(label(this, LEFT, 236, 'O celular é o controle. Arraste para andar; empurre até a borda para correr. O que se lê e se escolhe na tela aparece nele.', { size: 18, wrap: 344 }));
+    } else if (window.matchMedia?.('(pointer: coarse)').matches) {
       this.put(label(this, LEFT, 236, 'Arraste na tela para andar. Toque em pessoas, objetos e botões para agir.', { size: 18, wrap: 344 }));
     } else {
       CONTROLS.forEach(([name, keys], i) => {
@@ -363,8 +367,11 @@ export class BootScene extends Phaser.Scene {
       this.put(label(this, LEFT + 246, 244, 'ou setas', { size: 15, color: UI.dim }).setOrigin(0, 0.5));
     }
     const wide = canFullscreen();
-    this.put(button(this, LEFT + (wide ? 84 : 172), 466, wide ? 168 : 344, 40, 'Volume do som', () => this.volume.toggle(), { size: 16, tone: 'gold' }).root);
-    if (wide) this.put(button(this, LEFT + 260, 466, 168, 40, 'Tela cheia [F]', () => toggleFullscreen(), { size: 16 }).root);
+    const row: Array<[string, () => void]> = [['Som', () => this.volume.toggle()]];
+    if (tv.offered) row.push(['Usar celular', () => tv.invite()]);
+    if (wide) row.push(['Tela cheia [F]', () => toggleFullscreen()]);
+    const w = (344 - (row.length - 1) * 8) / row.length;
+    row.forEach(([text, act], i) => this.put(button(this, LEFT + w / 2 + i * (w + 8), 466, w, 40, text, act, { size: 15, tone: i === 0 ? 'gold' : 'plain' }).root));
     this.back();
   }
 

@@ -1,0 +1,12 @@
+#convite { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(5, 2, 10, .86); color: #efe6da; font: 500 2.9vh/1.35 "Alegreya Sans", sans-serif; }
+#convite .folha { display: flex; gap: 6vh; align-items: center; padding: 5vh 6vh; background: #140c1b; border: 1px solid #a8803c; max-width: 92vw; }
+#convite .qr { width: 46vh; height: 46vh; flex: none; background: #fff; }
+#convite .qr svg { display: block; width: 100%; height: 100%; }
+#convite .texto { width: 56vh; }
+#convite h1 { font: 400 5.4vh/1.1 "IM Fell English SC", serif; color: #f0cd84; margin-bottom: 2vh; }
+#convite .codigo { font-weight: 700; font-size: 6vh; letter-spacing: .14em; margin: 1.6vh 0 .6vh; }
+#convite .estado { color: #b8a8b4; margin-bottom: 2.6vh; }
+#convite .botoes { display: flex; flex-direction: column; gap: 1.4vh; }
+#convite button { font: 700 2.7vh "Alegreya Sans", sans-serif; color: #efe6da; background: #24182c; border: 1px solid #a8803c; padding: 1.5vh 2vh; cursor: pointer; }
+#convite button:focus { outline: .5vh solid #f0cd84; outline-offset: .3vh; }
+@media (max-aspect-ratio: 11/10) { #convite .folha { flex-direction: column; gap: 3vh; } #convite .qr { width: 34vh; height: 34vh; } #convite .texto { width: auto; } }

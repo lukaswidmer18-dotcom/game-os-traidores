@@ -1,3 +1,4 @@
+import type { WalkView } from '../remote/protocol';
 import Phaser from 'phaser';
 import { saveRun } from '../systems/SaveSystem';
 import { houseEmitters } from '../world/emitters';
@@ -296,6 +297,10 @@ export class NightWalkScene extends Phaser.Scene {
     this.candle.clear();
     this.candle.fillStyle(0x2c2032, 1).fillRect(150, 13, 260, 9).fillStyle(left < 0.25 ? 0xd8683c : 0xefe0c0, 1).fillRect(150, 13, 260 * left, 9);
     this.candle.fillStyle(0xffc860, 1).fillEllipse(150 + 260 * left + 2, 11 + Math.sin(this.clock / 90), 6, 12);
+  }
+
+  remoteWalk(): WalkView | null {
+    return this.ending ? null : { act: this.hintText.text, room: this.roomText.text, goal: this.notice?.active ? this.notice.text : '', lamp: this.lit, council: false, day: false };
   }
 
   private toggleLamp(): void {

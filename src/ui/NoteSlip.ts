@@ -16,6 +16,11 @@ export class NoteSlip {
     private readonly claimUI: (objs: Phaser.GameObjects.GameObject[]) => void = () => {},
   ) {}
 
+  /** O bilhete de agora, para o celular. */
+  get text(): string {
+    return this.shown.split('|').slice(1).join(' ');
+  }
+
   show(note: Note | null): void {
     const key = note ? `${note.id}|${note.text}|${note.how}` : '';
     if (key === this.shown) return;

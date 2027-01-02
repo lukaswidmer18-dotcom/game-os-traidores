@@ -63,7 +63,9 @@ export function sendAlly(run: RunState, allyId: string, kind: ErrandKind, target
 
 /** A tarefa cujo recado já pode ser dado. */
 export function errandDue(run: RunState, actionsUsed: number): Errand | undefined {
-  return run.errands.find((e) => !e.told && run.isAlive(e.allyId) && !run.isTaken(e.allyId)
+  // Partidas salvas antes da 0.38 podem ter uma noite pulada, sem registro: não há o que contar dela
+  const known = (e: Errand) => e.kind === 'study' || run.nights.some((n) => n.night === (e.kind === 'ask' ? e.day - 1 : e.day));
+  return run.errands.find((e) => !e.told && known(e) && run.isAlive(e.allyId) && !run.isTaken(e.allyId)
     && (e.day < run.day || (e.kind === 'ask' && actionsUsed >= e.asked + BACK_AFTER)));
 }
 

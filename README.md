@@ -80,6 +80,16 @@ A história de fundo dos casos avulsos (`src/data/archive.ts`). Cada caso escond
 
 Tudo é composto em 800x560, ao centro. Numa janela mais larga, o que sobra vira margem: o cenário continua por ela, e a barra, o minimapa e os bilhetes vão para as bordas. `F` alterna a tela cheia. Vale até 21:9. Ver `src/design/screen.ts`.
 
+### Na TV, com o celular de controle
+
+O endereço `/tv` abre o jogo na TV com um código QR. Lido pela câmera, ele abre `/cel` no celular: direcional, botão de agir e, sempre que há algo aberto, os mesmos textos e escolhas da tela em letras grandes. Em `/`, a opção fica em Opções, Usar celular.
+
+- **Conexão.** Os dois se acham por dois correios públicos (MQTT da EMQX e da HiveMQ), que levam só textos da tela e comandos, sem conta nem nome. Em seguida falam direto pela rede da casa; se ela não deixar, o correio continua servindo. Sem notícia do celular por 9 s, o convite volta à TV.
+- **Som.** O navegador da TV só libera som depois de um OK no controle dela.
+- **Imagem.** Na TV o canvas nasce menor. O celular mostra os quadros por segundo e troca entre Leve, Média e Nítida.
+- **Na rede de casa.** `npm run dev -- --host` e, na TV, o endereço "Network" que aparece, com `/tv` no fim.
+- **Na internet.** `.github/workflows/pages.yml` coloca a `main` no GitHub Pages, depois de ligado em Settings, Pages, Source: GitHub Actions.
+
 ### Bilhetes
 
 O tutorial vive dentro do primeiro capítulo da campanha. São bilhetes na mesma letra da carta sem assinatura: um por vez, com uma seta até a pessoa ou o rastro citado. Ensinam a andar, perguntar, comparar, confrontar, verificar, ler o Livro, examinar rastros, votar e passar a noite. O que você já fez sozinho não é ensinado. Dá para dispensar na hora e religar nas opções do capítulo.

@@ -1,3 +1,4 @@
+import { asPanel } from '../remote/names';
 import Phaser from 'phaser';
 import { FONT, UI } from '../design/constants';
 
@@ -80,6 +81,7 @@ export class DialogueBox {
       .container(8, boxY, [this.bg, this.separator, this.speakerText, this.bodyText, this.hint])
       .setDepth(10)
       .setVisible(false);
+    asPanel(this.container);
   }
 
   show(speaker: string, text: string): void {

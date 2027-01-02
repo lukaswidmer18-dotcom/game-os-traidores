@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0c0712" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Traidores" />
+    <title>Controle: Entre Fiéis e Traidores</title>
+  </head>
+  <body>
+    <form id="entrar" hidden>
+      <h1>Controle</h1>
+      <label for="codigo">Digite o código que está na TV</label>
+      <input id="codigo" maxlength="6" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" />
+      <p id="erro" role="alert"></p>
+      <button>Conectar</button>
+    </form>
+    <main id="controle" hidden>
+      <p id="aviso" role="status"></p>
+      <section id="lista"></section>
+      <section id="passeio">
+        <header><h1 id="lugar"></h1><p id="busca"></p></header>
+        <nav id="atalhos"></nav>
+        <div id="area"><div id="base"><div id="pino"></div></div><p>Arraste aqui para andar</p></div>
+        <button id="agir">Agir</button>
+      </section>
+      <section id="filme"><p id="legenda"></p><button id="avancar">Avançar</button><button id="pular">Pular a cena</button></section>
+      <footer id="rodape"></footer>
+    </main>
+    <script type="module" src="/src/remote/cel.ts"></script>
+  </body>
+</html>

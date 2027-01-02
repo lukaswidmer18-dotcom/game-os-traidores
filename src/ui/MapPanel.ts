@@ -1,3 +1,4 @@
+import { say } from '../remote/names';
 import Phaser from 'phaser';
 import { charKey } from '../assets/characterArt';
 import { portraitKey } from '../assets/portraits';
@@ -116,6 +117,7 @@ export class MapPanel {
       }
       if (known) {
         const touch = put(scene.add.rectangle(x + 3, y + 3, w - 6, h - 6, 0xd08a24, 0).setOrigin(0).setInteractive({ useHandCursor: !at }));
+        say(touch, () => roomShort(room.id), () => [at ? 'você está aqui' : '', (crowd.get(room.id) ?? []).map(nameOf).join(', ')].filter(Boolean).join('. '));
         touch.on('pointerover', () => {
           if (!at) touch.setFillStyle(0xd08a24, 0.3);
           audio.hover();

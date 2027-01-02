@@ -2,12 +2,18 @@ import { pin, sideMargin } from '../design/screen';
 import Phaser from 'phaser';
 import { UI, VIEW } from '../design/constants';
 import { button } from './kit';
+import { remoteStick } from '../remote/stick';
 
 /** Direcional virtual e botão de ação, só em telas de toque. */
 export class TouchControls {
-  readonly stick = { x: 0, y: 0 };
+  private readonly finger = { x: 0, y: 0 };
   readonly enabled: boolean;
   private pointerId = -1;
+
+  /** O dedo na tela ou, sem ele, o celular usado como controle. */
+  get stick(): { x: number; y: number } {
+    return this.pointerId >= 0 ? this.finger : remoteStick;
+  }
 
   constructor(scene: Phaser.Scene, onAction: () => void, onLamp?: () => void) {
     this.enabled = window.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -32,13 +38,13 @@ export class TouchControls {
       const at = local(p);
       const v = new Phaser.Math.Vector2(at.x - base.x, at.y - base.y).limit(40);
       knob.setPosition(base.x + v.x, base.y + v.y);
-      this.stick.x = v.length() < 8 ? 0 : v.x / 40;
-      this.stick.y = v.length() < 8 ? 0 : v.y / 40;
+      this.finger.x = v.length() < 8 ? 0 : v.x / 40;
+      this.finger.y = v.length() < 8 ? 0 : v.y / 40;
     });
     const release = (p: Phaser.Input.Pointer) => {
       if (p.id !== this.pointerId) return;
       this.pointerId = -1;
-      this.stick.x = this.stick.y = 0;
+      this.finger.x = this.finger.y = 0;
       base.setVisible(false);
       knob.setVisible(false);
     };

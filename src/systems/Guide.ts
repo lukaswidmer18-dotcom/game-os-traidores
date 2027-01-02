@@ -64,7 +64,7 @@ export function explorationNote(run: RunState, at: GuideContext): Note | null {
   };
   if (at.actionsLeft <= 0) return council;
   if (!at.moved && known === 0) {
-    return { id: 'move', text: 'Você chegou. Ande um pouco, até os olhos se acostumarem.', how: at.touch ? 'Arraste o dedo no lado esquerdo da tela.' : 'Ande com as setas ou WASD. Shift corre.' };
+    return { id: 'move', text: 'Você chegou. Ande um pouco, até os olhos se acostumarem.', how: at.touch ? 'Arraste o dedo para andar.' : 'Ande com as setas ou WASD. Shift corre.' };
   }
   if (known === 0) {
     return {

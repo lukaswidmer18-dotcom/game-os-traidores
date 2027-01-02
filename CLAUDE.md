@@ -66,6 +66,14 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - O voto do jogador pode ser nulo (silêncio): `vote(null)` não gera cédula dele.
 - As cenas desenham em 800x560 lógicos (`VIEW`); o canvas tem o dobro.
 
+### Celular como controle (`src/remote`)
+
+- O celular lê a tela: textos e peças com `pointerdown`. Nada precisa ser registrado, a não ser o que só tem desenho, que diz o próprio nome com `say()` (`names.ts`). Nome vazio tira a peça da lista; `asDecor` cala um enfeite; caixa sem sombra por trás usa `asPanel`.
+- Cena em que se anda implementa `remoteWalk()`.
+- Comandos entram pela mesma porta do teclado e do toque. Só as teclas de `KEYS` atravessam.
+- O código precisa rodar em navegador de TV, mais velho que o do computador. `VIEW.scale` muda lá: nunca escreva 2 no lugar dele.
+- `fadeOutTo` sempre entrega dados, nem que vazios: sem isso o Phaser repete os da vez anterior.
+
 ## Sistemas principais
 
 - Exploração top-down

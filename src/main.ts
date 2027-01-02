@@ -7,6 +7,7 @@ import { narration } from './cinematics/narration';
 import { GAME_CONFIG } from './config/gameConfig';
 import { local } from './data/local';
 import { followWindow } from './design/screen';
+import { tv } from './remote/tv';
 import { armAudioUnlock, audio } from './systems/AudioSystem';
 
 // O canvas mede o texto ao desenhar: as fontes precisam chegar antes da primeira cena.
@@ -29,6 +30,7 @@ Phaser.GameObjects.Text.prototype.setText = function (value: string | string[]) 
 const game = new Phaser.Game(GAME_CONFIG);
 armAudioUnlock();
 followWindow(game);
+tv.start(game);
 
 // Exposto para ferramentas de teste/automação (Playwright) inspecionarem cenas.
 (window as unknown as { __game: Phaser.Game }).__game = game;

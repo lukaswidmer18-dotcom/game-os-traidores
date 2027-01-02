@@ -16,7 +16,8 @@ export function flash(scene: Phaser.Scene): void {
 export function fadeOutTo(scene: Phaser.Scene, nextKey: string, data?: object): void {
   (scene.scene.get('TransitionScene') as TransitionScene).swap(() => {
     // Um segundo toque no mesmo botão chega depois que a cena já saiu
-    if (scene.scene.isActive()) scene.scene.start(nextKey, data);
+    // Sem dados novos o Phaser entrega os da última vez: a noite seguinte repetia o resultado da anterior
+    if (scene.scene.isActive()) scene.scene.start(nextKey, data ?? {});
   });
 }
 

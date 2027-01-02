@@ -1,3 +1,4 @@
+import { say } from '../remote/names';
 import { onTrain } from '../data/venue';
 import Phaser from 'phaser';
 import { ensurePortraits } from '../assets/portraits';
@@ -43,7 +44,9 @@ export class NightScene extends Phaser.Scene {
     this.drawNight();
     heading(this, CX, 26, `Noite ${this.run.day}`, 38).setOrigin(0.5, 0);
     this.stage = this.add.container(0, 0).setDepth(5);
-    const result = data.result ?? (this.run.bookmark?.scene === 'night' ? this.run.bookmark.result : undefined);
+    // Só vale o resultado desta noite: um que sobrasse da anterior pularia a noite de hoje
+    const played = this.run.lastNight.night === this.run.day;
+    const result = played ? data.result ?? (this.run.bookmark?.scene === 'night' ? this.run.bookmark.result : undefined) : undefined;
     this.keep(result);
     const pause = new PausePanel(this, () => 'A partida continua desta noite.', undefined, () => { this.leaving = true; });
     button(this, 60, 24, 92, 26, 'Menu', () => !this.leaving && pause.toggle(), { size: 14 }).root.setDepth(8);
@@ -126,11 +129,12 @@ export class NightScene extends Phaser.Scene {
         size: 14, fontStyle: 'bold', color: danger === 0 ? UI.good : danger < 35 ? UI.gold : UI.danger,
       }).setOrigin(0.5, 0));
       if (!option.walk) {
-        this.put(button(this, x + 118, 288, 190, 30, 'Escolher', option.act, { size: 16, tone: 'gold' }).root);
+        say(this.put(button(this, x + 118, 288, 190, 30, 'Escolher', option.act, { size: 16, tone: 'gold' }).root), () => option.title, () => `${option.text} Sem risco.`);
         return;
       }
-      this.put(button(this, x + 118, 288, 190, 30, 'Sair do quarto', option.walk, { size: 16, tone: 'gold' }).root);
+      say(this.put(button(this, x + 118, 288, 190, 30, 'Sair do quarto', option.walk, { size: 16, tone: 'gold' }).root), () => option.title, () => `${option.text} ${danger === 0 ? 'Sem risco.' : `Se alcançarem você: ${danger}% de morrer.`}`);
       const skip = this.put(label(this, x + 118, 307, risk === 0 ? 'Resolver sem jogar' : `Resolver sem jogar (${risk}%)`, { size: 13, color: '#b3a2ac' }).setOrigin(0.5, 0).setPadding(10, 2, 10, 4).setInteractive({ useHandCursor: true }));
+      say(skip, () => `${option.title}, sem jogar`, () => (risk === 0 ? 'Sem risco.' : `${risk}% de morrer.`));
       skip.on('pointerdown', option.act);
       skip.on('pointerover', () => skip.setColor('#efe6da'));
       skip.on('pointerout', () => skip.setColor('#b3a2ac'));
@@ -163,6 +167,7 @@ export class NightScene extends Phaser.Scene {
         audio.chime();
         this.chooseAction();
       }), { size: 16, tone: 'gold' }).root);
+      say(choose, () => (spent ? `${title}: usada ontem` : title), () => `${question} ${text}`);
       if (spent) choose.setAlpha(0.4).iterate((part: Phaser.GameObjects.GameObject) => part.disableInteractive?.());
     });
     this.put(button(this, CX, 362, 140, 30, 'Voltar', () => this.chooseAction(), { size: 15 }).root);
@@ -179,6 +184,7 @@ export class NightScene extends Phaser.Scene {
       const frame = this.add.rectangle(x, 194, 74, 92, 0x0f0914).setStrokeStyle(2, UI.brass).setInteractive({ useHandCursor: true });
       frame.on('pointerover', () => frame.setStrokeStyle(3, this.run.isPlayerTraitor() ? 0xd8483c : 0xf0cd84));
       frame.on('pointerout', () => frame.setStrokeStyle(2, UI.brass));
+      say(frame, () => npc.name);
       frame.on('pointerdown', () => choose(npc));
       this.put(frame);
       const face = this.put(new LivePortrait(this, x, 194, npc.id, 3));

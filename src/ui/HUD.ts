@@ -64,6 +64,11 @@ export class HUD {
     this.clueText.setText(count === 1 ? '1 pista' : `${count} pistas`);
   }
 
+  /** As mesmas palavras da tela, para o celular. */
+  words(): { act: string; room: string; goal: string } {
+    return { act: this.hint.text, room: this.room.text, goal: this.goal.text };
+  }
+
   setHint(text: string): void {
     this.hint.setText(text);
   }

@@ -1,3 +1,4 @@
+import { asDecor, say } from '../remote/names';
 import { sideMargin } from '../design/screen';
 import Phaser from 'phaser';
 import { ensurePortraits } from '../assets/portraits';
@@ -194,26 +195,30 @@ export class CouncilScene extends Phaser.Scene {
     const frame = this.add.rectangle(x, y, 60, npc ? 74 : 30, 0x0f0914).setStrokeStyle(2, UI.brass, 0.9).setDepth(2);
     const parts: Phaser.GameObjects.GameObject[] = [frame];
     let face: LivePortrait | null = null;
+    let mine = '';
     if (npc) {
       face = new LivePortrait(this, x, y, npc.id, 2.4).setDepth(2);
       parts.push(face);
       if (this.run.isTaken(npc.id)) face.setTint(0x7c86a8);
-      parts.push(label(this, x, y + 38, npc.name, { size: 15, fontStyle: 'bold', stroke: '#0a0508', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(2));
+      parts.push(asDecor(label(this, x, y + 38, npc.name, { size: 15, fontStyle: 'bold', stroke: '#0a0508', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(2)));
       const partner = this.run.isPlayerTraitor() && npc.role === 'traitor';
       const mark = this.run.notebook.markOf(id);
       if (partner || mark !== 'none' || this.run.allies.has(id)) {
         const [color, text] = partner ? [UI.danger, g(npc, 'cúmplice', 'cúmplice')] : mark === 'suspect' ? [UI.danger, g(npc, 'suspeito', 'suspeita')]
           : mark === 'clear' ? [UI.good, 'confiável'] : [UI.gold, g(npc, 'aliado', 'aliada')];
-        parts.push(label(this, x, y - 39, text, { size: 13, color, stroke: '#0a0508', strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(2));
+        mine = text;
+        parts.push(asDecor(label(this, x, y - 39, text, { size: 13, color, stroke: '#0a0508', strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(2)));
       }
       frame.setInteractive({ useHandCursor: true });
+      say(frame, () => (this.canPick() ? npc.name : ''), () => [mine, this.selected === id ? 'sua escolha' : ''].filter(Boolean).join(', '));
       frame.on('pointerover', () => this.canPick() && frame.setStrokeStyle(3, 0xf0cd84));
       frame.on('pointerout', () => this.styleSeats());
       frame.on('pointerdown', () => this.canPick() && this.select(id));
     } else {
-      parts.push(label(this, x, y, 'Você', { size: 16, fontStyle: 'bold', color: UI.gold }).setOrigin(0.5).setDepth(2));
+      parts.push(asDecor(label(this, x, y, 'Você', { size: 16, fontStyle: 'bold', color: UI.gold }).setOrigin(0.5).setDepth(2)));
       // A própria cadeira volta à visão geral da mesa
       frame.setInteractive({ useHandCursor: true });
+      say(frame, () => (this.canPick() && this.selected ? 'Ver a mesa inteira' : ''));
       frame.on('pointerdown', () => this.canPick() && this.select(''));
     }
     this.seats.set(id, { id, x, y, frame, parts: parts as Seat['parts'], votes: 0, face });

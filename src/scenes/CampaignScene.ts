@@ -1,3 +1,4 @@
+import { say } from '../remote/names';
 import Phaser from 'phaser';
 import { ensureCharacterArt } from '../assets/characterArt';
 import { ensurePortraits, portraitKey } from '../assets/portraits';
@@ -202,6 +203,7 @@ export class CampaignScene extends Phaser.Scene {
       const always = !this.state.exId || mine || rescuable;
       const name = this.put(label(this, px, py + 37, npc.name, { size: 14, color: mine ? UI.gold : taken ? '#a8a0b8' : UI.text, stroke: '#0a0510', strokeThickness: 3 }).setOrigin(0.5, 0).setAlpha(always ? 1 : 0));
       frame.setInteractive({ useHandCursor: (!this.state.exId && npc.id !== spoken) || rescuable });
+      say(frame, () => ((!this.state.exId && npc.id !== spoken) || rescuable ? npc.name : ''), () => (rescuable ? 'trazer de volta' : mine ? 'sua escolha' : ''));
       if (!always) {
         frame.on('pointerover', () => this.tweens.add({ targets: name, alpha: 1, duration: 120 }));
         frame.on('pointerout', () => this.tweens.add({ targets: name, alpha: 0, duration: 200 }));

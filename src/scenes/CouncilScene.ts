@@ -407,11 +407,20 @@ export class CouncilScene extends Phaser.Scene {
     this.tweens.add({ targets: token, scaleX: 1, delay: old ? 140 : 0, duration: 190, ease: 'Back.easeOut' });
   }
 
+  private bubbles: Phaser.GameObjects.Text[] = [];
+
   private bubble(id: string, text: string): void {
     const seat = this.seats.get(id);
     if (!seat || this.voting) return;
-    const b = label(this, seat.x, seat.y - 40, text, { size: 14, color: '#1a1020', backgroundColor: '#efe0c0', fontStyle: 'bold', padding: { x: 7, y: 3 } }).setOrigin(0.5, 1).setDepth(7).setAlpha(0);
+    this.bubbles = this.bubbles.filter((old) => old.active);
+    // Uma fala por cadeira: a nova toma o lugar da antiga
+    for (const old of this.bubbles) if (old.getData('seat') === id) old.destroy();
+    this.bubbles = this.bubbles.filter((old) => old.active);
+    // Estreito o bastante para dois vizinhos falarem juntos sem se cobrir
+    const b = label(this, seat.x, seat.y - 30, text, { size: 14, wrap: 112, align: 'center', lineSpacing: -1, color: '#1a1020', backgroundColor: '#efe0c0', fontStyle: 'bold', padding: { x: 7, y: 3 } }).setOrigin(0.5, 1).setDepth(7).setAlpha(0);
     b.x = Phaser.Math.Clamp(b.x, b.width / 2 + 6 - sideMargin(), VIEW.w + sideMargin() - b.width / 2 - 6);
+    b.setData('seat', id);
+    this.bubbles.push(b);
     this.tweens.add({ targets: b, alpha: 1, y: b.y - 5, duration: 170 });
     this.tweens.add({ targets: b, alpha: 0, delay: 1700, duration: 240, onComplete: () => b.destroy() });
   }
@@ -461,8 +470,8 @@ export class CouncilScene extends Phaser.Scene {
     }
     const id = this.selected;
     const npc = this.run.npc(id)!;
-    this.put(heading(this, DOCK.x + 20, DOCK.y + 8, npc.name, 22));
-    this.put(label(this, DOCK.x + 130, DOCK.y + 15, `Suspeita do grupo: ${this.describeSuspicion(id)}`, { size: 15, color: UI.dim }));
+    const name = this.put(heading(this, DOCK.x + 20, DOCK.y + 8, npc.name, 22));
+    this.put(label(this, name.x + name.width + 16, DOCK.y + 15, `Suspeita do grupo: ${this.describeSuspicion(id)}`, { size: 15, color: UI.dim }));
     const x = DOCK.x + DOCK.w - 104;
     const evidence = evidenceAgainst(this.run, id).sort((a, b) => b.weight - a.weight).slice(0, 4);
     const mine = this.case?.id === id;

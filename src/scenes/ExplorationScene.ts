@@ -118,6 +118,7 @@ export class ExplorationScene extends Phaser.Scene {
   private conversation!: InterrogationPanel;
   private cutscene!: CutscenePlayer;
   private pause!: PausePanel;
+  private councilButton: Phaser.GameObjects.Container | null = null;
   private atlas!: MapPanel | TrainMap;
   private side: TrainSide | null = null;
   private traveling = false;
@@ -176,6 +177,7 @@ export class ExplorationScene extends Phaser.Scene {
     this.asked = new Set(this.resumed?.asked);
     this.actionsUsed = this.resumed?.used ?? 0;
     this.councilOpen = false;
+    this.councilButton = null;
     this.leaving = false;
     this.traveling = false;
     this.eventsFired = this.resumed?.events ?? 0;
@@ -1151,6 +1153,8 @@ export class ExplorationScene extends Phaser.Scene {
   update(time: number, delta: number): void {
     const target = this.actionsUsed / this.run.actionsPerDay;
     this.dayProgress += (target - this.dayProgress) * Math.min(1, delta / 1500);
+    // Atrás de um painel, o botão só espiava pela borda
+    this.councilButton?.setVisible(!this.busy());
     this.cullScenery();
     this.shine(delta);
     this.lighting.update(this.cameras.main, this.player, this.dayProgress, time);
@@ -1334,6 +1338,7 @@ export class ExplorationScene extends Phaser.Scene {
       const b = button(this, VIEW.w / 2, VIEW.h - 26, 236, 34, 'Ir ao Conselho [Tab]', () => this.goToCouncil(), { tone: 'gold' });
       b.root.setDepth(8);
       this.claimUI(b.root);
+      this.councilButton = b.root;
     }
   }
 

@@ -126,7 +126,7 @@ export class NightScene extends Phaser.Scene {
         size: 14, fontStyle: 'bold', color: danger === 0 ? UI.good : danger < 35 ? UI.gold : UI.danger,
       }).setOrigin(0.5, 0));
       if (!option.walk) {
-        this.put(button(this, x + 118, 295, 190, 32, 'Escolher', option.act, { size: 16, tone: 'gold' }).root);
+        this.put(button(this, x + 118, 288, 190, 30, 'Escolher', option.act, { size: 16, tone: 'gold' }).root);
         return;
       }
       this.put(button(this, x + 118, 288, 190, 30, 'Sair do quarto', option.walk, { size: 16, tone: 'gold' }).root);

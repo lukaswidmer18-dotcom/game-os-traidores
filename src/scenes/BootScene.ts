@@ -9,6 +9,9 @@ import { halo } from '../cinematics/shots';
 import { dailySeed } from '../core/rng';
 import { SagaId, SAGAS } from '../data/sagas';
 import { ARCHIVE } from '../data/archive';
+import { EPILOGUE, epilogue } from '../data/epilogue';
+import { narration } from '../cinematics/narration';
+import { titleCard } from '../cinematics/shots';
 import { useVenue, VenueId } from '../data/venue';
 import { UI, VIEW, WIDE } from '../design/constants';
 import { fadeOutTo } from '../design/effects';
@@ -16,7 +19,7 @@ import { audio } from '../systems/AudioSystem';
 import { DIFFICULTIES, Difficulty, LEVELS } from '../systems/rules';
 import { ago, sceneOf, titleOf, whereLeft } from '../systems/Bookmark';
 import { getRun, PlayerRole, resumeRun, RunOptions, RunState, startNewRun } from '../systems/RunState';
-import { freshCase, loadArchive, hasFinished, loadCampaign, loadCareer, lastRun, loadDifficulty, nextDocument, saveDifficulty } from '../systems/SaveSystem';
+import { epilogueOpen, freshCase, loadArchive, loadPast, hasFinished, loadCampaign, loadCareer, lastRun, loadDifficulty, nextDocument, saveDifficulty } from '../systems/SaveSystem';
 import { button, heading, label, useLogicalView } from '../ui/kit';
 import { SoundPanel } from '../ui/SoundPanel';
 import { playFilm } from './CinematicScene';
@@ -27,8 +30,10 @@ const ROLES: Array<{ role: PlayerRole; title: string; text: string }> = [
   { role: 'traitor', title: 'Traidor', text: 'Mate, invente um álibi e deixe outro levar a culpa.' },
 ];
 const CONTROLS: Array<[string, string]> = [
-  ['Andar', 'setas ou WASD'], ['Correr', 'Shift'], ['Agir', 'E'], ['Livro', 'J'], ['Mapa', 'Q'], ['Lanterna', 'L'], ['Silenciar', 'M'], ['No celular', 'arraste e toque'],
+  ['Andar', 'W A S D'], ['Correr', 'Shift'], ['Agir', 'E'], ['Livro', 'J'], ['Mapa', 'Q'], ['Lanterna', 'L'], ['Silenciar', 'M'],
 ];
+/** O botão Voltar fica sempre no mesmo lugar. */
+const BACK_Y = 522;
 
 interface Item {
   text: string;
@@ -212,25 +217,25 @@ export class BootScene extends Phaser.Scene {
     if (this.leaving) return;
     this.turn();
     this.put(label(this, LEFT, 206, 'Campanha', { size: 15, color: UI.dim }));
-    this.list(252, Object.values(SAGAS).map((saga) => {
+    const open = epilogueOpen();
+    this.list(252, [...Object.values(SAGAS).map((saga, i) => {
       const story = loadCampaign(saga.id);
       const where = !story?.exId ? saga.tagline : story.ending ? 'História concluída.' : `Capítulo ${story.chapter + 1} de ${saga.chapters.length}: ${saga.chapters[story.chapter].title}.`;
-      const early = saga.id === 'journey' && !story?.exId && !hasFinished('midnights');
-      const note = story?.exId ? '' : early ? '\nMelhor depois das Meias-Noites: conta um segredo.' : saga.id === 'theater' ? '\nPode ser jogada antes ou depois das Meias-Noites.' : '';
-      return { text: saga.title.replace(' de Velhart', ''), hint: `${where}${note}`, act: () => (early ? this.warnEarly() : this.openCampaign(saga.id)) };
-    }));
-    this.back(500);
+      const before = { midnights: 'journey', theater: 'midnights' }[saga.id as string] as SagaId | undefined;
+      const name = before && SAGAS[before].title.replace(' de Velhart', '').replace(/^As /, 'as ').replace(/^O /, 'o ');
+      const note = story?.exId || !before ? '' : hasFinished(before) ? `\nO que você fez n${name} muda esta história.` : `\nAcontece depois d${name}.`;
+      return { text: `${['I', 'II', 'III'][i]}. ${saga.title.replace(' de Velhart', '')}`, hint: `${where}${note}`, act: () => this.openCampaign(saga.id) };
+    }), ...(open ? [{ text: 'Epílogo', hint: 'Quem escreveu a primeira carta.', act: () => this.playEpilogue() }] : [])]);
+    this.back();
   }
 
-  /** O Noturno conta o que as Meias-Noites escondem. Quem quiser, embarca assim mesmo. */
-  private warnEarly(): void {
-    if (this.leaving) return;
-    this.turn();
-    this.put(label(this, LEFT, 206, 'O Noturno revela o que as Meias-Noites escondem até o quarto capítulo.', { size: 17, color: UI.text, wrap: 300 }));
-    this.list(312, [
-      { text: 'Esperar', hint: 'Terminar as Meias-Noites primeiro.', act: () => this.showCampaigns() },
-      { text: 'Embarcar', hint: 'Jogar agora, sabendo disso.', act: () => this.openCampaign('journey') },
-    ]);
+  private playEpilogue(): void {
+    const past = loadPast();
+    if (this.leaving || !epilogueOpen(past)) return;
+    this.leaving = true;
+    audio.startAmbient('memory');
+    const film = epilogue(past).map(({ ex, pages }) => narration(pages, { ex, taken: [] }));
+    playFilm(this, [titleCard('', EPILOGUE.title, EPILOGUE.epigraph), ...film, titleCard('', 'Fim', 'Entre Fiéis e Traidores')], () => fadeOutTo(this, 'BootScene'));
   }
 
   /** Menu em texto: a marca dourada segue o foco, e uma linha explica só o item em foco. */
@@ -270,8 +275,8 @@ export class BootScene extends Phaser.Scene {
     this.hint.setText(this.items[index].hint);
   }
 
-  private back(y: number, to: () => void = () => this.showMenu()): void {
-    this.put(button(this, LEFT + 46, y, 92, 32, 'Voltar', to, { size: 15 }).root);
+  private back(to: () => void = () => this.showMenu()): void {
+    this.put(button(this, LEFT + 46, BACK_Y, 92, 32, 'Voltar', to, { size: 15 }).root);
   }
 
   /** Onde o caso se passa. Cada lugar tem gente e regras próprias. */
@@ -287,7 +292,7 @@ export class BootScene extends Phaser.Scene {
       { text: 'A mansão', hint: 'Oito hóspedes entre doze, cinco crimes possíveis e uma propriedade inteira para revistar.', act: go('mansion') },
       { text: 'O trem noturno', hint: 'Oito passageiros novos e dezessete vagões em linha. Ninguém vai longe sem que alguém o veja passar.', act: go('train') },
     ]);
-    this.back(500);
+    this.back();
   }
 
   /** Papel, dificuldade e começar: só o que um caso avulso pede. */
@@ -312,18 +317,19 @@ export class BootScene extends Phaser.Scene {
     };
     const career = loadCareer(this.role);
     pick(206, 'Papel', ROLES.map(({ role, title }) => ({ id: role, text: title })), this.role, (role) => { this.role = role; },
-      ROLES.find(({ role }) => role === this.role)!.text + (career.played > 0 ? ` Vitórias: ${career.won} de ${career.played}.` : ''));
-    pick(320, 'Dificuldade', DIFFICULTIES.map((id) => ({ id, text: LEVELS[id].name })), this.difficulty, (id) => {
+      ROLES.find(({ role }) => role === this.role)!.text);
+    if (career.played > 0) this.put(label(this, LEFT + 344, 206, `${career.won} de ${career.played} vencidas`, { size: 14, color: UI.dim }).setOrigin(1, 0));
+    pick(314, 'Dificuldade', DIFFICULTIES.map((id) => ({ id, text: LEVELS[id].name })), this.difficulty, (id) => {
       this.difficulty = id;
       saveDifficulty(id);
     }, LEVELS[this.difficulty].text);
 
     const train = this.venue === 'train';
     const start = () => this.begin(train ? { venue: 'train' } : seed ? { seed, ...nextDocument() } : freshCase());
-    this.put(button(this, LEFT + 106, 456, 212, 46, train ? 'Embarcar' : seed ? `Jogar caso nº ${seed}` : 'Novo caso', start, { size: 20, tone: 'gold' }).root);
-    if (!train) this.put(button(this, LEFT + 282, 456, 124, 46, 'Caso do Dia', () => this.begin({ seed: dailySeed(), daily: true, ...nextDocument() }), { size: 16 }).root);
-    this.back(514, () => this.showPlaces());
-    if (!train) this.put(label(this, LEFT + 344, 506, 'O do dia é igual para todos, no Normal.', { size: 13, color: UI.dim }).setOrigin(1, 0));
+    this.put(button(this, LEFT + (train ? 172 : 106), 464, train ? 344 : 212, 46, train ? 'Embarcar' : seed ? `Jogar caso nº ${seed}` : 'Novo caso', start, { size: 20, tone: 'gold' }).root);
+    if (!train) this.put(button(this, LEFT + 282, 464, 124, 46, 'Caso do Dia', () => this.begin({ seed: dailySeed(), daily: true, ...nextDocument() }), { size: 16 }).root);
+    this.back(() => this.showPlaces());
+    if (!train) this.put(label(this, LEFT + 344, 494, 'O do dia é igual para todos, no Normal.', { size: 13, color: UI.dim }).setOrigin(1, 0));
     this.enter = start;
   }
 
@@ -339,21 +345,39 @@ export class BootScene extends Phaser.Scene {
     this.put(label(this, LEFT, 300, page.text, { size: 18, wrap: 350, lineSpacing: 4 }));
     if (index > 0) this.put(button(this, LEFT + 80, 462, 160, 34, 'Anterior', () => this.showArchive(index - 1), { size: 15 }).root);
     if (index < found - 1) this.put(button(this, LEFT + 256, 462, 160, 34, 'Próximo', () => this.showArchive(index + 1), { size: 15 }).root);
-    this.back(514);
+    this.back();
   }
 
   private showOptions(): void {
     if (this.leaving) return;
     this.turn();
-    this.put(label(this, LEFT, 214, 'Controles', { size: 15, color: UI.dim }));
-    CONTROLS.forEach(([name, key], i) => {
-      const y = 238 + i * 25;
-      this.put(label(this, LEFT, y, name, { size: 17, fontStyle: 'bold' }));
-      this.put(label(this, LEFT + 120, y, key, { size: 17, color: '#c9b5ac' }));
-    });
-    this.put(button(this, LEFT + 106, 440, 212, 42, 'Volume do som', () => this.volume.toggle(), { size: 17, tone: 'gold' }).root);
-    if (canFullscreen()) this.put(button(this, LEFT + 296, 440, 150, 42, 'Tela cheia [F]', () => toggleFullscreen(), { size: 16 }).root);
-    this.back(500);
+    this.put(label(this, LEFT, 206, 'Controles', { size: 15, color: UI.dim }));
+    if (window.matchMedia?.('(pointer: coarse)').matches) {
+      this.put(label(this, LEFT, 236, 'Arraste na tela para andar. Toque em pessoas, objetos e botões para agir.', { size: 18, wrap: 344 }));
+    } else {
+      CONTROLS.forEach(([name, keys], i) => {
+        const y = 244 + i * 29;
+        this.put(label(this, LEFT, y, name, { size: 17, color: '#d8ccd2' }).setOrigin(0, 0.5));
+        this.keycaps(LEFT + 112, y, keys.split(' '));
+      });
+      this.put(label(this, LEFT + 246, 244, 'ou setas', { size: 15, color: UI.dim }).setOrigin(0, 0.5));
+    }
+    const wide = canFullscreen();
+    this.put(button(this, LEFT + (wide ? 84 : 172), 466, wide ? 168 : 344, 40, 'Volume do som', () => this.volume.toggle(), { size: 16, tone: 'gold' }).root);
+    if (wide) this.put(button(this, LEFT + 260, 466, 168, 40, 'Tela cheia [F]', () => toggleFullscreen(), { size: 16 }).root);
+    this.back();
+  }
+
+  /** Teclas desenhadas como teclas. */
+  private keycaps(x: number, y: number, keys: string[]): void {
+    for (const key of keys) {
+      const text = label(this, 0, y - 1, key, { size: 15, fontStyle: 'bold', color: '#efe0c0' }).setOrigin(0.5);
+      const w = Math.max(24, text.width + 16);
+      this.put(this.add.rectangle(x, y + 2, w, 23, 0x0a0610).setOrigin(0, 0.5));
+      this.put(this.add.rectangle(x, y - 1, w, 22, 0x2c1e36).setOrigin(0, 0.5).setStrokeStyle(1, UI.brass, 0.7));
+      this.put(text.setX(x + w / 2));
+      x += w + 5;
+    }
   }
 
   // --- Saídas ---

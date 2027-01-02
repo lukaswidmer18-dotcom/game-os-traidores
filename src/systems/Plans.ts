@@ -18,7 +18,7 @@ export const BRAVE = 64;
  * campanha, capítulos seguidos têm planos diferentes.
  */
 export function planOf(run: RunState): PlanId | null {
-  if (run.isPlayerTraitor() || (run.chapter === 0 && (run.story?.saga ?? 'midnights') === 'midnights')) return null;
+  if (run.isPlayerTraitor() || (run.chapter === 0 && run.story?.saga !== 'theater')) return null;
   const options = run.rules.plants === 'never' ? ORDER.filter((p) => p !== 'framer') : ORDER;
   if (run.chapter !== null && run.story) {
     const order = new Rng(run.story.seed ^ 0x6d2b79f5).shuffle(ORDER);

@@ -40,7 +40,7 @@ describe('O Noturno de Velhart', () => {
       expect(run.roster.map((n) => n.id)).toEqual(saga.cast.map((n) => n.id));
       expect(run.tie).toEqual({ npcId: 'noemia', kind: 'shelter' });
       expect(run.getAliveTraitorNPCs()).toHaveLength(chapter.role === 'traitor' ? 1 : 2);
-      expect(notesFor(run)).toBe(false);
+      expect(notesFor(run)).toBe(i === 0);
       for (const n of run.roster) expect(lineOf(bedOf(run, n.id).room)).toBeGreaterThan(0);
       const raw = JSON.stringify(run);
       useVenue('mansion');

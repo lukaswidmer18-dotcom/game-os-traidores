@@ -17,7 +17,10 @@ import { RunState } from '../systems/RunState';
 import { LivePortrait } from './LivePortrait';
 import { Button, button, heading, label, panel, Typewriter } from './kit';
 
-const TOP = 268;
+const TOP = 254;
+/** Coluna da fala e das perguntas: a mesma margem dos dois lados. */
+const COL = { x: 180, w: 588, gap: 8 };
+const HALF = (COL.w - COL.gap) / 2;
 const KEYS = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'];
 
 export interface InterrogationCallbacks {
@@ -82,8 +85,8 @@ export class InterrogationPanel {
       { size: 14, color: '#d9c7b4', align: 'center', lineSpacing: 1 }).setOrigin(0.5, 0);
     const about = label(scene, 98, TOP + 206, this.aboutLine(npc), { size: 13, color: this.run.tie.npcId === npc.id ? UI.gold : UI.dim, wrap: 140, align: 'center' }).setOrigin(0.5, 0);
 
-    this.body = label(scene, 180, TOP + 48, '', { size: 18, wrap: 572, lineSpacing: 2 });
-    this.note = label(scene, 180, TOP + 124, '', { size: 15, color: UI.gold, fontStyle: 'bold', wrap: 572 });
+    this.body = label(scene, 180, TOP + 48, '', { size: 18, wrap: COL.w, lineSpacing: 2 });
+    this.note = label(scene, 180, TOP + 124, '', { size: 15, color: UI.gold, fontStyle: 'bold', wrap: COL.w });
     this.typewriter = new Typewriter(scene, this.body);
 
     const night = this.run.lastNight.night === 0 ? 'na véspera' : 'na noite passada';
@@ -98,16 +101,16 @@ export class InterrogationPanel {
     if (this.run.tie.npcId === npc.id) labels.push(['us', this.usLabel()]);
     const parts: Phaser.GameObjects.GameObject[] = [frame, plate, this.portrait, name, this.mood, traits, about, this.body, this.note];
     labels.forEach(([id, text], i) => {
-      const x = 180 + (i % 2) * 290 + 140;
-      const y = TOP + 170 + Math.floor(i / 2) * 31;
-      const b = button(scene, x, y, 280, 27, id === 'us' && pendingConfidence(this.run, npc.id) ? `7  ${npc.name} quer falar com você` : text, () => this.ask(id), {
+      const x = COL.x + (i % 2) * (HALF + COL.gap) + HALF / 2;
+      const y = TOP + 172 + Math.floor(i / 2) * 31;
+      const b = button(scene, x, y, HALF, 27, id === 'us' && pendingConfidence(this.run, npc.id) ? `7  ${npc.name} quer falar com você` : text, () => this.ask(id), {
         size: 15, align: 'left', tone: id === 'confront' ? 'red' : id === 'us' && pendingConfidence(this.run, npc.id) ? 'gold' : 'plain',
       });
       this.buttons.set(id, b);
       parts.push(b.root);
       this.bind(KEYS[i], () => (this.choices.length > 0 ? this.pick(i) : this.ask(id)));
     });
-    const leave = button(scene, 180 + 290 + 140, TOP + 170 + 93, 280, 27, 'E  Encerrar conversa', () => this.close(), { size: 15, align: 'left' }).root;
+    const leave = button(scene, COL.x + HALF + COL.gap + HALF / 2, TOP + 172 + 93, HALF, 27, 'E  Encerrar conversa', () => this.close(), { size: 15, align: 'left' }).root;
     parts.push(leave);
     this.menu = [...[...this.buttons.values()].map((b) => b.root), leave];
 
@@ -271,7 +274,7 @@ export class InterrogationPanel {
     this.menu.forEach((b) => b.setVisible(false));
     this.picks = options.map((o) => o.pick);
     this.choices = options.map((option, i) => {
-      const b = button(this.scene, 180 + 286, TOP + (options.length > 3 ? 144 : 176) + i * 34, 572, 30, `${i + 1}  ${option.label}`, () => this.pick(i), { size: 16, align: 'left' }).root;
+      const b = button(this.scene, COL.x + COL.w / 2, TOP + (options.length > 3 ? 144 : 176) + i * 34, COL.w, 30, `${i + 1}  ${option.label}`, () => this.pick(i), { size: 16, align: 'left' }).root;
       this.root!.add(b.setAlpha(0));
       this.scene.tweens.add({ targets: b, alpha: 1, x: { from: 446, to: 466 }, delay: 300 + i * 130, duration: 260, ease: 'Quad.easeOut' });
       return b;

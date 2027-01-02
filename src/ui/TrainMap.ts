@@ -100,7 +100,7 @@ export class TrainMap {
       return object;
     };
     const written = (x: number, y: number, text: string, size: number, color: string) =>
-      put(label(scene, x, y, text, { size, color, fontFamily: FONT.title, stroke: paper, strokeThickness: 4, align: 'center' }));
+      put(label(scene, x, y, text, { size, color, fontFamily: FONT.title, stroke: paper, strokeThickness: 6, align: 'center' }));
     put(scene.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x0b0712, 0.94).setOrigin(0).setInteractive().on('pointerdown', () => this.close()));
     put(scene.add.image(0, 0, SHEET).setOrigin(0).setScale(1 / DETAIL).setInteractive());
     const title = written(24, 12, 'Noturno de Velhart', 30, ink);
@@ -180,7 +180,7 @@ export class TrainMap {
     const off = counts.find((p) => ['over', 'short'].includes(tally(run, p).state));
     this.tell(guest ? this.callbacks.waitingText(nameOf(guest)) : off ? `${nameOf(off.by)}: ${tallyText(run, off)}`
       : counts.length > 0 ? 'Cada seta é alguém que contou quem passou depois do jantar. Toque nela para fazer a conta.' : 'Pergunte onde cada um estava. Quem ficou no meio do caminho também conta quem viu passar.', guest || off ? red : ink);
-    put(label(scene, 26, 526, 'Toque num vagão conhecido para ir até lá.', { size: 15, color: pencil }));
+    put(label(scene, 26, 526, 'Toque num vagão conhecido para ir até lá.', { size: 15, color: ink }));
     put(scene.add.rectangle(VIEW.w - 128, 535, 14, 11, 0xa02222, 0.45).setStrokeStyle(1.5, 0x33201a));
     put(label(scene, VIEW.w - 115, 526, 'Cena do crime', { size: 14, color: ink }));
 

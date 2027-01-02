@@ -1,5 +1,4 @@
 import { loudness, toGain } from './loudness';
-import type { Mood } from './score';
 import type { Wave } from './dsp';
 
 /**
@@ -17,17 +16,23 @@ const LEVEL: Record<string, number> = {
   // A casa
   thunderFar: -21, snuff: -23, creak: -24, creakLong: -23, latch: -26, whoosh: -25, keys: -24,
   // Papel, passos e botões
+  owl: -27, rattle: -29, drip: -31, chimney: -27, whistle: -26, coupling: -27, crossing: -28,
   page: -27, paper: -27, tick: -30, hover: -39,
   'step:wood': -29, 'step:marble': -29, 'step:stone': -29.5, 'step:carpet': -32, 'step:grass': -30.5,
   // Laços, com o ganho da cena em 1
   rain: -21.5, wind: -23, fire: -24, water: -25, clock: -29, rails: -24,
   // Instrumentos, com o ganho da partitura em 1. Toda nota do mesmo instrumento pesa igual
   celesta: -9, box: -8.5, harpsi: -18, pizz: -16, cello: -9.5, celloShort: -14.5, pad: -11.5, choir: -11.5, drum: -14,
+  piano: -9.5, harp: -12, flute: -10, clarinet: -10.5, reed: -11.5, organ: -11.5, vibes: -9, tremolo: -11.5, bell: -10, brush: -16, hat: -19,
 };
 const LOOPS = new Set(['rain', 'wind', 'fire', 'water', 'clock', 'rails']);
 
-/** Correção por cena: a trilha da casa era tão baixa que a chuva a escondia. */
-export const SCORE_TRIM: Record<Mood, number> = { title: -1, day: 4, night: 0.5, council: -1, clock: 2, dawn: -1, ruin: 2.5 };
+/** Correção por peça, medida: todas soam no volume da sua cena. */
+export const PIECE_TRIM: Record<string, number> = {
+  valsa: -2.4, 'valsa-dia': 4.6, 'valsa-noite': 0.2, 'valsa-conselho': -1.0, 'valsa-relogio': 2.4, 'valsa-aurora': -1.1, 'valsa-ruina': 3.0,
+  passos: -1.1, poeira: -4.0, vidros: -2.9, inventario: 3.2, trilhos: -0.5, 'vagao-bar': -2.1, serra: -3.4, corredor: 4.8, velas: 1.3, tunel: 0.4,
+  veredito: -3.4, 'oito-cadeiras': -1.6, partida: -0.3, cortina: -0.2, estrada: -1.3, cinzas: -2.0, lupa: 1.4, carta: -1.2,
+};
 
 function target(key: string): number {
   const [name, kind] = key.split(':');

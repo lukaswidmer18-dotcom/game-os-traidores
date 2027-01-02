@@ -33,7 +33,7 @@ export interface RunOptions {
   /** Capítulo da campanha, a partir de 0. Ausente no jogo avulso. */
   chapter?: number;
   /** Campanha: laços e motivos vêm da história, não do caso, e valem do começo ao fim. */
-  story?: { seed: number; exId: string; echo?: Reply | null; saga?: SagaId };
+  story?: { seed: number; exId: string; echo?: Reply | null; saga?: SagaId; carry?: Record<string, 'hurt' | 'grateful'> };
   /** Quem está à mesa. Ausente: a campanha usa os oito da história, o avulso sorteia. */
   cast?: string[];
   /** Crime da véspera. Ausente: o número do caso decide; a campanha é sempre o cofre. */
@@ -150,6 +150,15 @@ export class RunState {
     );
 
     this.trustSystem.changeTrust(this.tie.npcId, TIE_TRUST[this.tie.kind]);
+    // A última resposta a essa pessoa ainda pesa, mesmo onde ninguém se lembra dela
+    const echo = this.story?.echo;
+    if (echo === 'truth' || echo === 'lie') this.trustSystem.changeTrust(this.tie.npcId, echo === 'truth' ? 12 : -12);
+    for (const [id, kind] of Object.entries(this.story?.carry ?? {})) {
+      if (this.isTaken(id)) continue;
+      const recalls = this.story!.saga === 'theater';
+      this.memories[id] = { score: kind === 'hurt' ? -2 : 2, deed: kind === 'hurt' ? (recalls ? 'grudge' : 'uneasy') : recalls ? 'kept' : 'warm' };
+      this.trustSystem.changeTrust(id, kind === 'hurt' ? -8 : 10);
+    }
     // Quem finge amizade começa um pouco mais simpático
     const friend = falseFriendOf(this);
     if (friend) this.trustSystem.changeTrust(friend, 12);

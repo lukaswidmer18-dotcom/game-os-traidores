@@ -123,6 +123,7 @@ export class CrimeViewScene extends Phaser.Scene {
     keys.on('keydown', (e: KeyboardEvent) => !e.repeat && this.key(e.key));
     this.cameras.main.fadeIn(420, 3, 1, 8);
     this.tweens.add({ targets: this.eye, zoom: 1, duration: 1100, ease: 'Sine.easeOut' });
+    audio.startAmbient('scene');
     audio.creak();
   }
 
@@ -291,7 +292,7 @@ export class CrimeViewScene extends Phaser.Scene {
   private caption(title: string, text: string, done: string | null): Phaser.GameObjects.Container {
     const words = label(this, 122, 474, '', { size: 18, wrap: 560, lineSpacing: 2 });
     const parts: Phaser.GameObjects.GameObject[] = [panel(this, 100, 434, 600, 112, 0.95), label(this, 122, 446, title, { size: 19, color: UI.gold, fontStyle: 'bold' }), words];
-    if (done) parts.push(button(this, 632, 452, 112, 26, done, () => this.next?.(), { size: 14 }).root);
+    if (done) parts.push(button(this, 630, 459, 112, 26, done, () => this.next?.(), { size: 14 }).root);
     this.type?.stop();
     this.type = new Typewriter(this, words);
     this.type.play(text);
@@ -467,6 +468,7 @@ export class CrimeViewScene extends Phaser.Scene {
     this.gone = true;
     const { done } = this.data_;
     const { note } = this;
+    audio.startAmbient('day');
     this.scene.stop();
     done(note);
   }

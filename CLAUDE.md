@@ -52,12 +52,16 @@ O jogador participa de uma competição misteriosa em uma mansão. Alguns NPCs s
 - Plano dos Traidores: `planOf(run)`, tirado da semente. Efeito novo precisa de uma brecha que o jogador possa ler, nunca de um texto que entregue o papel, e de passar no teste de equilíbrio por plano.
 - Acontecimento novo: texto em `data/happenings.ts`, regra em `systems/Happenings.ts`. Precisa de uma escolha sem custo, de sorteio próprio, e de só revelar verdades que o jogo já tem. Nunca depende do papel de quem aparece.
 - Pista nova: texto em `data/traces.ts`, regra em `data/clues.ts`, com sorteio próprio (`varyClues`). Toda pista não plantada é verdade sobre a noite, e os testes conferem. O jogo compara o palpite do jogador com o álibi, mas nunca diz se o palpite está certo.
+- Herança entre campanhas em `data/legacy.ts` (decidida em `embark`, guardada na campanha) e entre capítulos em `carried` (`systems/Memory.ts`). Toda consequência precisa de uma frase em `consequences`: nada muda escondido, e nada revela papel.
+- Texto que cita outra campanha consulta `Past` (`data/epilogue.ts`): cada uma pode ter acabado de um jeito, ou nem ter sido jogada. O fim visto fica guardado mesmo ao recomeçar (`loadPast`).
 - Há três campanhas em `data/sagas.ts`. Campanha com `venue` joga noutro lugar. O texto das páginas do Noturno aparece dentro e fora do trem: não use palavras que `local` troca (há teste). Capítulo se lê com `chapterOf(run)`, nunca por `CHAPTERS[...]`; elenco da cena vem de `cast.eight`. Campanha ou partida salva sem `saga` é das Meias-Noites.
 - Objeto de tela não usa `setScrollFactor(0)`: a câmera da interface já desloca a margem da tela larga.
 - `NPC_DATA` são os oito da primeira campanha; `GUEST_POOL`, os doze possíveis. Em partida, use sempre `run.roster`.
 - Cômodo novo: entra em `ROOMS`, `WINGS` e `LAYOUT`, em `rooms.ts` (nome e preposição), no piso e no papel de parede. A porta vai declarada dos dois lados.
 - Crime novo troca uma das pistas da véspera por outra de mesmo valor; os testes medem se ficou fácil ou difícil demais.
 - Capítulo novo da campanha: só dados em `data/campaign.ts`. Se precisar de regra nova, acrescente em `systems/rules.ts` com padrão neutro, para o jogo avulso não mudar.
+- Caixa com texto variável cresce com o texto (`DialogueBox`, `HappeningPanel`): nada de altura fixa com aviso por cima. Nas páginas do menu, Voltar fica em `BACK_Y` e a coluna tem 344 de largura.
+- Peça nova: `compose` em `audio/pieces.ts`, com o nome em `programme`. O teste confere compasso, harmonia e volume (`PIECE_TRIM`). Sopro e fole precisam de duração em cada nota. Som de ambiente (`AFAR`) não pode imitar passo, porta nem voz: esses querem dizer algo no jogo.
 - Som novo: receita em `audio/samples.ts`, sem arquivos de áudio, e volume em `audio/mix.ts`, em decibéis percebidos. Não ajuste volume no `play`: a gravação é medida e corrigida sozinha. `tests/mix.test.ts` acusa o que sobra ou some.
 - O voto do jogador pode ser nulo (silêncio): `vote(null)` não gera cédula dele.
 - As cenas desenham em 800x560 lógicos (`VIEW`); o canvas tem o dobro.

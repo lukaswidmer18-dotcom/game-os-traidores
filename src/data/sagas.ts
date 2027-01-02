@@ -53,7 +53,18 @@ const AT_THE_HOUSE: Words = {
   best: 'Você também. Era o desfecho mais difícil de achar.',
 };
 
+/** Na ordem do menu, que é a dos acontecimentos: cada história começa com o que a anterior deixou. */
 export const SAGAS: Record<SagaId, Saga> = {
+  journey: {
+    id: 'journey', title: JOURNEY_TITLE, tagline: 'Uma viagem em quatro paradas.', venue: 'train', cast: TRAIN_CAST, chapters: JOURNEY_CHAPTERS,
+    confidences: JOURNEY_CONFIDENCES, echoes: JOURNEY_ECHOES, endings: JOURNEY_ENDINGS, secretEnding: 'Duas Passagens', choices: JOURNEY_CHOICES, tie: 'shelter', motivesFrom: 3,
+    prologue: { title: 'Antes do embarque', question: 'Uma destas oito pessoas já abriu a porta quando você não tinha para onde ir. Quem?', label: () => 'Um inverno debaixo do mesmo teto' },
+    offerTitle: 'Algo atravessou o túnel', lastChoiceTitle: 'Velhart, próxima parada', taken: journeyTaken,
+    words: {
+      begin: 'Embarcar', restart: 'Recomeçar a viagem', won: 'paradas vencidas', free: 'Você se lembra dos oito.', kept: 'Rostos que se apagaram', lost: 'Rostos que se apagaram',
+      best: 'E alguém se lembra de você. Era o desfecho mais difícil de achar.',
+    },
+  },
   midnights: {
     id: 'midnights', title: CAMPAIGN_TITLE, tagline: 'Uma história em seis noites.', cast: NPC_DATA, chapters: CHAPTERS, confidences: CONFIDENCES, echoes: ECHOES,
     endings: ENDINGS, secretEnding: 'As Duas Cadeiras', choices: ENDING_CHOICES, tie: 'ex', motivesFrom: 4,
@@ -65,16 +76,6 @@ export const SAGAS: Record<SagaId, Saga> = {
     endings: THEATER_ENDINGS, secretEnding: 'Duas Vozes', choices: THEATER_CHOICES, tie: 'sibling', motivesFrom: 4,
     prologue: { title: 'Antes da cortina', question: 'Uma destas oito pessoas é da sua família, e não sabe. Quem?', label: (npc) => g(npc, 'Seu irmão, talvez', 'Sua irmã, talvez') },
     offerTitle: 'Algo ficou da noite passada', lastChoiceTitle: 'A última fala', taken: theaterTaken, words: AT_THE_HOUSE,
-  },
-  journey: {
-    id: 'journey', title: JOURNEY_TITLE, tagline: 'Uma viagem em quatro paradas.', venue: 'train', cast: TRAIN_CAST, chapters: JOURNEY_CHAPTERS,
-    confidences: JOURNEY_CONFIDENCES, echoes: JOURNEY_ECHOES, endings: JOURNEY_ENDINGS, secretEnding: 'Duas Passagens', choices: JOURNEY_CHOICES, tie: 'shelter', motivesFrom: 3,
-    prologue: { title: 'Antes do embarque', question: 'Uma destas oito pessoas já abriu a porta quando você não tinha para onde ir. Quem?', label: () => 'Um inverno debaixo do mesmo teto' },
-    offerTitle: 'Algo atravessou o túnel', lastChoiceTitle: 'Velhart, próxima parada', taken: journeyTaken,
-    words: {
-      begin: 'Embarcar', restart: 'Recomeçar a viagem', won: 'paradas vencidas', free: 'Você se lembra dos oito.', kept: 'Rostos que se apagaram', lost: 'Rostos que se apagaram',
-      best: 'E alguém se lembra de você. Era o desfecho mais difícil de achar.',
-    },
   },
 };
 

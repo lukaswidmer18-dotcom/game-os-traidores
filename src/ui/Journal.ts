@@ -114,7 +114,7 @@ export class Journal {
     const nights = run.nights.map((n) => n.night).slice(-3);
     const colX = (i: number) => X + 316 + i * 142;
     const top = Y + 104;
-    const rowH = 43;
+    const rowH = 46;
 
     this.put(label(scene, X + 20, top - 20, 'Toque no retrato para marcar', { size: 13, color: UI.dim }));
     this.put(label(scene, X + 188, top - 20, 'Traços', { size: 14, color: UI.dim }));
@@ -127,8 +127,8 @@ export class Journal {
       const line = scene.add.rectangle(X + 12, y, W - 24, rowH - 3, r % 2 ? 0x1e1426 : 0x24182c).setOrigin(0);
       this.put(line);
       const color = { none: 0x5d4a58, suspect: 0xd8483c, clear: 0x6fae6a }[mark];
-      const frame = this.put(scene.add.rectangle(X + 34, y + 20, 32, 38, 0x0c0712).setStrokeStyle(mark === 'none' ? 1 : 3, color));
-      const face = this.put(scene.add.image(X + 34, y + 20, portraitKey(npc.id)).setScale(0.58));
+      const frame = this.put(scene.add.rectangle(X + 34, y + 21.5, 32, 38, 0x0c0712).setStrokeStyle(mark === 'none' ? 1 : 3, color));
+      const face = this.put(scene.add.image(X + 34, y + 21.5, portraitKey(npc.id)).setScale(0.58));
       if (!alive) face.setTint(0x55505c);
       else if (run.isTaken(npc.id)) face.setTint(0x7c86a8);
       frame.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
@@ -136,17 +136,19 @@ export class Journal {
         this.render();
       });
 
-      this.put(label(scene, X + 60, y + 2, npc.name, { size: 17, fontStyle: 'bold', color: alive ? UI.text : '#7d7280' }));
+      const name = this.put(label(scene, X + 60, y + 2, npc.name, { size: 17, fontStyle: 'bold', color: alive ? UI.text : '#7d7280' }));
       const revealed = !alive ? this.fate(npc.id) : run.isTaken(npc.id) ? g(npc, 'Tomado pela casa', 'Tomada pela casa') : run.allies.has(npc.id) ? g(npc, 'Aliado', 'Aliada')
         : mark === 'suspect' ? 'Suspeito para você'.replace('Suspeito', g(npc, 'Suspeito', 'Suspeita')) : mark === 'clear' ? 'Confiável para você' : '';
       const relation = book.bonds.includes(npc.id) ? run.relationOf(npc.id) : undefined;
       const status = revealed || (relation ? bondLabel(relation, npc.id) : '');
+      // Sem nada escrito embaixo, o nome fica no meio da linha
+      if (!status) name.y = y + 10;
       const fateColor = revealed.includes('Traidor') ? UI.danger : alive ? UI.dim : '#8d8090';
       this.put(label(scene, X + 60, y + 21, status, { size: 13, color: fateColor }));
 
       const known = book.hasMet(npc.id) || !alive;
       const traits = known ? TRAIT_KINDS.map((k) => TRAIT_SHORT[run.traits[npc.id][k]]) : ['ainda não', 'conversou'];
-      this.put(label(scene, X + 188, y + 1, known ? `${traits[0]}\n${traits[1]}, ${traits[3]}\n${traits[2]}` : 'Converse para\nobservar', {
+      this.put(label(scene, X + 188, y + 2, known ? `${traits[0]}\n${traits[1]}, ${traits[3]}\n${traits[2]}` : 'Converse para\nobservar', {
         size: 12, color: known ? '#d9c7b4' : '#75687a', lineSpacing: -4,
       }));
 
@@ -155,25 +157,25 @@ export class Journal {
         if (!claim) {
           const relay = book.relays.find((r) => r.npcId === npc.id && r.night === night && !r.struck);
           if (relay) {
-            this.put(label(scene, colX(i), y + 2, `${roomShort(relay.room)}?`, { size: 15, color: UI.dim }));
-            this.put(label(scene, colX(i), y + 20, `segundo ${nameOf(relay.by)}`, { size: 13, color: UI.dim }));
+            this.put(label(scene, colX(i), y + 3, `${roomShort(relay.room)}?`, { size: 15, color: UI.dim }));
+            this.put(label(scene, colX(i), y + 22, `segundo ${nameOf(relay.by)}`, { size: 13, color: UI.dim }));
             return;
           }
           const died = run.nights.find((n) => n.victimId === npc.id);
           const gone = !alive && night >= (died?.night ?? run.notebook.councils.find((c) => c.eliminatedId === npc.id)?.day ?? 99);
-          this.put(label(scene, colX(i), y + 10, gone ? '✝' : '?', { size: 15, color: '#6a5c70' }));
+          this.put(label(scene, colX(i), y + 11, gone ? '✝' : '?', { size: 15, color: '#6a5c70' }));
           return;
         }
         const clashes = book.conflictsOf(npc.id).filter((c) => c.night === night);
         if (clashes.length > 0 && run.level.guidance) this.put(scene.add.rectangle(colX(i) - 6, y + 1, 137, rowH - 5, 0x6d1f24, 0.8).setOrigin(0).setStrokeStyle(1, 0xd8483c));
         const check = book.verifications.find((v) => v.npcId === npc.id && v.night === night);
-        this.put(label(scene, colX(i), y + 2, `${roomShort(claim.room)}${check?.done ? (check.holds ? ' ✓' : ' ✗') : claim.revised ? ' *' : ''}`, {
+        this.put(label(scene, colX(i), y + 3, `${roomShort(claim.room)}${check?.done ? (check.holds ? ' ✓' : ' ✗') : claim.revised ? ' *' : ''}`, {
           size: 15, fontStyle: 'bold', color: check?.done ? (check.holds ? UI.good : UI.danger) : UI.text,
         }));
         const detail = clashes.length > 0 && run.level.guidance
           ? `${claim.with.length > 0 ? `com ${claim.with.map(nameOf).join(', ')} ` : ''}≠ ${[...new Set(clashes.map((c) => (c.a === c.b ? 'si' : nameOf(c.a === npc.id ? c.b : c.a))))].join(', ')}`
           : claim.with.length > 0 ? `com ${claim.with.map(nameOf).join(', ')}` : 'sem companhia';
-        this.put(label(scene, colX(i), y + 20, detail, { size: detail.length > 22 ? 11 : 13, color: clashes.length > 0 && run.level.guidance ? '#ffc3b8' : UI.dim }));
+        this.put(label(scene, colX(i), y + 22, detail, { size: detail.length > 22 ? 11 : 13, color: clashes.length > 0 && run.level.guidance ? '#ffc3b8' : UI.dim }));
       });
     });
 

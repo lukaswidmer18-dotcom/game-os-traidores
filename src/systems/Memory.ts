@@ -18,7 +18,7 @@ export interface Memory {
   paid?: boolean;
 }
 
-const WEIGHT: Record<Deed, number> = { saved: 4, defended: 2, accused: -2, voted: -1, cornered: -2, condemned: -3, searched: -2 };
+const WEIGHT: Record<Deed, number> = { saved: 4, defended: 2, accused: -2, voted: -1, cornered: -2, condemned: -3, searched: -2, grudge: -2, kept: 2, uneasy: -2, warm: 2 };
 
 export function remember(run: RunState, npcId: string, deed: Deed, aboutId?: string): void {
   if (npcId === 'player' || run.isTaken(npcId) || !run.isAlive(npcId)) return;
@@ -32,6 +32,17 @@ export function remember(run: RunState, npcId: string, deed: Deed, aboutId?: str
 export function feels(run: RunState, npcId: string): 'grateful' | 'hurt' | null {
   const score = run.memories[npcId]?.score ?? 0;
   return score >= 2 ? 'grateful' : score <= -2 ? 'hurt' : null;
+}
+
+/** O que passa para o capítulo seguinte: no máximo três mágoas e duas dívidas. */
+export function carried(run: RunState): Record<string, 'hurt' | 'grateful'> {
+  const sentOut = run.notebook.councils
+    .filter((c) => run.npc(c.eliminatedId)?.role === 'faithful' && (c.runoff ?? c.ballots).some((b) => b.voterId === 'player' && b.targetId === c.eliminatedId))
+    .map((c) => c.eliminatedId);
+  const all = run.roster.map((n) => n.id).filter((id) => !run.isTaken(id));
+  const hurt = [...new Set([...sentOut, ...all.filter((id) => feels(run, id) === 'hurt')])].slice(0, 3);
+  const grateful = all.filter((id) => !hurt.includes(id) && feels(run, id) === 'grateful').slice(0, 2);
+  return Object.fromEntries([...hurt.map((id) => [id, 'hurt']), ...grateful.map((id) => [id, 'grateful'])]);
 }
 
 /** Fecha o Conselho: quem ficou lembra o que o jogador fez ali. */

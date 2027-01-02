@@ -182,11 +182,24 @@ Regras em `src/systems/Search.ts`, textos em `src/data/evidence.ts`, desenhos em
 
 Fácil, Normal e Difícil mudam a margem de erro, nunca o mistério: ações por dia, peso das provas no Conselho, risco à noite e firmeza de quem mente. No Difícil, o Livro não pinta as contradições. O Caso do Dia é sempre Normal.
 
+### A trilha
+
+São 25 peças em `src/audio/pieces.ts`: melodia e cifra em texto, com compasso, tom e andamento próprios. Cada cena tem a sua lista, a mansão e o trem têm listas diferentes, e cada campanha tem um tema. Uma peça toca inteira, a casa fica em silêncio por alguns segundos, e entra outra que ainda não tocou. O painel de som mostra o nome da trilha e deixa trocar. Efeitos têm de três a sete gravações cada, nunca a mesma em seguida, e as vinhetas entram no tom da música.
+
 ### Três campanhas
 
+- **O Noturno de Velhart.** Quatro paradas, no trem: a viagem que levou você à mansão pela primeira vez, antes da primeira meia-noite. O envelope roubado era seu.
 - **As Meias-Noites.** Seis noites, os oito primeiros hóspedes, e alguém com quem você já foi casado.
 - **O Teatro de Velhart.** Cinco atos, um crime diferente em cada um, com Amália, Inácio, Vicente e Zilda no elenco. Você é o ponto, a voz embaixo do palco, e uma das oito pessoas é da sua família sem saber.
-- **O Noturno de Velhart.** Quatro paradas, no trem: a viagem que levou você à mansão pela primeira vez, antes da primeira meia-noite. O envelope roubado era seu. Ela revela o que as Meias-Noites escondem até o quarto capítulo, e por isso o menu avisa quem ainda não as terminou.
+
+O menu segue a ordem dos acontecimentos, e cada história muda com a anterior (`src/data/legacy.ts`):
+
+- Do Noturno vem um livro, uma lanterna ou a falta dos dois, conforme o que você disse a quem lhe abriu a porta.
+- Das Meias-Noites, quem a casa guardou chega ao Teatro já tomado; quem ouviu a sua confissão confia mais; quem mandou na casa já conhece o mapa.
+
+Dentro de uma campanha, quem você ajudou a expulsar inocente chega ao capítulo seguinte com mágoa, quem você ajudou chega com dívida, e a verdade ou a mentira pesa na confiança. No Teatro as pessoas se lembram; nas outras duas, só sobra a sensação. Tudo aparece em **O que mudou**, na tela do capítulo.
+
+O primeiro capítulo do Noturno ou das Meias-Noites ensina a jogar, o que vier antes. Com as três terminadas, abre-se o **Epílogo** (`src/data/epilogue.ts`), que revela quem escreveu a primeira carta e muda conforme os seus finais. Quem foi casado com você não pode ser também da sua família.
 
 Cada uma guarda o próprio progresso. Uma campanha é só dados: `src/data/sagas.ts` junta elenco, lugar, capítulos, conversas e desfechos; o Teatro está em `src/data/theater.ts`, e o Noturno, em `src/data/train/saga.ts`.
 

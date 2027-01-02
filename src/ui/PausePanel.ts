@@ -36,8 +36,8 @@ export class PausePanel {
 
   private open(): void {
     const { scene } = this;
-    const [w, h] = [360, 288];
-    const [x, y] = [VIEW.w / 2 - w / 2, 128];
+    const [w, h] = [360, 266];
+    const [x, y] = [VIEW.w / 2 - w / 2, 138];
     const shade = scene.add.rectangle(WIDE.x, 0, WIDE.w, VIEW.h, 0x05020a, 0.66).setOrigin(0).setInteractive();
     shade.on('pointerdown', () => this.close());
     const frame = scene.add.rectangle(x, y, w, h, 0, 0).setOrigin(0).setInteractive();

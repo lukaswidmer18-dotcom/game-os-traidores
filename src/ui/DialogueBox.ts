@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { FONT, UI } from '../design/constants';
 
-const BOX_H = 118;
+/** Altura mínima. Texto comprido faz a caixa crescer para cima. */
+const BOX_H = 104;
+const FOOT = 30;
 const SLIDE_DIST = 22;
 const SLIDE_DUR = 180;
 
@@ -15,19 +17,21 @@ export class DialogueBox {
   private visible = false;
   private shownAt = 0;
   private containerBaseY: number;
+  private readonly boxW: number;
+  private readonly floor: number;
   private scene: Phaser.Scene;
 
   constructor(scene: Phaser.Scene, width: number, height: number) {
     this.scene = scene;
     const boxY = height - BOX_H - 8;
     this.containerBaseY = boxY;
+    this.floor = height - 8;
     const pad = 14;
     const boxW = width - 16;
+    this.boxW = boxW;
 
     // Painel escuro com fio de latão
     this.bg = scene.add.graphics();
-    this.bg.fillStyle(UI.panel, 1).fillRect(0, 0, boxW, BOX_H);
-    this.bg.lineStyle(1, UI.brass, 0.9).strokeRect(0, 0, boxW, BOX_H);
 
     // Divisória dourada em fade sob o nome de quem fala
     this.separator = scene.add.graphics();
@@ -49,7 +53,7 @@ export class DialogueBox {
         fontSize: '16px',
         color: '#e6e8fa',
         lineSpacing: 5,
-        wordWrap: { width: width - 60 },
+        wordWrap: { width: boxW - pad * 2 },
       })
       .setResolution(FONT.resolution);
 
@@ -81,6 +85,11 @@ export class DialogueBox {
   show(speaker: string, text: string): void {
     this.speakerText.setText(speaker);
     this.bodyText.setText(text);
+    const h = Math.max(BOX_H, Math.ceil(this.bodyText.y + this.bodyText.height + FOOT));
+    this.bg.clear().fillStyle(UI.panel, 1).fillRect(0, 0, this.boxW, h);
+    this.bg.lineStyle(1, UI.brass, 0.9).strokeRect(0.5, 0.5, this.boxW - 1, h - 1).lineStyle(1, UI.brass, 0.28).strokeRect(4.5, 4.5, this.boxW - 9, h - 9);
+    this.hint.y = h - 9;
+    this.containerBaseY = this.floor - h;
 
     // Slide up from below
     this.container.y = this.containerBaseY + SLIDE_DIST;
